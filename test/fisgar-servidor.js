@@ -74,13 +74,17 @@ const { one, all, run, setConfig } = require('../src/db');
   r = ok(await req('x', 'GET', '/cron/fisgar-sync', null, { Authorization: 'Bearer segredo-do-cron-de-teste' }), 'cron pela 3ª vez');
   assert.equal(r.recebidos, 0); assert.match(r.erro || '', /limite/i);
   console.log('   nunca passa do limite do dia');
+  setConfig('fisguei_sync_max_dia', '900');
+  r = ok(await req('x', 'GET', '/cron/fisgar-sync', null, { Authorization: 'Bearer segredo-do-cron-de-teste' }), 'cron depois de subir o teto para 900');
+  assert.ok(r.ok); assert.ok(r.recebidos > 0); assert.ok(r.uso_dia > 120);
+  console.log('   com teto 900 a rodada seguinte continua (usou ' + r.uso_dia + ')');
   assert.ok(!JSON.stringify(one("SELECT valor FROM config WHERE chave='fisguei_sync_log'")).includes('senha-de-teste'), 'senha não vai para o log');
   assert.ok(!JSON.stringify(all('SELECT valor FROM config')).includes('tok-1'), 'token não vai para o banco');
   console.log('   login e token fora do banco');
 
   // situação na tela
   const pd = ok(await req('cor', 'GET', '/api/fisguei/pedidos'), 'resumo com servidor');
-  assert.equal(pd.servidor, true); assert.ok(pd.sync.historico.some((h) => h.novos === 100)); assert.match(pd.sync.ultima.erro, /limite/i); assert.equal(pd.limites.creditos_dia, 50);
+  assert.equal(pd.servidor, true); assert.ok(pd.sync.historico.some((h) => h.novos === 100)); assert.ok(pd.sync.historico.some((h) => /limite/i.test(h.erro || ''))); assert.deepEqual(pd.sync.horarios, ['03:30', '11:30', '19:30']); assert.equal(pd.sync.limites.max_dia, 900); assert.equal(pd.limites.creditos_dia, 50);
   console.log('   tela mostra a última sincronização e o limite de 50 créditos');
   assert.equal((await req('cor', 'POST', '/api/fisguei/sync')).s, 403); console.log('ok · corretor não dispara sincronização');
 
