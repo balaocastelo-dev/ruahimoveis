@@ -43,8 +43,16 @@ const run = (sql, ...p) => {
   return { changes: r.rowCount, lastInsertRowid: r.rows[0] ? r.rows[0].id : undefined };
 };
 
-function getConfig(k) { const r = one('SELECT valor FROM config WHERE chave=?', k); return r ? r.valor : null; }
+const configMemo = new Map();
+function getConfig(k) {
+  if (configMemo.has(k)) return configMemo.get(k);
+  const r = one('SELECT valor FROM config WHERE chave=?', k);
+  const v = r ? r.valor : null;
+  configMemo.set(k, v);
+  return v;
+}
 function setConfig(k, v) {
+  configMemo.delete(k);
   if (v === null || v === undefined) return run('DELETE FROM config WHERE chave=?', k);
   run('INSERT INTO config(chave,valor) VALUES(?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor', k, String(v));
 }
