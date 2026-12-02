@@ -74,7 +74,10 @@ document.addEventListener('submit', (e) => {
   if (f && FORM[f.dataset.form]) { e.preventDefault(); const b = f.querySelector('button[type=submit],button:not([type])'); comBotao(b, () => FORM[f.dataset.form](f)); }
 });
 ACT.copiar = (el) => copiar(el.dataset.txt);
-const navega = (h) => { if (location.hash === h) rota(); else location.hash = h; };
+const navega = (h) => {
+  if (MARCA.mensagens === false && String(h || '').split('?')[0].startsWith('#/chat')) h = '#/painel';
+  if (location.hash === h) rota(); else location.hash = h;
+};
 ACT.ir = (el) => navega(el.dataset.href);
 
 // CSS completo e as fontes saem com media=print (não travam a primeira pintura). Quando o arquivo chega, passam a valer.
@@ -165,7 +168,7 @@ async function inicio() {
   await entra();
 }
 async function entra() {
-  await Promise.all([carregaBase(), carrega('movimento', ...(EMBUTIDO ? [] : ['chat', 'lgpd']))]);
+  await Promise.all([carregaBase(), carrega('movimento', ...(EMBUTIDO ? [] : ['lgpd', ...(MARCA.mensagens === false ? [] : ['chat'])]))]);
   shell();
   rota();
   carrega(...(EMBUTIDO ? ['mercado'] : ['mercado', 'social'])).then(() => {
@@ -255,12 +258,12 @@ const MENU = [
 // painel do Escritório ao vivo 3D (mural, TV da diretoria, placa do salão). Mesma sessão, mesmas telas.
 const EMBUTIDO = /[?&]embutido=1/.test(location.search);
 function entradasDoMenu() {
-  return MENU.map(([g, it]) => [g, it.filter((item) => item[0] !== '#/caixa' || MARCA.caixa !== false)]).filter(([, it]) => it.length);
+  return MENU.map(([g, it]) => [g, it.filter((item) => (item[0] !== '#/caixa' || MARCA.caixa !== false) && (item[0] !== '#/chat' || MARCA.mensagens !== false))]).filter(([, it]) => it.length);
 }
 function shell() {
   const perfil = { adm: 'Administrativo', gestor: 'Gestor', corretor: 'Corretor' }[ME.perfil];
   $('#root').innerHTML = `<div class="app"><header class="topbar"><button type="button" class="hamb" data-act="menu" aria-label="Abrir o menu" aria-controls="menu-lateral" aria-expanded="false"><span></span><span></span><span></span></button>
-    <a class="tb-marca" href="#/painel">${esc(MARCA.sistema)}</a><span class="tb-tit" id="tb-tit"></span><span class="tb-ct" id="tb-ct" hidden></span><a class="chat-sino" id="chat-sino" href="#/chat" aria-label="Mensagens"><span aria-hidden="true">♧</span><span class="chat-nao-lidas" id="chat-contador" hidden></span></a></header>
+    <a class="tb-marca" href="#/painel">${esc(MARCA.sistema)}</a><span class="tb-tit" id="tb-tit"></span><span class="tb-ct" id="tb-ct" hidden></span>${MARCA.mensagens === false ? '' : '<a class="chat-sino" id="chat-sino" href="#/chat" aria-label="Mensagens"><span aria-hidden="true">♧</span><span class="chat-nao-lidas" id="chat-contador" hidden></span></a>'}</header>
     <div class="side-veu" data-act="menu-fecha" aria-hidden="true"></div><aside class="side" id="menu-lateral">
     <div class="brand">${MARCA.logo ? `<img class="brand-logo" src="${esc(MARCA.logo)}" alt="${esc(MARCA.cliente)}">` : ''}<b>${esc(MARCA.sistema)}</b><span>${MARCA.logo ? esc(MARCA.empresa) : 'Sistema imobiliário'}</span></div>
     <button type="button" class="tema-btn" data-act="tema" aria-label="Alternar entre claro e escuro"><span id="tema-txt"></span></button>
@@ -271,7 +274,7 @@ function shell() {
   if (EMBUTIDO) return;                       // sem menu, sem sino do chat e sem o aceite: isso fica na janela de fora
   temaAplica(temaAtual());   // escreve o rotulo do botao depois que o menu existe
   atualizaBadge();
-  if (typeof chatInicia === 'function') chatInicia();
+  if (typeof chatInicia === 'function' && MARCA.mensagens !== false) chatInicia();
   if (typeof lgpdConfere === 'function') lgpdConfere(); // aceite dos Termos e da Política (public/lgpd.js)
 }
 // Claro ou escuro: escolha do usuario, nao do sistema operacional. Guardada neste
@@ -341,6 +344,7 @@ async function rota() {
   const h = location.hash || '#/painel';
   const [path, qs] = h.split('?');
   const p = path.replace(/^#\//, '').split('/');
+  if (p[0] === 'chat' && MARCA.mensagens === false) { location.replace('#/painel'); return; }
   marcaNav(path);
   const main = $('#main'); if (!main) return;
   main.innerHTML = '<p class="muted">Carregando…</p>';

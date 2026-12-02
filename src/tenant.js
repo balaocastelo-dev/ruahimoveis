@@ -1,9 +1,10 @@
 // Interruptor e identidade de cada imobiliária (um projeto Vercel, um schema).
 //
 // Tudo aqui lê a variável de ambiente primeiro e, se ela estiver vazia, a chave
-// em <schema>.config. Sem os dois, vale o padrão de hoje: o módulo Caixa ligado
-// e o rodapé "Thiago Herrera · telefone". As redes sociais não consultam o
-// interruptor (src/social/conteudo.js continua listando as matérias).
+// em <schema>.config. Sem os dois, vale o padrão de hoje: o módulo Caixa ligado,
+// o chat interno ligado e o rodapé "Thiago Herrera · telefone". As redes sociais
+// não consultam o interruptor da Caixa (src/social/conteudo.js continua listando
+// as matérias). O chat interno não é o WhatsApp dos leads.
 
 const DESLIGADA = /^(0|off|false|nao|não|desligado|desligada)$/i;
 
@@ -32,6 +33,15 @@ function moduloCaixaLigado() {
   const env = process.env.MODULO_CAIXA;
   if (env !== undefined && String(env).trim() !== '') return !desligada(env);
   const cfg = primeiro(config('modulo_caixa'), config('MODULO_CAIXA'));
+  if (cfg) return !desligada(cfg);
+  return true;
+}
+
+/** Chat interno do painel (#/chat, entre pessoas e robôs). Ausente = ligado. Não é o WhatsApp. */
+function moduloMensagensLigado() {
+  const env = process.env.MODULO_MENSAGENS;
+  if (env !== undefined && String(env).trim() !== '') return !desligada(env);
+  const cfg = primeiro(config('modulo_mensagens'), config('MODULO_MENSAGENS'));
   if (cfg) return !desligada(cfg);
   return true;
 }
@@ -87,5 +97,5 @@ function plataformaResponsavel() {
 }
 
 module.exports = {
-  config, desligada, moduloCaixaLigado, artigoSobreCaixa, semCaixa, cabeNoBlog, rodape, plataformaResponsavel,
+  config, desligada, moduloCaixaLigado, moduloMensagensLigado, artigoSobreCaixa, semCaixa, cabeNoBlog, rodape, plataformaResponsavel,
 };
