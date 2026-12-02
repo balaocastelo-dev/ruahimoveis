@@ -4,6 +4,7 @@ from PIL import Image, ImageOps, ImageFilter
 AQUI = os.path.dirname(os.path.abspath(__file__))
 LOGO = Image.open(os.path.join(AQUI, 'logo-branco.png')).convert('RGBA')
 LOGO = LOGO.crop(LOGO.getbbox())
+LAMA_LADO = int(os.environ.get('MARCA_LAMA_LADO', '640'))
 LADO_MAX = 2048  # foto de celular (4000 px) fica no tamanho do resto do portal
 
 _lama = None
@@ -31,18 +32,30 @@ def abrir(buf):
 
 
 def apagar(img, mask):
-    """Preenche a máscara com LaMa, uma região por vez (recorte com folga em volta, para o CPU dar conta)."""
+    """Preenche a máscara com LaMa, uma região por vez (recorte com folga em volta). Recorte grande é reduzido
+    para no máximo LAMA_LADO px antes do LaMa (o CPU do servidor leva ~4x menos) e só os pixels da máscara voltam."""
     h, w = img.shape[:2]
     out = img.copy()
-    n, lab, st, _ = cv2.connectedComponentsWithStats((mask > 0).astype(np.uint8))
+    m0 = (mask > 0).astype(np.uint8)
+    k = max(15, int(0.06 * max(h, w))) | 1  # partes vizinhas da mesma marca (letras, logo + texto) vão juntas: 1 LaMa por grupo
+    n, grp, st, _ = cv2.connectedComponentsWithStats(cv2.dilate(m0, np.ones((k, k), np.uint8)))
+    lab = grp * m0
     for i in range(1, n):
         x, y, bw, bh, _a = st[i]
-        pad = max(64, int(0.6 * max(bw, bh)))
+        pad = max(48, int(0.35 * max(bw, bh)))
         x0, y0 = max(0, x - pad), max(0, y - pad); x1, y1 = min(w, x + bw + pad), min(h, y + bh + pad)
-        crop = Image.fromarray(out[y0:y1, x0:x1])
-        m = Image.fromarray(((lab[y0:y1, x0:x1] == i) * 255).astype(np.uint8))
-        res = np.asarray(lama()(crop, m).convert('RGB'))[:y1 - y0, :x1 - x0]
         sel = lab[y0:y1, x0:x1] == i
+        crop = out[y0:y1, x0:x1]
+        cw, ch = x1 - x0, y1 - y0
+        f = min(1.0, LAMA_LADO / float(max(cw, ch)))
+        if f < 1.0:
+            sw, sh = max(8, int(cw * f)), max(8, int(ch * f))
+            ci = cv2.resize(crop, (sw, sh), interpolation=cv2.INTER_AREA)
+            mi = cv2.dilate(cv2.resize(sel.astype(np.uint8) * 255, (sw, sh), interpolation=cv2.INTER_NEAREST), np.ones((3, 3), np.uint8))
+            res = np.asarray(lama()(Image.fromarray(ci), Image.fromarray(mi)).convert('RGB'))[:sh, :sw]
+            res = cv2.resize(res, (cw, ch), interpolation=cv2.INTER_CUBIC)
+        else:
+            res = np.asarray(lama()(Image.fromarray(crop), Image.fromarray((sel * 255).astype(np.uint8))).convert('RGB'))[:ch, :cw]
         reg = out[y0:y1, x0:x1]; reg[sel] = res[sel]
     return out
 
