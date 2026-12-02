@@ -105,6 +105,8 @@ app.use(require('./src/routes/social').publico);
 
 // Extensão do Chrome "Fisguei → Herrera HOUSE IA": entra com a chave própria (fora de /api, sem sessão).
 app.use('/fisguei-api', require('./src/routes/fisguei').receber);
+// Vercel Cron (vercel.json): sincroniza a Base de Anúncios do Fisgar de madrugada, protegido por CRON_SECRET.
+app.use('/cron', require('./src/routes/fisguei').cron);
 
 // PCs virtuais dos agentes: a estação (RTX ou servidor) entra com a chave própria (fora de /api, sem sessão).
 app.use('/estacao-api', require('./src/estacao/servidor').est);

@@ -12,7 +12,7 @@ const ABERTOS = ['fila', 'buscando'];
 function limites() {
   const n = (k, d) => { const v = parseInt(getConfig(k), 10); return Number.isFinite(v) ? v : d; };
   return {
-    creditos_dia: Math.min(Math.max(n('fisguei_creditos_dia', 70), 1), CREDITOS_MAX),
+    creditos_dia: Math.min(Math.max(n('fisguei_creditos_dia', 50), 1), CREDITOS_MAX),
     max_consultas: Math.min(Math.max(n('fisguei_max_consultas', 3), 0), CONSULTAS_MAX),
     creditos_max: CREDITOS_MAX, consultas_max: CONSULTAS_MAX,
   };
@@ -185,6 +185,8 @@ function resumo() {
     escolher: n(`SELECT count(*) AS n FROM fisguei_pedidos p WHERE status='escolher' AND p.id=(SELECT max(id) FROM fisguei_pedidos q WHERE q.anuncio_id=p.anuncio_id)`),
     creditos_hoje: creditosHoje(), creditos_mes: creditosMes(), limites: limites(),
     extensao: { em: ext.em || null, fisgar_aberto: !!ext.fisgar, vivo: ext.em && Date.now() - new Date(ext.em).getTime() < 2 * 60e3 },
+    servidor: require('./servidor').configurado(), // login do Fisgar no servidor: a busca roda na hora, sem extensão
+    sync: require('./servidor').situacao(),
     ultimos: all(`SELECT p.id, p.status, p.tipo, p.creditos, p.pessoas, p.consultadas, p.erro, p.concluido_em, p.anuncio_id, a.logradouro, a.numero, a.bairro
       FROM fisguei_pedidos p JOIN fisguei_anuncios a ON a.id=p.anuncio_id WHERE p.status NOT IN ('fila') ORDER BY coalesce(p.concluido_em,p.iniciado_em) DESC, p.id DESC LIMIT 8`),
   };

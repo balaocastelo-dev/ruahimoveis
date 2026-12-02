@@ -61,3 +61,15 @@ A tela Captação > Fisguei (`#/fisguei`) virou uma vitrine de cartões para ope
 
 API: `GET /api/fisguei/explorar`, `GET /api/fisguei/explorar/mapa`, `GET|POST /api/fisguei/creditos`. Teste: `node test/fisguei-inteligente.js`.
 Migração no Supabase: ver `sql/fisguei.sql` (aplicar no schema `base` e nos schemas das imobiliárias).
+
+## Fisgar pelo servidor (02/12/2026)
+
+O login do Fisgar fica nas variáveis da Vercel do projeto da imobiliária (`FISGAR_EMAIL`, `FISGAR_SENHA`, tipo Sensitive). Com elas, a extensão do Chrome deixa de ser necessária (`src/fisguei/servidor.js`):
+
+- **Sincronização diária** (Vercel Cron `30 6 * * *` UTC = 3h30 em São Paulo → `GET /cron/fisgar-sync`, exige `Authorization: Bearer $CRON_SECRET`). Lê a Base de Anúncios (`properties/getAll`, mais novos primeiro, cidades de `fisguei_sync_cidades`, padrão Campinas) e grava em `fisguei_anuncios` com a mesma tradução da extensão. **Nunca consulta proprietário** (não gasta crédito). Para quando acha uma página só com anúncios já conhecidos.
+  - `fisguei_sync_max_dia` (padrão 300): máximo de anúncios lidos por dia. `fisguei_sync_por_pagina` (padrão 100). `fisguei_sync_ligado=0` desliga.
+  - Cada rodada fica em `config.fisguei_sync_log` (últimas 30: novos, atualizados, lidos, uso do dia, erro). A tela Fisguei mostra a última e tem "Sincronizar agora" (adm/gestor; `POST /api/fisguei/sync`).
+- **Localizar proprietário na hora**: os botões que criam pedidos ("Localizar proprietário", "Buscar dados no Fisgar", "Consultar no Fisgar") executam o pedido no servidor logo em seguida (`processaFila`). Gasta crédito, dentro do limite `fisguei_creditos_dia` (padrão **50**). Cada execução entra na auditoria como `fisguei.credito` (quem pediu, anúncio FG-…, pedido, créditos, resultado).
+- **Saldo**: lido de `sessions/me` (acessos a proprietário do plano: total − usados), sem gastar nada, depois de cada sincronização e de cada busca.
+- Login recusado/2FA: a sincronização registra o erro; o pedido de proprietário volta para a fila.
+- Teste: `node test/fisgar-servidor.js` (Fisgar simulado).

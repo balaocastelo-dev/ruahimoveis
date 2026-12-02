@@ -226,15 +226,31 @@ FORM['fg-msg'] = async (f) => { await api('POST', `/api/fisguei/pessoas/${f.data
 const PED_ST = { fila: ['na fila do Fisgar', 'info'], buscando: ['buscando no Fisgar…', 'warn'], concluido: ['dados coletados', 'ok'], escolher: ['escolher quem consultar', 'gold'], sem_resultado: ['Fisgar sem dono', 'gold'], erro: ['erro', 'bad'] };
 function cartaoBusca(pd) {
   const ext = pd.extensao || {}; const lim = pd.limites || {};
-  const estado = !ext.vivo ? '<span class="pill bad">extensão sem contato · abra o Chrome com o Fisgar</span>' : !ext.fisgar_aberto ? '<span class="pill warn">abra o Fisgar numa aba do Chrome</span>' : '<span class="pill ok">pronto: Fisgar aberto</span>';
+  const estado = pd.servidor ? '<span class="pill ok">pronto: login do Fisgar no servidor</span>' : !ext.vivo ? '<span class="pill bad">extensão sem contato · abra o Chrome com o Fisgar</span>' : !ext.fisgar_aberto ? '<span class="pill warn">abra o Fisgar numa aba do Chrome</span>' : '<span class="pill ok">pronto: Fisgar aberto</span>';
   return `<div class="card" style="margin-top:14px"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-start">
     <div class="fg-avatar" aria-hidden="true" style="background:var(--info)">🔎</div>
     <div style="flex:1;min-width:240px"><b>Busca de proprietários (Fisgar)</b> ${estado}
       <div class="small muted" style="margin-top:4px"><b>${pd.fila}</b> endereço(s) na fila${pd.buscando ? ' · 1 buscando agora' : ''} · <b>${pd.creditos_hoje}</b> de ${lim.creditos_dia} créditos hoje · ${pd.creditos_mes} no mês (estimado) · consulta sozinho até ${lim.max_consultas} dono(s) por endereço${pd.escolher ? ` · <b>${pd.escolher}</b> esperando você escolher quem consultar` : ''}</div>
       ${pd.ultimos.length ? `<div class="small" style="margin-top:6px">${pd.ultimos.slice(0, 4).map((u) => `<a href="#/fisguei/${u.anuncio_id}" style="margin-right:10px">${esc([u.logradouro, u.numero].filter(Boolean).join(', '))}</a>${fgPill(u.status, PED_ST)}${u.consultadas ? ` <span class="muted">${u.consultadas} consultado(s)</span>` : ''}`).join('<br>')}</div>` : '<div class="small muted" style="margin-top:6px">Nas vitrines da base, clique em <b>Localizar proprietário</b> (ou selecione vários).</div>'}
     </div>
-    ${veTudo() ? '<button class="btn sm" data-act="fg-limites">Limite de créditos</button>' : ''}</div></div>`;
+    ${veTudo() ? '<button class="btn sm" data-act="fg-limites">Limite de créditos</button>' : ''}</div>${linhaSync(pd.sync)}</div>`;
 }
+// Sincronização automática da Base de Anúncios pelo servidor (madrugada; não gasta crédito)
+function linhaSync(sy) {
+  if (!sy || !sy.servidor) return '';
+  const u = sy.ultima, l = sy.limites || {}, uso = sy.uso_hoje || {};
+  const quando = u ? esc(String(u.fim || u.inicio || '').slice(0, 16).replace('T', ' ')) : '';
+  const res = !u ? 'ainda não rodou' : u.ok ? `${u.novos} novo(s), ${u.atualizados} atualizado(s)${u.erro ? ' · ' + esc(u.erro) : ''}` : `<span class="pill bad">falhou</span> ${esc(u.erro || '')}`;
+  return `<div class="small muted" style="margin-top:10px;border-top:1px solid var(--line,#eee);padding-top:8px">
+    <b>Sincronização automática</b> (todo dia às 3h30, ${esc((l.cidades || []).join(', '))}) · última: ${quando ? quando + ' · ' : ''}${res}
+    · hoje ${uso.anuncios || 0} de ${l.max_dia} anúncios lidos
+    ${veTudo() ? ' <button class="btn sm" data-act="fg-sync">Sincronizar agora</button>' : ''}</div>`;
+}
+ACT['fg-sync'] = (el) => comBotao(el, async () => {
+  const r = await api('POST', '/api/fisguei/sync');
+  toast(r.ok ? `Fisgar: ${r.novos} novo(s), ${r.atualizados} atualizado(s)${r.erro ? ' · ' + r.erro : ''}` : `Fisgar: ${r.erro || 'falhou'}`);
+  rota();
+});
 function linhaPedidos(peds) {
   if (!peds || !peds.length) return '';
   const u = peds[0];
@@ -246,12 +262,12 @@ ACT['fg-limites'] = async () => {
   modal(`<h2>Busca de proprietários · créditos</h2><form data-form="fg-limites">
     <div class="grid g2"><label class="f">Créditos do Fisgar por dia (máx. ${l.creditos_max})<input name="creditos_dia" type="number" min="1" max="${l.creditos_max}" value="${l.creditos_dia}"></label>
     <label class="f">Consultar sozinho até quantos donos por endereço (máx. ${l.consultas_max})<input name="max_consultas" type="number" min="0" max="${l.consultas_max}" value="${l.max_consultas}"></label></div>
-    <p class="small muted" style="margin:0">O plano tem 2.200 créditos por mês (cerca de 70 por dia). Cada busca de endereço gasta 1 e cada pessoa consultada gasta 1 — a não ser que alguém do plano já tenha consultado antes. Endereço com mais possíveis donos que o limite (prédio, condomínio) espera você escolher quem consultar.</p>
+    <p class="small muted" style="margin:0">O saldo do plano aparece no topo (lido do Fisgar). O limite por dia evita gasto sem controle. Cada busca de endereço gasta 1 e cada pessoa consultada gasta 1 — a não ser que alguém do plano já tenha consultado antes. Endereço com mais possíveis donos que o limite (prédio, condomínio) espera você escolher quem consultar.</p>
     <div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Salvar</button></div></form>`);
 };
 FORM['fg-limites'] = async (f) => { await api('POST', '/api/fisguei/pedidos/limites', formJSON(f)); fechaModal(); toast('Limite salvo'); rota(); };
-ACT['fg-buscar'] = (el) => comBotao(el, async () => { const r = await api('POST', `/api/fisguei/${el.dataset.id}/buscar`); toast(r.ja ? 'Já está na fila do Fisgar' : 'Na fila: quando o Fisgar devolver o dono, o imóvel entra na carteira (precisa do Fisgar aberto no Chrome)'); rota(); });
-ACT['fg-consultar'] = (el) => comBotao(el, async () => { await api('POST', `/api/fisguei/pessoas/${el.dataset.id}/consultar`); toast('Na fila do robô (1 crédito)'); rota(); });
+ACT['fg-buscar'] = (el) => comBotao(el, async () => { const r = await api('POST', `/api/fisguei/${el.dataset.id}/buscar`); toast(r.servidor && r.servidor.servidor ? (r.servidor.executados ? `Fisgar consultado: ${r.servidor.creditos} crédito(s)${r.servidor.resultados[0] && r.servidor.resultados[0].erro ? ' · ' + r.servidor.resultados[0].erro : ''}` : `Na fila do Fisgar${r.servidor.motivo ? ' · ' + r.servidor.motivo : ''}`) : r.ja ? 'Já está na fila do Fisgar' : 'Na fila: quando o Fisgar devolver o dono, o imóvel entra na carteira (precisa do Fisgar aberto no Chrome)'); rota(); });
+ACT['fg-consultar'] = (el) => comBotao(el, async () => { const r = await api('POST', `/api/fisguei/pessoas/${el.dataset.id}/consultar`); toast(r.servidor && r.servidor.executados ? `Consultado no Fisgar (${r.servidor.creditos} crédito(s))` : 'Na fila do robô (1 crédito)'); rota(); });
 ACT['fg-importar'] = (el) => comBotao(el, async () => {
   const r = await api('POST', `/api/fisguei/${el.dataset.id}/importar`); toast(r.ja ? `Já estava na carteira (${r.codigo})` : `Imóvel ${r.codigo} criado na carteira, com as fotos do anúncio como internas (não vão para o portal)`); navega('#/imoveis/' + r.id);
 });

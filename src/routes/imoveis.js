@@ -97,7 +97,7 @@ function localizarDono(im, usuario) {
 }
 const extrasFisgar = () => { const P = require('../fisguei/pedidos'); return { por_busca: 1 + P.limites().max_consultas, creditos: require('../fisguei/inteligencia').creditos(), extensao: P.resumo().extensao }; };
 const SEM_END = 'Preencha a rua e o número do imóvel: a consulta de proprietários acha o dono pelo endereço.';
-r.post('/localizar-dono', (req, res) => {
+r.post('/localizar-dono', async (req, res) => {
   const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map((x) => parseInt(x, 10)).filter(Number.isFinite).slice(0, 200);
   if (!ids.length) falha(400, 'Escolha ao menos um imóvel.');
   const out = { criados: 0, ja: 0, sem_endereco: 0 };
@@ -108,15 +108,17 @@ r.post('/localizar-dono', (req, res) => {
     if (r0.erro) out.sem_endereco++; else if (r0.ja) out.ja++; else out.criados++;
   }
   audit(req.usuario.id, 'fisguei.buscar', `${out.criados} busca(s) de proprietário pela carteira`);
-  res.json({ ...out, ...extrasFisgar() });
+  const servidor = await require('../fisguei/servidor').processaFila();
+  res.json({ ...out, servidor, ...extrasFisgar() });
 });
-r.post('/:id/localizar-dono', (req, res) => {
+r.post('/:id/localizar-dono', async (req, res) => {
   imovelPermitido(req.usuario, req.params.id);
   const im = one('SELECT * FROM imoveis WHERE id=?', req.params.id);
   const out = localizarDono(im, req.usuario);
   if (out.erro) falha(400, SEM_END);
   audit(req.usuario.id, 'fisguei.buscar', `${im.codigo}: localizar proprietário pela carteira`);
-  res.json({ ...out, criados: out.ja ? 0 : 1, ...extrasFisgar() });
+  const servidor = await require('../fisguei/servidor').processaFila();
+  res.json({ ...out, criados: out.ja ? 0 : 1, servidor, ...extrasFisgar() });
 });
 
 r.get('/:id', (req, res) => {
