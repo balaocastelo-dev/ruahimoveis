@@ -101,7 +101,7 @@ function situacao() {
 }
 
 // ---------- 1. sincronização da Base de Anúncios (não gasta crédito) ----------
-async function sincroniza({ origem = 'manual', orcamentoMs = 45000 } = {}) {
+async function sincroniza({ origem = 'manual', orcamentoMs = 35000 } = {}) {
   const t0 = Date.now();
   const lim = limitesSync();
   const log = { inicio: agoraLocal(), origem, ok: false, paginas: 0, recebidos: 0, novos: 0, atualizados: 0, ignorados: 0, uso_dia: 0, limite_dia: lim.max_dia, cidades: lim.cidades, erro: null };
@@ -122,14 +122,11 @@ async function sincroniza({ origem = 'manual', orcamentoMs = 45000 } = {}) {
       const lista = Array.isArray(j && j.data) ? j.data : [];
       log.paginas++; uso.paginas++; uso.anuncios += lista.length; restante -= lista.length; log.recebidos += lista.length;
       setConfig('fisguei_sync_uso', JSON.stringify(uso));
-      let novosPagina = 0;
-      for (const x of lista) {
-        const a = normaliza.anuncio(x);
-        if (!a) { log.ignorados++; continue; }
-        const ja = one('SELECT id FROM fisguei_anuncios WHERE fisgar_id=?', a.fisgar_id);
-        if (!F.salvaAnuncio(a)) { log.ignorados++; continue; }
-        if (ja) log.atualizados++; else { log.novos++; novosPagina++; }
-      }
+      const traduzidos = [];
+      for (const x of lista) { const a = normaliza.anuncio(x); if (a) traduzidos.push(a); else log.ignorados++; }
+      const g = F.salvaAnunciosLote(traduzidos);
+      log.novos += g.novos; log.atualizados += g.atualizados; log.iguais = (log.iguais || 0) + g.iguais;
+      const novosPagina = g.novos;
       if (lista.length < tam) break; // acabou a lista
       if (!novosPagina) break; // alcançou o que já estava na base
       await espera(1200 + Math.random() * 1200);

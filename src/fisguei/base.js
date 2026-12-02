@@ -336,7 +336,50 @@ function donoNaCarteira(anuncioId) {
   } catch (e) { console.error('[fisguei] dono na carteira', e.message); return null; }
 }
 
+// Lote da sincronização pelo servidor: no banco online cada consulta custa uma ida e volta, então os anúncios
+// novos entram num INSERT só (com o primeiro preço) e os já conhecidos só são regravados se o preço mudou.
+const CAMPOS_LOTE = ['portal', 'link', 'titulo', 'tipo', 'negocio', 'finalidade', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'cep', 'lat', 'lon',
+  'valor', 'valor_condominio', 'iptu', 'quartos', 'suites', 'banheiros', 'vagas', 'area_util', 'area_total', 'anunciante_nome', 'anunciante_tipo', 'publicado_em', 'fotos', 'aluguel'];
+function salvaAnunciosLote(lista) {
+  const out = { novos: 0, atualizados: 0, iguais: 0 };
+  const itens = (lista || []).filter((a) => a && a.fisgar_id);
+  if (!itens.length) return out;
+  const ja = new Map();
+  for (let i = 0; i < itens.length; i += 200) {
+    const parte = itens.slice(i, i + 200);
+    for (const r of all(`SELECT id, fisgar_id, valor FROM fisguei_anuncios WHERE fisgar_id IN (${parte.map(() => '?').join(',')})`, ...parte.map((a) => String(a.fisgar_id)))) ja.set(String(r.fisgar_id), r);
+  }
+  const novos = [], vistos = new Set();
+  for (const a of itens) {
+    const k = String(a.fisgar_id);
+    const e = ja.get(k);
+    if (e) {
+      if (a.valor && e.valor && Math.abs(a.valor - e.valor) / e.valor > 0.004) { salvaAnuncio(a); out.atualizados++; } else out.iguais++;
+    } else if (!vistos.has(k)) {
+      vistos.add(k);
+      if (Array.isArray(a.historico) && a.historico.length) { salvaAnuncio(a); out.novos++; } else novos.push(a);
+    }
+  }
+  const cols = ['fisgar_id', ...CAMPOS_LOTE, 'anunciado_desde'];
+  for (let i = 0; i < novos.length; i += 50) {
+    const parte = novos.slice(i, i + 50);
+    const vals = [];
+    for (const a of parte) {
+      vals.push(String(a.fisgar_id));
+      for (const k of CAMPOS_LOTE) vals.push(a[k] === undefined || a[k] === '' ? null : k === 'fotos' && Array.isArray(a[k]) ? JSON.stringify(a[k].slice(0, 30)) : a[k]);
+      vals.push(maisAntiga(a.desde, a.publicado_em));
+    }
+    const linha = `(${cols.map(() => '?').join(',')})`;
+    const ids = all(`INSERT INTO fisguei_anuncios(${cols.join(',')}) VALUES ${parte.map(() => linha).join(',')} RETURNING id, fisgar_id, valor`, ...vals);
+    const comPreco = ids.filter((r) => r.valor);
+    if (comPreco.length) run(`INSERT INTO fisguei_precos(anuncio_id,valor,fonte) VALUES ${comPreco.map(() => "(?,?,'visto')").join(',')}`, ...comPreco.flatMap((r) => [r.id, r.valor]));
+    out.novos += ids.length;
+  }
+  return out;
+}
+
 module.exports = {
+  salvaAnunciosLote,
   donoNaCarteira,
   ROBO, LIMITE_MAX, INTERVALO_MIN_S, MODELO_PADRAO, MODELO_LOCACAO_PADRAO, RESPOSTAS, ref, norm, normTel, primeiroNome, TIPOS_PRIORIDADE,
   ajustes, salvaAjustes, dentroDoHorario, agoraSP, enviadasHoje,
