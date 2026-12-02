@@ -347,6 +347,8 @@ for (const [t, c, def] of [['fisguei_anuncios', 'imovel_id', 'INTEGER REFERENCES
   ['fisguei_anuncios', 'anunciado_desde', 'TEXT'],
   ['leads', 'agente', 'TEXT'],
   ['arquivos', 'url_externa', 'TEXT'],
+  ['arquivos', 'marca_status', 'TEXT'],
+  ['arquivos', 'marca_origem', 'TEXT'],
   ['fisguei_anuncios', 'aluguel', 'REAL'],
   ['imoveis', 'finalidade', "TEXT NOT NULL DEFAULT 'venda'"],
   ['imoveis', 'valor_locacao', 'REAL']]) {

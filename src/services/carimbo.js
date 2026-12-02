@@ -62,6 +62,7 @@ async function carimbar(buf) {
 /** Foto carimbada com a marca desta imobiliária, ou null quando não dá para carimbar. */
 async function daCasa(url, buscar) {
   const u = String(url);
+  if (/[?&]origem=house\b/i.test(u)) return null;          // foto já tratada com a marca da casa no canto: sem segundo carimbo
   if (!/\.jpe?g$/i.test(u)) return null;                   // só as fotos do acervo
   if (!logoSvg()) return null;                             // imobiliária sem logo: a foto segue como está
   if (CACHE.has(u)) return CACHE.get(u);
