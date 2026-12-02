@@ -62,22 +62,20 @@ const { one, all, run, setConfig } = require('../src/db');
   console.log('ok · cron sem CRON_SECRET recusado');
 
   // limite: 120 por dia, 50 por página
-  setConfig('fisguei_sync_max_dia', '120'); setConfig('fisguei_sync_por_pagina', '50');
+  setConfig('fisguei_sync_max_dia', '150'); setConfig('fisguei_sync_por_pagina', '50');
   let r = ok(await req('x', 'GET', '/cron/fisgar-sync', null, { Authorization: 'Bearer segredo-do-cron-de-teste' }), 'cron sincroniza');
-  assert.equal(r.ok, true); assert.equal(r.recebidos, 100); assert.equal(r.novos, 100); assert.equal(r.uso_dia, 100); // 2 páginas de 50; a 3ª passaria de 120
-  assert.equal(one('SELECT count(*) AS n FROM fisguei_anuncios').n, 100);
+  assert.equal(r.ok, true); assert.equal(r.recebidos, 150); assert.equal(r.novos, 150); assert.equal(r.uso_dia, 150);
+  assert.equal(one('SELECT count(*) AS n FROM fisguei_anuncios').n, 150);
   assert.equal(r.saldo_proprietarios, 93);
   assert.ok(!chamadas.some((c) => /owners|CanUseFeature/.test(c.caminho)), 'sincronização nunca consulta proprietário');
-  console.log('   100 anúncios dentro do limite de 120, nenhuma consulta de crédito, saldo lido (93)');
+  console.log('   150 anúncios no teto do dia, nenhuma consulta de crédito, saldo lido (93)');
   r = ok(await req('x', 'GET', '/cron/fisgar-sync', null, { Authorization: 'Bearer segredo-do-cron-de-teste' }), 'cron de novo no mesmo dia');
-  assert.equal(r.recebidos, 20); assert.equal(r.novos, 0); assert.equal(r.uso_dia, 120); // completa os 120 e para (já conhecidos)
-  r = ok(await req('x', 'GET', '/cron/fisgar-sync', null, { Authorization: 'Bearer segredo-do-cron-de-teste' }), 'cron pela 3ª vez');
   assert.equal(r.recebidos, 0); assert.match(r.erro || '', /limite/i);
   console.log('   nunca passa do limite do dia');
   setConfig('fisguei_sync_max_dia', '900');
   r = ok(await req('x', 'GET', '/cron/fisgar-sync', null, { Authorization: 'Bearer segredo-do-cron-de-teste' }), 'cron depois de subir o teto para 900');
-  assert.ok(r.ok); assert.ok(r.recebidos > 0); assert.ok(r.uso_dia > 120);
-  console.log('   com teto 900 a rodada seguinte continua (usou ' + r.uso_dia + ')');
+  assert.ok(r.ok); assert.ok(r.novos > 0, 'depois do teto 900 precisa aprofundar, não só reler a página 0'); assert.ok(r.uso_dia > 150);
+  console.log('   com teto 900 a rodada seguinte aprofunda (' + r.novos + ' novos, uso ' + r.uso_dia + ')');
   assert.ok(!JSON.stringify(one("SELECT valor FROM config WHERE chave='fisguei_sync_log'")).includes('senha-de-teste'), 'senha não vai para o log');
   assert.ok(!JSON.stringify(all('SELECT valor FROM config')).includes('tok-1'), 'token não vai para o banco');
   console.log('   login e token fora do banco');

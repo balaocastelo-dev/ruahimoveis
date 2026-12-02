@@ -117,20 +117,28 @@ async function sincroniza({ origem = 'manual', orcamentoMs = 35000 } = {}) {
   try {
     let restante = lim.max_dia - uso.anuncios;
     if (restante <= 0) log.erro = `Limite de ${lim.max_dia} anúncios por dia já atingido.`;
-    const tam = Math.max(1, Math.min(lim.por_pagina, restante));
-    for (let page = 0; restante > 0 && restante >= tam && Date.now() - t0 < orcamentoMs; page++) {
-      const corpo = { sorted: [{ id: 'postedAt', desc: true }], page, pageSize: tam, filtered: [{ id: 'cities', value: lim.cidades }], totalPages: 0 };
+    // pageSize fixo, senão o número da página muda entre rodadas. Cursor `proxima` guarda até onde já aprofundou hoje.
+    const pageSize = lim.por_pagina;
+    let page = 0;
+    while (restante >= pageSize && Date.now() - t0 < orcamentoMs) {
+      const corpo = { sorted: [{ id: 'postedAt', desc: true }], page, pageSize, filtered: [{ id: 'cities', value: lim.cidades }], totalPages: 0 };
       const j = await chama('region/sp/properties/getAll', corpo);
       const lista = Array.isArray(j && j.data) ? j.data : [];
       log.paginas++; uso.paginas++; uso.anuncios += lista.length; restante -= lista.length; log.recebidos += lista.length;
+      if ((uso.proxima || 0) < page + 1) uso.proxima = page + 1;
       setConfig('fisguei_sync_uso', JSON.stringify(uso));
       const traduzidos = [];
       for (const x of lista) { const a = normaliza.anuncio(x); if (a) traduzidos.push(a); else log.ignorados++; }
       const g = F.salvaAnunciosLote(traduzidos);
       log.novos += g.novos; log.atualizados += g.atualizados; log.iguais = (log.iguais || 0) + g.iguais;
-      const novosPagina = g.novos;
-      if (lista.length < tam) break; // acabou a lista
-      if (!novosPagina) break; // alcançou o que já estava na base
+      const acabou = lista.length < pageSize;
+      if (acabou) break;
+      if (!g.novos) {
+        // página do topo já conhecida: pula para o cursor e continua aprofundando (senão as 3 rodadas do dia repetem os mesmos 300)
+        if (page + 1 < (uso.proxima || 0)) { page = uso.proxima; continue; }
+        break;
+      }
+      page++;
       await espera(1200 + Math.random() * 1200);
     }
     log.ok = true;
