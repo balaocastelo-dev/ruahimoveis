@@ -26,6 +26,7 @@ const { slugDe, chaveBairro } = require('../bairros/catalogo');
 const portalFonte = require('../portal/fonte');
 const portalDados = require('../portal/dados');
 const portalPaginas = require('../portal/paginas');
+const diario = require('../blog/diario');
 
 const router = express.Router();
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -151,11 +152,16 @@ router.get('/bairros/:slug', async (req, res, next) => {
     if (s && s !== req.params.slug && await fonte.porSlug(s)) return res.redirect(301, `/bairros/${s}`);
     return html(res, paginas.paginaNaoAchada(req), 404);
   }
-  const [noArImoveis, outros] = await Promise.all([portalFonte.noAr().catch(() => []), listaComContagem()]);
+  // O blog não pode segurar a página: se o ramo demorar, o guia sai só com o texto.
+  const materiasP = Promise.race([
+    diario.listar().catch(() => []),
+    new Promise((resolve) => setTimeout(() => resolve([]), 1500)),
+  ]);
+  const [noArImoveis, outros, materias] = await Promise.all([portalFonte.noAr().catch(() => []), listaComContagem(), materiasP]);
   const lista = dados.imoveisPorBairro(noArImoveis).get(x.bairro.slug) || [];
   const fotosPublicas = new Set(portalDados.imoveisAVenda().flatMap((im) => im.fotos));
   const outrosComCapa = outros.filter((o) => o.bairro.slug !== x.bairro.slug && (o.bairro.regiao === x.bairro.regiao)).slice(0, 6);
-  const ctx = { vivo: dados.vivo(x.bairro, lista), imoveis: lista, fotosPublicas, outros: outros, capas: await capas(outrosComCapa.length ? outrosComCapa : outros.slice(0, 6)) };
+  const ctx = { vivo: dados.vivo(x.bairro, lista), imoveis: lista, fotosPublicas, outros, capas: await capas(outrosComCapa.length ? outrosComCapa : outros.slice(0, 6)), materias };
   html(res, await paginas.paginaBairro(req, x, ctx));
 });
 

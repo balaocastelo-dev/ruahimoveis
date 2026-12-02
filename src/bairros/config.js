@@ -15,23 +15,22 @@
 //     (domínio público, CC0, CC BY, CC BY-SA), com autor e licença na página.
 //     A licença é conferida no próprio Commons, não no que a página diz.
 
-const { CLIENTE_NOME: CLIENTE } = require('../config'); // nome da imobiliária, da configuração
-
+// {cliente} vira o nome da imobiliária na hora de montar a página (rodapé/marca do tenant).
 /** As chamadas: o texto é escrito AQUI; a página só escolhe o tema. */
 const CHAMADAS = {
   imoveis: {
     titulo: 'Quer morar aqui?',
-    texto: `Veja os imóveis que a ${CLIENTE} tem à venda neste bairro, com fotos e ficha completa.`,
+    texto: 'Veja os imóveis que a {cliente} tem à venda neste bairro, com fotos e ficha completa.',
     rotulo: 'Ver imóveis no bairro',
   },
   contato: {
     titulo: 'Procurando imóvel nesta região?',
-    texto: `Conte o que você procura e um corretor da ${CLIENTE} responde com opções, inclusive as que ainda não estão no portal.`,
-    rotulo: `Falar com a ${CLIENTE}`,
+    texto: 'Conte o que você procura e um corretor da {cliente} responde com opções, inclusive as que ainda não estão no portal.',
+    rotulo: 'Falar com a {cliente}',
   },
   vender: {
     titulo: 'Tem um imóvel no bairro?',
-    texto: `A ${CLIENTE} avalia e vende imóveis nesta região. Deixe seu contato e um corretor explica como funciona.`,
+    texto: 'A {cliente} avalia e vende imóveis nesta região. Deixe seu contato e um corretor explica como funciona.',
     rotulo: 'Quero vender',
   },
 };

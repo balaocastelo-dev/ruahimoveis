@@ -1,0 +1,52 @@
+/* Guia de bairro no jeito do artigo do blog.
+   O miolo (título, capa, coluna, sumário) vem de blog.css.
+   Aqui ficam os anúncios no texto, os botões do guia e o que o tema do tenant precisa vencer.
+   Cores e a fonte dos títulos saem das variáveis de public/temas/<slug>/tema.css. */
+
+.b-leitura .capa button{
+  display:block;width:100%;border:0;padding:0;background:transparent;cursor:zoom-in;
+}
+.b-leitura .capa img{border-radius:var(--raio);background:var(--linha)}
+.b-leitura .capa figcaption{text-align:right}
+
+.b-leitura .b-acoes{
+  display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:22px 0 0;
+}
+.b-leitura .b-numeros{margin-top:8px}
+
+/* Cartão do portal dentro da coluna: o título do artigo não pode achatar o do anúncio. */
+.b-leitura .p-cartao h3{
+  font-family:var(--serifa);font-weight:600;font-size:22px;line-height:1.14;margin:0 0 8px;text-wrap:balance;
+}
+.b-leitura .p-cartao h3 a{text-decoration:none;color:inherit}
+.b-leitura .p-cartao h3 a:hover{color:var(--ouro-escuro)}
+.b-leitura .p-cartao p{margin:0 0 6px;font-size:14.5px;line-height:1.45}
+.b-leitura .p-cartao .p-preco{font-size:17px;font-weight:600;color:var(--grafite)}
+.b-leitura .p-cd-cat li{font-size:14px;line-height:1.35;margin:0}
+
+.b-leitura .b-anuncios{
+  margin:1.7em 0 1.9em;padding:16px 0 4px;
+  border-top:1px solid var(--linha);border-bottom:1px solid var(--linha);
+}
+.b-leitura .b-anuncios-rot{
+  margin:0 0 12px;font-size:12.5px;font-weight:600;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--salvia);
+}
+.b-leitura .b-anuncios-grade{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px 14px;
+}
+#imoveis{scroll-margin-top:24px}
+
+.b-imoveis-fim{margin-top:56px}
+.b-imoveis-fim h2{
+  font-family:var(--serifa);font-weight:500;font-size:clamp(32px,4vw,40px);line-height:1.05;margin:0 0 12px;
+}
+
+@media (max-width:640px){
+  .b-leitura .art-cab{margin-top:28px}
+  .b-leitura .b-acoes{flex-direction:column;align-items:stretch}
+  .b-leitura .b-acoes .p-botao{white-space:normal;text-align:center}
+  .b-leitura .b-anuncios-grade{grid-template-columns:1fr}
+  .b-leitura .capa{margin-bottom:28px}
+  .b-imoveis-fim{margin-top:40px}
+}

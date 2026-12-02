@@ -215,6 +215,10 @@
     });
   }
 
+  // Guia de bairro no jeito do artigo: no celular o sumário começa fechado.
+  var sumarioBairro = $('.b-leitura .sumario');
+  if (sumarioBairro && window.matchMedia('(max-width: 1100px)').matches) sumarioBairro.open = false;
+
   // ------------------------------------------------------------ compartilhar
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-compartilhar]'); if (!b) return;

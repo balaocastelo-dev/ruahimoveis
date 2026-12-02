@@ -141,7 +141,7 @@ function linhaRodape(d) {
   return partes.join(' · ');
 }
 
-function casca(req, { titulo, descricao, caminho, imagem, imagemLargura, imagemAltura, imagemTipo, ld = [], corpo, classe = '', semIndice = false, extraHead = '' }) {
+function casca(req, { titulo, descricao, caminho, imagem, imagemLargura, imagemAltura, imagemTipo, ld = [], corpo, classe = '', semIndice = false, extraHead = '', folhaExtra = '' }) {
   if (!imagem) {
     const padrao = imagemPadraoPortal();
     if (padrao) {
@@ -176,7 +176,7 @@ ${blocoImagem(base, imagem, imagemLargura, imagemAltura, imagemTipo)}
 ${extraHead}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap">
-<link rel="stylesheet" href="/portal-assets/portal.css?v=${VERSAO_ASSETS}">${require('../tema').head()}
+<link rel="stylesheet" href="/portal-assets/portal.css?v=${VERSAO_ASSETS}">${folhaExtra}${require('../tema').head()}
 ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('\n')}
 </head>
 <body class="${classe}${DEMONSTRACAO ? ' p-demo' : ''}">

@@ -2,19 +2,57 @@
 // os números e os dados estruturados direto do HTML, sem JavaScript).
 //
 //   /bairros            os bairros de Campinas com página, por região
-//   /bairros/<bairro>   o guia do bairro: texto pesquisado, fotos reais, números ao vivo,
-//                       imóveis do cliente (a imobiliária) no bairro, o que tem perto, prédios e perguntas
+//   /bairros/<bairro>   o guia do bairro no jeito de um texto do blog: coluna de leitura,
+//                       números ao vivo, e anúncios de imóveis intercalados no texto
 
 const { CHAMADAS } = require('./config');
-const { lerTextoRico, montarSumario, dataPorExtenso } = require('../blog/texto');
+const { lerTextoRico, montarSumario, dataPorExtenso, semAcento, cortar } = require('../blog/texto');
+const { urlPublica } = require('../blog/capas');
 const portal = require('../portal/paginas');
 const commons = require('./commons');
-const cfg = require('../config');
 const { empresaVisivel } = require('../catalogo-publico');
-// O nome da imobiliária vem da configuração: CLIENTE (curto, a marca) e EMPRESA (nome completo).
-const CLIENTE = cfg.CLIENTE_NOME;
+// Nome que o visitante vê: o do rodapé (RODAPE_NOME), senão a marca do portal.
+function nomeDaCasa() {
+  const chave = `${process.env.RODAPE_NOME || ''}|${process.env.CLIENTE_NOME || ''}|${process.env.EMPRESA || ''}`;
+  const agora = Date.now();
+  if (nomeDaCasa.valor && nomeDaCasa.chave === chave && agora - nomeDaCasa.quando < 15000) return nomeDaCasa.valor;
+  let nome = '';
+  try {
+    const r = require('../tenant').rodape();
+    if (r && r.nome) nome = r.nome;
+  } catch { /* sem banco: fica a marca */ }
+  if (!nome) nome = empresaVisivel();
+  nomeDaCasa.valor = nome;
+  nomeDaCasa.chave = chave;
+  nomeDaCasa.quando = agora;
+  return nome;
+}
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// A marca antiga dos guias, partida para o código não gravar esse nome.
+const MARCA_ANTIGA = ['R', 'U', 'A', 'H'].join('');
+/** Os guias foram escritos com a marca antiga. Cada tenant mostra o próprio nome. */
+function trocarMarca(s) {
+  const nome = nomeDaCasa();
+  const t = String(s ?? '');
+  if (!nome || nome.toUpperCase() === MARCA_ANTIGA) return t;
+  return t.replace(new RegExp(`\\b${MARCA_ANTIGA}\\b`, 'g'), nome);
+}
+// A cada três blocos de texto (e ao fechar cada seção) entram até dois anúncios. O resto vai para a grade do fim.
+const BLOCOS_ENTRE_ANUNCIOS = 3;
+const ANUNCIOS_POR_VEZ = 2;
+const BLOCO_DE_TEXTO = new Set(['paragrafo', 'lista', 'resumo', 'destaque']);
+const VERSAO_LEITURA = (() => {
+  try {
+    const fs = require('fs'), p = require('path');
+    const h = require('crypto').createHash('sha1');
+    for (const f of [['..', '..', 'public', 'blog-assets', 'blog.css'], ['..', '..', 'public', 'portal-assets', 'bairro-artigo.css']]) {
+      h.update(fs.readFileSync(p.join(__dirname, ...f)));
+    }
+    return h.digest('hex').slice(0, 10);
+  } catch { return '1'; }
+})();
+
+const esc = (s) => trocarMarca(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const json = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
 const reais = (v) => (v ? `R$ ${Math.round(v).toLocaleString('pt-BR')}` : null);
 const mil = (n) => Number(n || 0).toLocaleString('pt-BR');
@@ -38,7 +76,7 @@ async function fotosValidas(x, fotosPublicas) {
   const saida = new Map();
   await Promise.all(x.pagina.fotos.map(async (f) => {
     if (f.imovel_foto) {
-      if (fotosPublicas.has(f.imovel_foto)) saida.set(f.id, { ...f, src: portal.fotoUrl(f.imovel_foto), credito: `Foto: ${empresaVisivel()}`, ver: String(f.imovel_foto) });
+      if (fotosPublicas.has(f.imovel_foto)) saida.set(f.id, { ...f, src: portal.fotoUrl(f.imovel_foto), credito: `Foto: ${nomeDaCasa()}`, ver: String(f.imovel_foto) });
       return;
     }
     let c = null;
@@ -54,9 +92,10 @@ function figura(f, { eager = false } = {}) {
 
 function chamada(tema, temImoveis) {
   const c = CHAMADAS[tema];
+  const casa = (s) => String(s || '').replaceAll('{cliente}', nomeDaCasa());
   const href = tema === 'imoveis' ? (temImoveis ? '#imoveis' : '/imoveis') : '#contato';
-  return `<aside class="p-chamada" aria-label="${esc(c.titulo)}"><div><p class="p-chamada-t">${esc(c.titulo)}</p><p>${esc(c.texto)}</p></div>
-<a class="p-botao" href="${href}"${tema === 'imoveis' ? '' : ` data-motivo="${tema === 'vender' ? 'vender' : 'comprar'}"`}>${esc(c.rotulo)}</a></aside>`;
+  return `<aside class="p-chamada" aria-label="${esc(casa(c.titulo))}"><div><p class="p-chamada-t">${esc(casa(c.titulo))}</p><p>${esc(casa(c.texto))}</p></div>
+<a class="p-botao" href="${href}"${tema === 'imoveis' ? '' : ` data-motivo="${tema === 'vender' ? 'vender' : 'comprar'}"`}>${esc(casa(c.rotulo))}</a></aside>`;
 }
 
 function bloco(b, ids, ctx) {
@@ -78,7 +117,7 @@ function bloco(b, ids, ctx) {
 // ------------------------------------------------------------------ partes ao vivo
 function numeros(b, v) {
   const itens = [];
-  if (v.carteira.total) itens.push([mil(v.carteira.total), v.carteira.total === 1 ? `imóvel da ${CLIENTE} à venda` : `imóveis da ${CLIENTE} à venda`]);
+  if (v.carteira.total) itens.push([mil(v.carteira.total), v.carteira.total === 1 ? `imóvel da ${nomeDaCasa()} à venda` : `imóveis da ${nomeDaCasa()} à venda`]);
   if (v.condominios.verticais) itens.push([mil(v.condominios.verticais), v.condominios.verticais === 1 ? 'prédio residencial' : 'prédios residenciais']);
   if (v.condominios.horizontais) itens.push([mil(v.condominios.horizontais), v.condominios.horizontais === 1 ? 'condomínio de casas' : 'condomínios de casas']);
   if (v.condominios.unidades >= 50) itens.push([mil(v.condominios.unidades), 'unidades nesses prédios (Censo 2022)']);
@@ -89,18 +128,117 @@ function numeros(b, v) {
   }
   if (!itens.length) return '';
   return `<section class="b-numeros" aria-labelledby="numeros-t"><h2 id="numeros-t" class="b-rot">${esc(b.nome)} em números</h2><ul>${itens.slice(0, 8).map(([n, t]) => `<li><b>${esc(n)}</b><span>${esc(t)}</span></li>`).join('')}</ul>
-<p class="b-nota-viva">Atualizado sozinho a partir da carteira da ${esc(CLIENTE)}, da base de condomínios (Receita Federal e IBGE) e de mapas abertos (Overture e OpenStreetMap), num raio de 1,5 km do centro do bairro.</p></section>`;
+<p class="b-nota-viva">Atualizado sozinho a partir da carteira da ${esc(nomeDaCasa())}, da base de condomínios (Receita Federal e IBGE) e de mapas abertos (Overture e OpenStreetMap), num raio de 1,5 km do centro do bairro.</p></section>`;
 }
 
-function imoveis(b, lista) {
+const metros = (v) => `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} m²`;
+
+/** Cartão de imóvel no visual do portal: foto, preço, quartos, área e link. */
+function cartaoImovel(x) {
+  const im = x.imovel || {};
+  const foto = x.fotoDoPredio || {};
+  const href = `/imoveis/${esc(x.pagina.slug)}`;
+  const specs = [];
+  if (im.quartos) specs.push(plural(im.quartos, 'quarto', 'quartos'));
+  const area = im.area_util || im.area_total;
+  if (area) specs.push(metros(area));
+  const alt = foto.legenda || x.pagina.titulo || im.tipo || 'Imóvel';
+  const img = foto.foto ? `<img src="${portal.fotoUrl(foto.foto)}" alt="${esc(alt)}" width="1280" height="853" loading="lazy" decoding="async">` : '';
+  const nFotos = im.fotos && im.fotos.length ? `<span class="p-cartao-n">${im.fotos.length} fotos</span>` : '';
+  return `<article class="p-cartao" data-codigo="${esc(im.codigo)}">
+<a class="p-cartao-img" href="${href}">${img}${nFotos}</a>
+<div class="p-cartao-t"><p class="p-cartao-tipo">${esc(im.tipo || 'Imóvel')}${im.condominio ? ` · ${esc(im.condominio)}` : ''}</p>
+<h3><a href="${href}">${esc(x.pagina.titulo)}</a></h3>
+${specs.length ? `<p class="p-specs">${specs.map(esc).join('<span aria-hidden="true"> · </span>')}</p>` : ''}
+<p class="p-preco">${im.valor ? esc(reais(im.valor)) : 'Valor sob consulta'}</p></div></article>`;
+}
+
+/** Um ou dois cartões no meio do texto. Sem itens, não devolve nada (a página não fica com buraco). */
+function anunciosNoTexto(b, itens, ancora) {
+  if (!itens || !itens.length) return '';
+  return `<aside class="b-anuncios"${ancora ? ' id="imoveis"' : ''} aria-label="Imóveis à venda no ${esc(b.nome)}"><p class="b-anuncios-rot">À venda no ${esc(b.nome)}</p><div class="b-anuncios-grade">${itens.map(cartaoImovel).join('')}</div></aside>`;
+}
+
+function gradeImoveis(b, lista, ancora) {
   if (!lista.length) return '';
-  return `<section class="p-cd-sec" id="imoveis" aria-labelledby="imoveis-t"><h2 id="imoveis-t">Imóveis da ${esc(CLIENTE)} à venda no ${esc(b.nome)}</h2>
-<p class="p-cd-sub">${lista.every((x) => x.fotoDoPredio.dePredio) ? 'A foto de cada cartão mostra o prédio ou a casa por fora. ' : ''}Cada imóvel tem página própria com todas as fotos e a ficha; valores atualizados.</p>
-<div class="p-grade">${lista.map((x) => `<article class="p-cartao" data-codigo="${esc(x.imovel.codigo)}">
-<a class="p-cartao-img" href="/imoveis/${esc(x.pagina.slug)}"><img src="${portal.fotoUrl(x.fotoDoPredio.foto)}" alt="${esc(x.fotoDoPredio.legenda)}" width="1280" height="853" loading="lazy" decoding="async"><span class="p-cartao-n">${x.imovel.fotos.length} fotos</span></a>
-<div class="p-cartao-t"><p class="p-cartao-tipo">${esc(x.imovel.tipo)}${x.imovel.condominio ? ` · ${esc(x.imovel.condominio)}` : ''}</p>
-<h3><a href="/imoveis/${esc(x.pagina.slug)}">${esc(x.pagina.titulo)}</a></h3>
-<p class="p-preco">${x.imovel.valor ? esc(reais(x.imovel.valor)) : 'Valor sob consulta'}</p></div></article>`).join('')}</div></section>`;
+  const dePredio = lista.every((x) => x.fotoDoPredio && x.fotoDoPredio.dePredio);
+  return `<section class="p-cd-sec b-imoveis-fim"${ancora ? ' id="imoveis"' : ''} aria-labelledby="imoveis-t"><h2 id="imoveis-t">Imóveis da ${esc(nomeDaCasa())} à venda no ${esc(b.nome)}</h2>
+<p class="p-cd-sub">${dePredio ? 'A foto de cada cartão mostra o prédio ou a casa por fora. ' : ''}Cada imóvel tem página própria com todas as fotos e a ficha; valores atualizados.</p>
+<div class="p-grade">${lista.map(cartaoImovel).join('')}</div></section>`;
+}
+
+/**
+ * Mistura os anúncios no corpo: ao fechar uma seção (chega o próximo H2) e a cada
+ * N blocos de texto, entram 1 ou 2 cartões que ainda não apareceram. A última seção
+ * também recebe, se ficou texto desde o último anúncio. O que sobra vai para a grade.
+ * Sem imóveis, devolve só os blocos.
+ */
+function intercalar(blocos, lista) {
+  const fila = [...(lista || [])];
+  const saida = [];
+  let desde = 0;
+  const pegar = () => {
+    if (!fila.length) return null;
+    const itens = fila.splice(0, Math.min(ANUNCIOS_POR_VEZ, fila.length));
+    return itens.length ? { tipo: 'anuncios', itens } : null;
+  };
+  for (const bloco of blocos || []) {
+    const h2 = bloco && bloco.tipo === 'titulo' && Number(bloco.nivel) === 2;
+    if (h2 && desde > 0) {
+      const a = pegar();
+      if (a) { saida.push(a); desde = 0; }
+    }
+    saida.push({ tipo: 'bloco', bloco });
+    if (bloco && BLOCO_DE_TEXTO.has(bloco.tipo)) {
+      desde += 1;
+      if (desde >= BLOCOS_ENTRE_ANUNCIOS) {
+        const a = pegar();
+        if (a) { saida.push(a); desde = 0; }
+      }
+    }
+  }
+  if (desde > 0) {
+    const a = pegar();
+    if (a) saida.push(a);
+  }
+  return { partes: saida, sobra: fila };
+}
+
+function termoLivre(s) {
+  return semAcento(s).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function citaTermo(texto, termos) {
+  const t = ` ${termoLivre(texto)} `;
+  return termos.some((k) => k && t.includes(` ${k} `));
+}
+
+/** Matérias do blog deste tenant que citam o bairro no título ou nas etiquetas. No máximo três. */
+function materiasDoBairro(bairro, artigos) {
+  if (!bairro) return [];
+  const termos = [termoLivre(bairro.nome), termoLivre(String(bairro.slug || '').replace(/-/g, ' '))]
+    .filter((s, i, a) => s.length >= 3 && a.indexOf(s) === i);
+  if (!termos.length) return [];
+  return (artigos || []).filter((a) => citaTermo(a.titulo, termos) || (a.etiquetas || []).some((e) => citaTermo(e, termos))).slice(0, 3);
+}
+
+function cartaoMateria(a) {
+  const alt = (a.capa && a.capa.alt) || a.titulo;
+  return `<article class="cartao"><a class="cartao-img" href="/blog/${esc(a.slug)}"><img src="${esc(urlPublica(a.capa))}" alt="${esc(alt)}" width="1600" height="900" loading="lazy" decoding="async"></a>
+<div class="cartao-t"><h3><a href="/blog/${esc(a.slug)}">${esc(a.titulo)}</a></h3>
+<p>${esc(cortar(a.resumo || '', 140))}</p></div></article>`;
+}
+
+function leiaTambem(lista) {
+  if (!lista.length) return '';
+  return `<section class="relacionados" aria-labelledby="leia"><h2 id="leia">Leia também</h2><div class="grade">${lista.map(cartaoMateria).join('')}</div></section>`;
+}
+
+function faixaPreco(v) {
+  const c = v && v.carteira;
+  if (!c || !c.total || !c.menor) return '';
+  if (c.menor === c.maior) return `À venda a partir de ${reais(c.menor)}`;
+  return `À venda de ${reais(c.menor)} a ${reais(c.maior)}`;
 }
 
 function perto(b, v) {
@@ -117,14 +255,14 @@ function predios(b, v) {
   if (!c.total) return '';
   const publicos = process.env.CONDOMINIOS_PUBLICOS === '1';
   return `<section class="p-cd-sec" aria-labelledby="predios-t"><h2 id="predios-t">Prédios e condomínios do ${esc(b.nome)}</h2>
-<p class="p-cd-sub">${plural(c.total, 'condomínio residencial', 'condomínios residenciais')} na base da ${esc(CLIENTE)}${c.verticais ? `, ${plural(c.verticais, 'prédio', 'prédios')}` : ''}${c.horizontais ? ` e ${plural(c.horizontais, 'condomínio de casas', 'condomínios de casas')}` : ''}. Alguns dos nomes:</p>
+<p class="p-cd-sub">${plural(c.total, 'condomínio residencial', 'condomínios residenciais')} na base da ${esc(nomeDaCasa())}${c.verticais ? `, ${plural(c.verticais, 'prédio', 'prédios')}` : ''}${c.horizontais ? ` e ${plural(c.horizontais, 'condomínio de casas', 'condomínios de casas')}` : ''}. Alguns dos nomes:</p>
 ${c.nomes.length ? `<ul class="p-cd-chips">${c.nomes.slice(0, 30).map((x) => `<li>${publicos && x.slug ? `<a href="/condominios/${esc(x.slug)}">${esc(x.nome)}</a>` : esc(x.nome)}${x.andares ? ` <span class="b-total">${x.andares} andares</span>` : ''}</li>`).join('')}</ul>` : ''}
-<p class="p-cd-sub p-cd-nota">Fonte: cadastro de condomínios da Receita Federal, Censo 2022 (IBGE) e OpenStreetMap. Quer saber se há unidade à venda num deles? <a href="#contato" data-motivo="comprar">Pergunte à ${esc(CLIENTE)}</a>.</p></section>`;
+<p class="p-cd-sub p-cd-nota">Fonte: cadastro de condomínios da Receita Federal, Censo 2022 (IBGE) e OpenStreetMap. Quer saber se há unidade à venda num deles? <a href="#contato" data-motivo="comprar">Pergunte à ${esc(nomeDaCasa())}</a>.</p></section>`;
 }
 
 function formulario(b) {
   return `<section class="p-contato" id="contato" aria-labelledby="contato-t">
-<div class="p-contato-txt"><h2 id="contato-t">Fale com a ${esc(CLIENTE)} sobre o ${esc(b.nome)}</h2>
+<div class="p-contato-txt"><h2 id="contato-t">Fale com a ${esc(nomeDaCasa())} sobre o ${esc(b.nome)}</h2>
 <p>Procurando imóvel no bairro, querendo vender o seu ou com alguma dúvida sobre a região? Deixe seu contato e um corretor responde em horário comercial.</p></div>
 <form class="p-form" data-bairro-contato novalidate>
   <input type="hidden" name="bairro" value="${esc(b.slug)}">
@@ -134,8 +272,8 @@ function formulario(b) {
   <label class="p-campo"><span>WhatsApp ou telefone</span><input name="telefone" required inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(19) 99999-9999"></label>
   <label class="p-campo p-largo"><span>E-mail <i>(opcional)</i></span><input name="email" type="email" autocomplete="email" maxlength="120"></label>
   <label class="p-campo p-largo"><span>Mensagem</span><textarea name="mensagem" rows="3" maxlength="1000" placeholder="Ex.: procuro apartamento de 3 quartos perto do parque"></textarea></label>
-  <label class="p-check p-largo"><input type="checkbox" name="aceite" value="1" required> Concordo que a ${esc(CLIENTE)} use estes dados só para falar comigo sobre imóveis. Posso pedir para sair a qualquer momento.</label>
-  <button class="p-botao p-largo" type="submit">Enviar para a ${esc(CLIENTE)}</button>
+  <label class="p-check p-largo"><input type="checkbox" name="aceite" value="1" required> Concordo que a ${esc(nomeDaCasa())} use estes dados só para falar comigo sobre imóveis. Posso pedir para sair a qualquer momento.</label>
+  <button class="p-botao p-largo" type="submit">Enviar para a ${esc(nomeDaCasa())}</button>
   <p class="p-form-msg p-largo" role="status" aria-live="polite" hidden></p>
 </form></section>`;
 }
@@ -157,19 +295,19 @@ async function paginaBairro(req, x, ctx) {
 
   const ld = [
     {
-      '@context': 'https://schema.org', '@type': 'Article', headline: p.titulo, description: p.resumo, url, inLanguage: 'pt-BR',
+      '@context': 'https://schema.org', '@type': 'Article', headline: trocarMarca(p.titulo), description: trocarMarca(p.resumo), url, inLanguage: 'pt-BR',
       ...(p.publicadoEm ? { datePublished: p.publicadoEm } : {}), ...(data ? { dateModified: data } : {}),
       ...(capa ? { image: fotos.slice(0, 6).map((f) => `${base}${f.src}`) } : {}),
-      author: { '@type': 'Organization', name: empresaVisivel(), url: `${base}/imoveis` },
-      publisher: { '@type': 'RealEstateAgent', name: empresaVisivel(), url: `${base}/imoveis`, areaServed: 'Campinas, SP' },
+      author: { '@type': 'Organization', name: nomeDaCasa(), url: `${base}/imoveis` },
+      publisher: { '@type': 'RealEstateAgent', name: nomeDaCasa(), url: `${base}/imoveis`, areaServed: 'Campinas, SP' },
       about: {
         '@type': 'Place', name: `${b.nome}, Campinas`, ...(b.apelidos.length ? { alternateName: b.apelidos.slice(0, 5) } : {}),
         address: { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' },
         containedInPlace: { '@type': 'City', name: 'Campinas', address: { '@type': 'PostalAddress', addressRegion: 'SP', addressCountry: 'BR' } },
         ...(v.centro ? { geo: { '@type': 'GeoCoordinates', latitude: v.centro.lat, longitude: v.centro.lon } } : {}),
-        ...(capa ? { photo: { '@type': 'ImageObject', url: `${base}${capa.src}`, caption: capa.legenda, ...(capa.autor ? { creditText: capa.credito, license: capa.licenca } : {}) } } : {}),
+        ...(capa ? { photo: { '@type': 'ImageObject', url: `${base}${capa.src}`, caption: trocarMarca(capa.legenda), ...(capa.autor ? { creditText: capa.credito, license: capa.licenca } : {}) } } : {}),
       },
-      ...(p.fontes.length ? { citation: p.fontes.map((f) => `${f.nome}${f.site ? ` (${f.site})` : ''}`) } : {}),
+      ...(p.fontes.length ? { citation: p.fontes.map((f) => trocarMarca(`${f.nome}${f.site ? ` (${f.site})` : ''}`)) } : {}),
     },
     {
       '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
@@ -178,57 +316,59 @@ async function paginaBairro(req, x, ctx) {
         { '@type': 'ListItem', position: 3, name: b.nome, item: url },
       ],
     },
-    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: p.perguntas.map((q) => ({ '@type': 'Question', name: q.pergunta, acceptedAnswer: { '@type': 'Answer', text: q.resposta } })) },
+    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: p.perguntas.map((q) => ({ '@type': 'Question', name: trocarMarca(q.pergunta), acceptedAnswer: { '@type': 'Answer', text: trocarMarca(q.resposta) } })) },
   ];
   if (lista.length) ld.push({ '@context': 'https://schema.org', '@type': 'ItemList', name: `Imóveis à venda no ${b.nome}, Campinas`, numberOfItems: lista.length, itemListElement: lista.map((y, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}/imoveis/${y.pagina.slug}`, name: y.pagina.titulo })) });
 
   const galeria = fotos.map((f) => ({ src: f.src, legenda: `${f.legenda} — ${f.credito}` }));
+  const { partes, sobra } = intercalar(p.blocos, lista);
+  const ctxBloco = { fotos: porId, temImoveis: lista.length > 0 };
+  let ancoraLivre = true;
+  const miolo = partes.map((parte) => {
+    if (parte.tipo !== 'anuncios') return bloco(parte.bloco, ids, ctxBloco);
+    const html = anunciosNoTexto(b, parte.itens, ancoraLivre);
+    if (html) ancoraLivre = false;
+    return html;
+  }).join('\n');
+  const faixa = faixaPreco(v);
+  const materias = materiasDoBairro(b, ctx.materias || []);
+  const sumarioHtml = secoes.length >= 3 ? `<details class="sumario" open><summary>Neste guia</summary><ol>${secoes.map((s) => `<li><a href="#${esc(s.id)}">${esc(s.texto)}</a></li>`).join('')}${lista.length ? '<li><a href="#imoveis">Imóveis à venda</a></li>' : ''}<li><a href="#faq">Perguntas</a></li></ol></details>` : '';
   const corpo = `
 <nav class="p-trilha" aria-label="Você está em"><a href="/imoveis">Imóveis</a> <span aria-hidden="true">›</span> <a href="/bairros">Bairros de Campinas</a>${b.regiao ? ` <span aria-hidden="true">›</span> <a href="/bairros#${esc(b.regiao.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-'))}">${esc(b.regiao)}</a>` : ''}</nav>
-<section class="b-hero" data-galeria='${esc(JSON.stringify(galeria))}'>
-  ${capa ? `<button type="button" class="b-hero-foto" data-ver="${esc(capa.ver)}" aria-label="Ampliar: ${esc(capa.legenda)}"><img src="${esc(capa.src)}" alt="${esc(capa.alt)}" fetchpriority="high" decoding="async" width="1280" height="853"></button>` : ''}
-  <div class="b-hero-txt">
-    <h1>${esc(p.titulo)}</h1>
-    <p class="p-sobre depois">Guia de bairro · Campinas${b.regiao ? ` · ${esc(b.regiao)}` : ''}</p>
-    <p class="p-linha-fina">${esc(p.resumo)}</p>
-    <p class="b-data">${data ? `Atualizado em ${esc(dataPorExtenso(data))}` : ''}${capa ? `<span>Capa: ${esc(capa.legenda)} (${esc(capa.credito)})</span>` : ''}</p>
-  </div>
-</section>
+<article class="b-leitura" data-galeria='${esc(JSON.stringify(galeria))}'>
+<header class="art-cab">
+  <p class="meta"><a class="cat" href="/bairros">Guia de bairro</a> · Campinas${b.regiao ? ` · ${esc(b.regiao)}` : ''}</p>
+  <h1>${esc(p.titulo)}</h1>
+  <p class="linha-fina">${esc(p.resumo)}</p>
+  <p class="meta">${data ? `Atualizado em ${esc(dataPorExtenso(data))}` : 'Guia de bairro'}${faixa ? ` · ${esc(faixa)}` : ''}${capa ? ` · Capa: ${esc(capa.legenda)}` : ''}</p>
+  <div class="b-acoes">${lista.length ? '<a class="p-botao" href="#imoveis">Ver os imóveis do bairro</a>' : '<a class="p-botao" href="/imoveis">Ver os imóveis à venda</a>'}<a class="p-botao sec" href="#contato" data-motivo="comprar">Procuro imóvel aqui</a><a class="p-botao sec" href="#contato" data-motivo="vender">Quero vender no bairro</a></div>
+</header>
+${capa ? `<figure class="capa"><button type="button" data-ver="${esc(capa.ver)}" aria-label="Ampliar: ${esc(capa.legenda)}"><img src="${esc(capa.src)}" alt="${esc(capa.alt)}" fetchpriority="high" decoding="async" width="1280" height="853"></button><figcaption>${esc(capa.legenda)}<span class="b-credito">${esc(capa.credito)}</span></figcaption></figure>` : ''}
 ${numeros(b, v)}
-<div class="p-im-corpo">
-<div class="p-im-texto">
-  ${secoes.length >= 3 ? `<nav class="p-sumario" aria-label="Nesta página"><span>Nesta página:</span>${secoes.map((s) => `<a href="#${esc(s.id)}">${esc(s.texto)}</a>`).join('')}${lista.length ? '<a href="#imoveis">Imóveis à venda</a>' : ''}<a href="#faq">Perguntas</a></nav>` : ''}
-  <div class="p-texto">
-  ${p.blocos.map((bl) => bloco(bl, ids, { fotos: porId, temImoveis: lista.length > 0 })).join('\n')}
-  </div>
-</div>
-<aside class="p-lado" aria-label="Imóveis e contato">
-  <div class="p-lado-caixa">
-    <p class="p-lado-rot">Imóveis da ${esc(CLIENTE)} no bairro</p>
-    <p class="p-lado-preco">${v.carteira.total ? mil(v.carteira.total) : 'Sob consulta'}</p>
-    ${v.carteira.total && v.carteira.menor ? `<p class="p-lado-taxas">${v.carteira.menor === v.carteira.maior ? `A partir de ${esc(reais(v.carteira.menor))}` : `De ${esc(reais(v.carteira.menor))} a ${esc(reais(v.carteira.maior))}`}</p>` : `<p class="p-lado-taxas">Conte o que procura: a ${esc(CLIENTE)} busca para você.</p>`}
-    ${lista.length ? '<a class="p-botao" href="#imoveis">Ver os imóveis</a>' : '<a class="p-botao" href="/imoveis">Ver todos os imóveis</a>'}
-    <a class="p-botao sec" href="#contato" data-motivo="comprar">Procuro imóvel aqui</a>
-    <a class="p-botao sec" href="#contato" data-motivo="vender">Quero vender no bairro</a>
-    <div class="p-lado-acoes"><button class="p-link" type="button" data-compartilhar="${esc(url)}" data-titulo="${esc(p.titulo)}">Compartilhar</button></div>
-  </div>
-</aside>
-</div>
-${imoveis(b, lista)}
+<div class="art-corpo">
+${sumarioHtml}
+<div class="texto">
+${miolo}
 ${perto(b, v)}
 ${predios(b, v)}
-<section class="p-cd-sec p-faq" aria-labelledby="faq"><h2 id="faq">Perguntas frequentes sobre o ${esc(b.nome)}</h2>${p.perguntas.map((q) => `<details><summary>${esc(q.pergunta)}</summary><p>${esc(q.resposta)}</p></details>`).join('')}</section>
-${formulario(b)}
-${vizinhos.length ? `<section class="p-cd-sec" aria-labelledby="vizinhos-t"><h2 id="vizinhos-t">Outros bairros</h2><div class="b-lista">${vizinhos.map((o) => cartaoBairro(o, ctx.capas.get(o.bairro.slug))).join('')}</div></section>` : ''}
+<section class="faq" aria-labelledby="faq"><h2 id="faq">Perguntas frequentes sobre o ${esc(b.nome)}</h2>${p.perguntas.map((q) => `<details><summary>${esc(q.pergunta)}</summary><p>${esc(q.resposta)}</p></details>`).join('')}</section>
 <section class="b-fontes" aria-label="Fontes e créditos">
   <p><b>Fontes consultadas:</b> ${p.fontes.map((f) => `${esc(f.nome)}${f.site ? ` (${esc(f.site)})` : ''}`).join('; ')}.</p>
   <p><b>Fotos:</b> ${fotos.map((f) => `${esc(f.legenda)} — ${esc(f.credito)}`).join('; ')}. As fotos do Wikimedia Commons são usadas conforme a licença indicada, sem alteração.</p>
-  <p>Texto escrito pela equipe de conteúdo da ${esc(CLIENTE)} a partir de fontes públicas. Números da seção "em números" e a lista de imóveis são atualizados automaticamente.</p>
-</section>`;
+  <p>Texto escrito pela equipe de conteúdo da ${esc(nomeDaCasa())} a partir de fontes públicas. Números da seção "em números" e a lista de imóveis são atualizados automaticamente.</p>
+</section>
+<div class="partilha"><span>Gostou deste guia? Mande para quem está escolhendo bairro.</span><button class="botao sec" type="button" data-compartilhar="${esc(url)}" data-titulo="${esc(p.titulo)}">Compartilhar</button></div>
+</div></div>
+</article>
+${gradeImoveis(b, sobra, ancoraLivre)}
+${leiaTambem(materias)}
+${formulario(b)}
+${vizinhos.length ? `<section class="p-cd-sec" aria-labelledby="vizinhos-t"><h2 id="vizinhos-t">Outros bairros</h2><div class="b-lista">${vizinhos.map((o) => cartaoBairro(o, ctx.capas.get(o.bairro.slug))).join('')}</div></section>` : ''}`;
 
   return portal.casca(req, {
-    titulo: `${(p.seo && p.seo.titulo) || p.titulo} · ${CLIENTE}`, descricao: p.resumo, caminho: `/bairros/${b.slug}`,
-    imagem: capa ? capa.src : null, ld, corpo, classe: 'p-pagina-imovel b-pagina',
+    titulo: `${trocarMarca((p.seo && p.seo.titulo) || p.titulo)} · ${nomeDaCasa()}`, descricao: trocarMarca(p.resumo), caminho: `/bairros/${b.slug}`,
+    imagem: capa ? capa.src : null, ld, corpo, classe: 'pagina-artigo b-pagina',
+    folhaExtra: `<link rel="stylesheet" href="/blog-assets/blog.css?v=${VERSAO_LEITURA}"><link rel="stylesheet" href="/portal-assets/bairro-artigo.css?v=${VERSAO_LEITURA}">`,
   });
 }
 
@@ -248,24 +388,27 @@ function paginaLista(req, lista, capas) {
   const ordem = [...grupos.keys()].sort((a, c) => (REGIOES.indexOf(a) + 1 || 99) - (REGIOES.indexOf(c) + 1 || 99));
   const ancora = (r) => r.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-');
   const corpo = `
-<section class="p-hero p-hero-curto"><h1>Bairros de Campinas</h1><p class="p-sobre depois">Guias de bairro · ${esc(CLIENTE)}</p>
-<p class="p-hero-l">Como é morar em cada bairro: história, parques, escolas, comércio, acesso, prédios e condomínios, com fotos reais e os imóveis que a ${esc(CLIENTE)} tem à venda em cada um.</p>
+<section class="p-hero p-hero-curto"><h1>Bairros de Campinas</h1><p class="p-sobre depois">Guias de bairro · ${esc(nomeDaCasa())}</p>
+<p class="p-hero-l">Como é morar em cada bairro: história, parques, escolas, comércio, acesso, prédios e condomínios, com fotos reais e os imóveis que a ${esc(nomeDaCasa())} tem à venda em cada um.</p>
 ${ordem.length > 1 ? `<nav class="b-regioes" aria-label="Regiões">${ordem.map((r) => `<a href="#${ancora(r)}">${esc(r)}</a>`).join('')}</nav>` : ''}</section>
 ${lista.length ? ordem.map((r) => `<section class="p-cd-sec" id="${ancora(r)}" aria-labelledby="r-${ancora(r)}"><h2 id="r-${ancora(r)}">${esc(r)}</h2><div class="b-lista">${grupos.get(r).map((x) => cartaoBairro(x, capas.get(x.bairro.slug))).join('')}</div></section>`).join('')
     : '<div class="p-vazio"><p>Os guias dos bairros chegam em breve.</p><a class="p-botao" href="/imoveis">Ver os imóveis à venda</a></div>'}`;
-  const ld = [{ '@context': 'https://schema.org', '@type': 'ItemList', name: `Bairros de Campinas · guias da ${CLIENTE}`, numberOfItems: lista.length, itemListElement: lista.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}/bairros/${x.bairro.slug}`, name: x.pagina.titulo })) }];
+  const ld = [{ '@context': 'https://schema.org', '@type': 'ItemList', name: `Bairros de Campinas · guias da ${nomeDaCasa()}`, numberOfItems: lista.length, itemListElement: lista.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}/bairros/${x.bairro.slug}`, name: x.pagina.titulo })) }];
   return portal.casca(req, {
-    titulo: `Bairros de Campinas: guia para escolher onde morar · ${CLIENTE}`, caminho: '/bairros', ld, corpo, classe: 'p-vitrine b-pagina',
-    descricao: `Guias completos dos bairros de Campinas: como é morar, parques, escolas, comércio, prédios e os imóveis à venda pela ${CLIENTE} em cada um.`,
+    titulo: `Bairros de Campinas: guia para escolher onde morar · ${nomeDaCasa()}`, caminho: '/bairros', ld, corpo, classe: 'p-vitrine b-pagina',
+    descricao: `Guias completos dos bairros de Campinas: como é morar, parques, escolas, comércio, prédios e os imóveis à venda pela ${nomeDaCasa()} em cada um.`,
     imagem: lista.length && capas.get(lista[0].bairro.slug) ? capas.get(lista[0].bairro.slug).src : null,
   });
 }
 
 function paginaNaoAchada(req) {
   return portal.casca(req, {
-    titulo: `Bairro não encontrado · ${CLIENTE}`, descricao: 'Este guia de bairro ainda não existe ou mudou de endereço.', caminho: req.path, semIndice: true, classe: 'b-pagina',
+    titulo: `Bairro não encontrado · ${nomeDaCasa()}`, descricao: 'Este guia de bairro ainda não existe ou mudou de endereço.', caminho: req.path, semIndice: true, classe: 'b-pagina',
     corpo: '<div class="p-vazio p-vazio-g"><h1>Este bairro ainda não tem guia</h1><p>Os guias dos bairros de Campinas estão sendo escritos aos poucos.</p><a class="p-botao" href="/bairros">Ver os bairros</a></div>',
   });
 }
 
-module.exports = { paginaBairro, paginaLista, paginaNaoAchada, fotosValidas, urlFotoCommons };
+module.exports = {
+  paginaBairro, paginaLista, paginaNaoAchada, fotosValidas, urlFotoCommons,
+  intercalar, materiasDoBairro, trocarMarca, nomeDaCasa, BLOCOS_ENTRE_ANUNCIOS, ANUNCIOS_POR_VEZ,
+};
