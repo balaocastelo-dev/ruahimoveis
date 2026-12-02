@@ -224,6 +224,7 @@ function paginaNaoAchada(req) {
 }
 
 function rss(req, artigos) {
+  artigos = require('../tenant').semCaixa(artigos);
   const base = urlBase(req);
   const x = (s) => esc(s);
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -235,6 +236,7 @@ ${artigos.slice(0, 30).map((a) => `<item><title>${x(a.titulo)}</title><link>${x(
 }
 
 function sitemap(req, artigos, imoveis = [], bairros = []) {
+  artigos = require('../tenant').semCaixa(artigos);
   const base = urlBase(req);
   const urls = [
     `<url><loc>${esc(base)}/imoveis</loc></url>`,
@@ -256,6 +258,7 @@ function robots(req) {
 
 /** /llms.txt: o resumo do site para as IAs, com o endereço de cada guia de bairro, imóvel e artigo. */
 function llms(req, { imoveis = [], bairros = [], artigos = [] }) {
+  artigos = require('../tenant').semCaixa(artigos);
   const base = urlBase(req);
   const linhas = [
     `# ${empresaDe()}`,

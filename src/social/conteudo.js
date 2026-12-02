@@ -14,6 +14,8 @@ async function imoveis() {
   try { return await require('../portal/fonte').noAr(); } catch { return []; }
 }
 async function blog() {
+  // O módulo Caixa desligado some do portal, do blog público, do sitemap e do llms.txt.
+  // A redação das redes não olha esse interruptor: a matéria continua podendo virar post.
   try {
     const l = await require('../blog/diario').listar({ todos: true });
     return l.filter((a) => a.capa && a.capa.src);

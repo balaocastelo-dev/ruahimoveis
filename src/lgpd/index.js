@@ -22,7 +22,7 @@ const PLATAFORMA = {
   get nome() { return cfg.SISTEMA_NOME; },
   get razao() { return env('PLATAFORMA_RAZAO_SOCIAL'); },
   get cnpj() { return env('PLATAFORMA_CNPJ'); },
-  get responsavel() { return env('PLATAFORMA_RESPONSAVEL', 'Thiago Herrera'); },
+  get responsavel() { return require('../tenant').plataformaResponsavel(); },
   get cidade() { return env('PLATAFORMA_CIDADE', 'Campinas, SP'); },
   get email() { return env('PLATAFORMA_EMAIL_PRIVACIDADE') || env('PLATAFORMA_EMAIL', 'tiagaskan@gmail.com'); },
   get encarregado() { return env('PLATAFORMA_ENCARREGADO') || this.responsavel; },

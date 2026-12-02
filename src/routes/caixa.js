@@ -11,6 +11,13 @@ const { int } = require('../util');
 
 const r = express.Router();
 
+r.use((req, res, next) => {
+  const p = req.path || '';
+  if (p !== '/caixa' && !p.startsWith('/caixa/')) return next();
+  if (require('../tenant').moduloCaixaLigado()) return next();
+  res.status(404).json({ erro: 'Rota não encontrada.' });
+});
+
 const POR_PAGINA = 60;
 const ORDENS = {
   desconto: 'desconto desc nulls last, preco asc',

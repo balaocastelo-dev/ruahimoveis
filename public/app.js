@@ -254,6 +254,9 @@ const MENU = [
 // Modo embutido (/app.html?embutido=1#/rota): só o conteúdo da tela, para abrir dentro do
 // painel do Escritório ao vivo 3D (mural, TV da diretoria, placa do salão). Mesma sessão, mesmas telas.
 const EMBUTIDO = /[?&]embutido=1/.test(location.search);
+function entradasDoMenu() {
+  return MENU.map(([g, it]) => [g, it.filter((item) => item[0] !== '#/caixa' || MARCA.caixa !== false)]).filter(([, it]) => it.length);
+}
 function shell() {
   const perfil = { adm: 'Administrativo', gestor: 'Gestor', corretor: 'Corretor' }[ME.perfil];
   $('#root').innerHTML = `<div class="app"><header class="topbar"><button type="button" class="hamb" data-act="menu" aria-label="Abrir o menu" aria-controls="menu-lateral" aria-expanded="false"><span></span><span></span><span></span></button>
@@ -262,7 +265,7 @@ function shell() {
     <div class="brand">${MARCA.logo ? `<img class="brand-logo" src="${esc(MARCA.logo)}" alt="${esc(MARCA.cliente)}">` : ''}<b>${esc(MARCA.sistema)}</b><span>${MARCA.logo ? esc(MARCA.empresa) : 'Sistema imobiliário'}</span></div>
     <button type="button" class="tema-btn" data-act="tema" aria-label="Alternar entre claro e escuro"><span id="tema-txt"></span></button>
     <div class="who"><div><b>${esc(ME.nome)}</b>${perfil}</div><button data-act="sair">Sair</button></div>
-    <nav id="nav">${MENU.map(([g, it]) => `<div class="grp">${g}</div>` + it.map(([h, l, b]) => `<a href="${h}" data-nav="${h}">${l}${b ? `<span class="ct" id="badge-${b}" hidden></span>` : ''}</a>`).join('')).join('')}</nav>
+    <nav id="nav">${entradasDoMenu().map(([g, it]) => `<div class="grp">${g}</div>` + it.map(([h, l, b]) => `<a href="${h}" data-nav="${h}">${l}${b ? `<span class="ct" id="badge-${b}" hidden></span>` : ''}</a>`).join('')).join('')}</nav>
     </aside><main class="main" id="main"></main></div>`;
   document.body.classList.toggle('embutido', EMBUTIDO);
   if (EMBUTIDO) return;                       // sem menu, sem sino do chat e sem o aceite: isso fica na janela de fora
@@ -377,6 +380,7 @@ async function rota() {
     else if (p[0] === 'redes' && typeof telaRedes === 'function') await telaRedes(p[1] || '', new URLSearchParams(qs || ''));
     else if (p[0] === 'blog') await telaBlog();
     else if (p[0] === 'portal') await telaPortal();
+    else if (p[0] === 'caixa' && MARCA.caixa === false) main.innerHTML = '<div class="empty">Página não encontrada.</div>';
     else if (p[0] === 'caixa') await telaCaixa(new URLSearchParams(qs || ''));
     else if (p[0] === 'bairros') await telaBairros(new URLSearchParams(qs || ''));
     else if (p[0] === 'configuracoes') await telaConfig(new URLSearchParams(qs || ''));

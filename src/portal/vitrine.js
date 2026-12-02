@@ -17,6 +17,7 @@
 // site de alto padrao faz.
 
 const cfg = require('../config');
+const tenant = require('../tenant');
 const C = require('./caixa');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -112,7 +113,7 @@ function alem(a) {
 
 /** A faixa da Caixa. A lista inteira mora em /oportunidades: aqui fica so a porta. */
 function faixaCaixa(oc) {
-  if (!oc || !oc.total) return '';
+  if (!tenant.moduloCaixaLigado() || !oc || !oc.total) return '';
   const n = [['à venda na região', num(oc.total)]];
   if (oc.maiorDesconto > 0) n.push(['maior abatimento', C.pct(oc.maiorDesconto)]);
   if (oc.financiam > 0) n.push(['aceitam financiamento', num(oc.financiam)]);

@@ -6,6 +6,7 @@
 //   /imoveis/<endereço>      a página única do imóvel
 
 const cfg = require('../config');
+const tenant = require('../tenant');
 const marcaOc = require('./marca-oportunidades');
 const { empresaVisivel, somenteApartamentos } = require('../catalogo-publico');
 // Portal de demonstração (PORTAL_DEMONSTRACAO=1): fora do Google e com aviso de imagens ilustrativas.
@@ -72,7 +73,7 @@ function urlBase(req) {
 }
 
 function telefoneWhats(im) {
-  let n = String((im && im.corretor && im.corretor.telefone) || cfg.WHATSAPP_CLIENTE || '').replace(/\D/g, '');
+  let n = String((im && im.corretor && im.corretor.telefone) || cfg.WHATSAPP_CLIENTE || tenant.rodape().telefone || '').replace(/\D/g, '');
   if (!n) return null;
   if (n.length <= 11) n = `55${n}`;
   return n;
@@ -129,6 +130,17 @@ function imagemPadraoPortal() {
   return { imagem: `/temas/${tema}/og.png`, imagemLargura: 1200, imagemAltura: 630, imagemTipo: 'image/png' };
 }
 
+function linhaRodape(d) {
+  if (!d || d.modo === 'vazio') return '';
+  const link = d.telefone ? `<a href="tel:+55${String(d.telefone).replace(/\D/g, '')}">${esc(fmtTel(d.telefone))}</a>` : '';
+  if (d.modo === 'padrao') return `Thiago Herrera · ${link}`;
+  const partes = [esc(d.nome)];
+  if (d.creci) partes.push(`CRECI ${esc(d.creci)}`);
+  if (d.cnpj) partes.push(`CNPJ ${esc(d.cnpj)}`);
+  if (link) partes.push(link);
+  return partes.join(' · ');
+}
+
 function casca(req, { titulo, descricao, caminho, imagem, imagemLargura, imagemAltura, imagemTipo, ld = [], corpo, classe = '', semIndice = false, extraHead = '' }) {
   if (!imagem) {
     const padrao = imagemPadraoPortal();
@@ -141,6 +153,8 @@ function casca(req, { titulo, descricao, caminho, imagem, imagemLargura, imagemA
   }
   const base = urlBase(req);
   const canonico = base + caminho;
+  const rodape = tenant.rodape();
+  const creciCidade = rodape.modo === 'configurado' && rodape.creci ? '' : (process.env.BLOG_CRECI ? ` CRECI ${esc(process.env.BLOG_CRECI)}.` : '');
   const zap = whatsapp(null, `Olá! Vim pelo portal da ${CLIENTE} e quero ajuda para encontrar um imóvel.`);
   return `<!doctype html>
 <html lang="pt-BR">
@@ -173,7 +187,7 @@ ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('
     <a href="/imoveis"${['/imoveis', '/imoveis/revista'].includes(req.path) ? ' aria-current="page"' : ''}>Imóveis</a>
     <a class="p-nav-sig" href="/imoveis/signature"${req.path.startsWith('/imoveis/signature') ? ' aria-current="page"' : ''}>Signature</a>
     <a href="/imoveis/favoritos"${req.path === '/imoveis/favoritos' ? ' aria-current="page"' : ''}>Favoritos <span class="p-fav-n" data-fav-n hidden></span></a>
-    <a href="/oportunidades"${req.path.startsWith('/oportunidades') ? ' aria-current="page"' : ''}>Oportunidades Caixa</a>
+    ${tenant.moduloCaixaLigado() ? `<a href="/oportunidades"${req.path.startsWith('/oportunidades') ? ' aria-current="page"' : ''}>Oportunidades Caixa</a>` : ''}
     <a href="/bairros"${req.path.startsWith('/bairros') ? ' aria-current="page"' : ''}>Bairros</a>
     <a href="/condominios"${req.path.startsWith('/condominios') ? ' aria-current="page"' : ''}>Condomínios</a>
     <a href="/blog">Blog</a>
@@ -183,7 +197,7 @@ ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('
 </header>
 <main id="conteudo">${corpo}</main>
 <footer class="p-rodape">
-  <div><p class="p-rodape-n">${require('../tema').logo(CLIENTE, 'p-rodape-logo')}${esc(empresaVisivel())}</p><p class="p-rodape-tel">${cfg.WHATSAPP_CLIENTE ? `Thiago Herrera · <a href="tel:+55${String(cfg.WHATSAPP_CLIENTE).replace(/\D/g, '')}">${fmtTel(cfg.WHATSAPP_CLIENTE)}</a>` : ''}</p><p>Imobiliária de venda em Campinas, SP.${process.env.BLOG_CRECI ? ` CRECI ${esc(process.env.BLOG_CRECI)}.` : ''}</p></div>
+  <div><p class="p-rodape-n">${require('../tema').logo(CLIENTE, 'p-rodape-logo')}${esc(empresaVisivel())}</p><p class="p-rodape-tel">${linhaRodape(rodape)}</p><p>Imobiliária de venda em Campinas, SP.${creciCidade}</p></div>
   <nav aria-label="${esc(CLIENTE)}"><a href="/imoveis">Imóveis à venda</a><a href="/bairros">Bairros de Campinas</a><a href="/condominios">Condomínios</a><a href="/blog">${esc(cfg.BLOG_NOME)}</a>${INSTAGRAM_CLIENTE ? `<a href="${esc(INSTAGRAM_CLIENTE)}" target="_blank" rel="noopener">Instagram</a>` : ''}${SITE_CLIENTE ? `<a href="${esc(SITE_CLIENTE)}" target="_blank" rel="noopener">Site da ${esc(CLIENTE)}</a>` : ''}<a href="/privacidade">Privacidade e seus dados</a><a href="/termos">Termos de uso</a><a href="/entrar" rel="nofollow">Área da equipe</a></nav>
   <p class="p-rodape-p">Valores, áreas e condições conferidos na ficha do imóvel e sujeitos a alteração sem aviso; confirme com o corretor antes de qualquer decisão. Os textos das páginas foram escritos a partir das fotos e da ficha de cada imóvel. O endereço exato é informado pelo corretor.</p>${DEMONSTRACAO ? `
   <p class="p-rodape-p"><strong>Portal de demonstração.</strong> As fotos são imagens ilustrativas, criadas para esta demonstração: não mostram os imóveis reais.</p>` : ''}
@@ -277,7 +291,7 @@ function chamadaDaVitrine(proprios, caixa) {
 }
 
 function faixaCaixa(lista) {
-  if (!lista || !lista.length) return '';
+  if (!tenant.moduloCaixaLigado() || !lista || !lista.length) return '';
   const C = require('./caixa');
   return `<section class="p-oc-faixa">
     <div class="p-oc-cab">
@@ -558,4 +572,11 @@ function paginaNaoAchada(req) {
   });
 }
 
-module.exports = { reservado, paginaVitrine, paginaFavoritos, paginaImovel, paginaNaoAchada, urlBase, fotoUrl, GRUPOS, dataPorExtenso, cortar, casca, cartao, whatsapp };
+function paginaNaoEncontrada(req) {
+  return casca(req, {
+    titulo: `Página não encontrada · ${CLIENTE}`, descricao: 'Esta página não está disponível.', caminho: req.path, semIndice: true,
+    corpo: '<div class="p-vazio p-vazio-g"><h1>Página não encontrada</h1><p>Este endereço não faz parte do site.</p><a class="p-botao" href="/imoveis">Ver os imóveis à venda</a></div>',
+  });
+}
+
+module.exports = { reservado, paginaVitrine, paginaFavoritos, paginaImovel, paginaNaoAchada, paginaNaoEncontrada, urlBase, fotoUrl, GRUPOS, dataPorExtenso, cortar, casca, cartao, whatsapp };

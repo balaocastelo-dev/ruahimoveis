@@ -17,6 +17,7 @@ const { SLUG, CODIGO } = require('../portal/config');
 const { normTel } = require('../services/whatsapp');
 const og = require('../og');
 const cfg = require('../config');
+const tenant = require('../tenant');
 const { sqlSomenteApartamento, empresaVisivel } = require('../catalogo-publico');
 // Origens dos leads do portal: "Portal " + nome do cliente.
 const ORIGEM_PORTAL = `Portal ${cfg.CLIENTE_NOME}`;
@@ -59,7 +60,7 @@ router.get('/imoveis', async (req, res) => html(res, paginas.paginaVitrine(
 // A revista mostra as capas do blog pelo próprio site (/blog/capa/…).
 const CSP_REVISTA = CSP;
 router.get('/imoveis/revista', async (req, res) => {
-  const artigos = await require('../blog/diario').listar().catch(() => []);
+  const artigos = tenant.semCaixa(await require('../blog/diario').listar().catch(() => []));
   html(res, versoes.paginaRevista(req, await fonte.noAr(), artigos), 200, { csp: CSP_REVISTA });
 });
 router.get('/imoveis/signature', (req, res) => html(res, versoes.paginaSignature(req, dados.imoveisAVenda(), clube.membro(req)), 200, { privado: true }));
@@ -362,6 +363,7 @@ const CAMPOS_OC = `numero, cidade, bairro, endereco, tipo, quartos, vagas,
 // primeiro e quanto se desconta no melhor caso.
 function estadoDaCaixa() {
   const vazio = { fecham: [], destaques: [], total: 0, financiam: 0, maiorDesconto: 0, safra: null, semPrazo: 0 };
+  if (!tenant.moduloCaixaLigado()) return vazio;
   const extra = sqlSomenteApartamento('tipo');
   try {
     const n = one(`SELECT count(*) total,
@@ -438,9 +440,15 @@ async function ultimasDoBlog(n = 3) {
   try {
     const diario = require('../blog/diario');
     const todas = await diario.listar();
-    return (todas || []).slice(0, n);
+    return tenant.semCaixa(todas || []).slice(0, n);
   } catch { return []; }
 }
+
+const rotaPublicaCaixa = (path) => path === '/oportunidades' || path.startsWith('/oportunidades/');
+router.use((req, res, next) => {
+  if (!rotaPublicaCaixa(req.path) || tenant.moduloCaixaLigado()) return next();
+  return html(res, paginas.paginaNaoEncontrada(req), 404);
+});
 
 router.get('/oportunidades', (req, res) => {
 // A view no schema da imobiliária aponta para a tabela no schema compartilhado
