@@ -16,6 +16,10 @@ function acesso(req) {
     WHERE c.id=? AND p.usuario_id=?`, id, req.usuario.id) || falha(403, 'Você não participa desta conversa.');
 }
 // Defesa também quando este router for montado isoladamente.
+r.use('/chat', (req, res, next) => {
+  if (require('../tenant').moduloMensagensLigado()) return next();
+  res.status(404).json({ erro: 'Rota não encontrada.' });
+});
 r.use('/chat', (req, res, next) => req.usuario ? next() : A.exigeLogin(req, res, next));
 r.get('/chat/caixa', (req, res) => {
   C.espelha(req.usuario.id);

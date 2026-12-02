@@ -209,17 +209,21 @@ export function ligaAndar(ctx) {
   }
 
   // ---------- interação ----------
+  function rotaSemChat(rota) {
+    if (typeof MARCA !== 'undefined' && MARCA.mensagens === false && String(rota || '').split('?')[0] === '#/chat') return '#/painel';
+    return rota;
+  }
   function interage() {
     const a = S.perto; if (!a) return;
     if (a.tipo === 'agente') {
       if (typeof window.jg3dFalarCom === 'function') return window.jg3dFalarCom(a.slug);
       if (typeof window.abrePcDoAgente === 'function') return window.abrePcDoAgente(a.slug);
-      location.hash = '#/chat';
+      location.hash = rotaSemChat('#/chat');
       return;
     }
     if (typeof window.jg3dAbreLugar === 'function') return window.jg3dAbreLugar(a.lugar);
     const rotas = { mural: '#/radar', tv: '#/painel', placa: '#/leads', recepcao: '#/visitas', impressora: '#/imoveis', cafe: '#/whats', reuniao: '#/chat' };
-    location.hash = rotas[a.lugar] || '#/painel';
+    location.hash = rotaSemChat(rotas[a.lugar] || '#/painel');
   }
 
   // ---------- quadro a quadro (chamado pelo escritorio-3d.js) ----------
