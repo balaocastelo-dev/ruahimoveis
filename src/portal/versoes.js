@@ -9,6 +9,7 @@ const { casca, cartao, fotoUrl, urlBase } = require('./paginas');
 const { cortar, dataPorExtenso } = require('../blog/texto');
 const { nomeDaCategoria } = require('../blog/categorias');
 const cfg = require('../config');
+const tenant = require('../tenant');
 const { getConfig } = require('../db');
 // O nome da imobiliária (a marca na Revista e na Signature) vem da configuração.
 const CLIENTE = cfg.CLIENTE_NOME;
@@ -34,7 +35,7 @@ function fundo(foto) {
   return `<div class="s-hero-fundo" aria-hidden="true"><img class="s-hero-desfoque" src="${src}" alt="" decoding="async"><img class="s-hero-foto" src="${src}"${extra} alt="" fetchpriority="high" decoding="async">${DEMONSTRACAO ? '<span class="s-hero-aviso">Imagem ilustrativa</span>' : ''}</div>`;
 }
 
-const ehSignature = (im) => !!(im && im.origem !== 'radar-demo' && im.finalidade !== 'locacao' && im.valor && im.valor >= SIGNATURE.limite);
+const ehSignature = (im) => !!(im && im.origem !== 'radar-demo' && im.finalidade !== 'locacao' && im.valor && im.valor >= tenant.signatureLimite());
 const RESIDENCIAIS = new Set(['Casa', 'Casa em condomínio', 'Sobrado', 'Chácara', 'Sítio', 'Fazenda', 'Apartamento', 'Cobertura', 'Flat']);
 const residencia = (im) => RESIDENCIAIS.has(im.tipo);
 
@@ -104,10 +105,14 @@ function leituras(artigos) {
 }
 
 function chamadaSignature() {
+  const lim = tenant.signatureLimitePorExtenso();
+  const valores = tenant.signatureOcultarValor()
+    ? 'Os valores ficam com os membros do Clube Signature.'
+    : 'Os valores aparecem em cada imóvel.';
   return `<section class="r-sig" aria-labelledby="r-sig-t" data-revelar>
 <h2 id="r-sig-t">Para o que não se anuncia</h2>
 <p class="r-sig-marca depois">${esc(CLIENTE)} <span>Signature</span></p>
-<p>Uma seleção reservada de residências acima de R$ 10 milhões, apresentadas com poucas fotos e muita intenção. Os valores ficam com os membros do Clube Signature.</p>
+<p>Uma seleção de imóveis de alto padrão acima de ${esc(lim)}, apresentadas com poucas fotos e muita intenção. ${esc(valores)}</p>
 <a class="p-botao" href="/imoveis/signature">Conhecer a Signature</a>
 </section>`;
 }
@@ -181,7 +186,7 @@ function selecao(imoveis) {
     const c = SIGNATURE.curadoria[im.codigo] || {};
     const existe = new Set(im.fotos);
     let fotos = (c.fotos || []).filter(([id]) => existe.has(id)).map(([foto, legenda]) => ({ foto, legenda }));
-    if (!fotos.length && residencia(im)) fotos = im.fotos.slice(0, 4).map((foto) => ({ foto, legenda: `${im.tipo} · ${im.bairro || im.cidade}` }));
+    if (!fotos.length && (residencia(im) || !tenant.signatureOcultarValor())) fotos = (im.fotos || []).slice(0, 4).map((foto) => ({ foto, legenda: `${im.tipo} · ${im.bairro || im.cidade}` }));
     return {
       im, fotos,
       titulo: c.titulo || `${im.tipo}${im.bairro ? ` · ${im.bairro}` : ''}`,
@@ -205,8 +210,24 @@ function numeros(im) {
 }
 
 function preco(s, membro) {
-  if (membro) return `<p class="s-preco"><span>Valor</span>${s.im.valor ? esc(reais(s.im.valor)) : 'Sob consulta'}</p>`;
+  if (membro || !tenant.signatureOcultarValor()) return `<p class="s-preco"><span>Valor</span>${s.im.valor ? esc(reais(s.im.valor)) : 'Sob consulta'}</p>`;
   return `<p class="s-preco s-preco-fechado"><span>Valor</span><a href="#clube">Reservado aos membros do Clube Signature</a></p>`;
+}
+
+function textosSignature() {
+  const lim = tenant.signatureLimitePorExtenso();
+  if (!tenant.signatureOcultarValor()) {
+    return {
+      linhaFina: `Uma seleção de imóveis de alto padrão acima de ${lim}, apresentados com a discrição que eles pedem. Os valores aparecem em cada imóvel.`,
+      descricao: `${CLIENTE} Signature: imóveis de alto padrão acima de ${lim} em Campinas e região, com valores à vista.`,
+      ativos: 'Terrenos e imóveis corporativos de grande porte, com valores à vista.',
+    };
+  }
+  return {
+    linhaFina: `Uma seleção reservada de propriedades acima de ${lim}, apresentadas com a discrição que elas pedem. Valores e visitas, só para membros do Clube Signature.`,
+    descricao: `${CLIENTE} Signature: uma seleção reservada de residências acima de ${lim} em Campinas e região, com valores e visitas para membros do Clube Signature.`,
+    ativos: 'Terrenos e imóveis corporativos de grande porte, apresentados apenas para membros e investidores. Fotos, documentos e estudos de viabilidade, em conversa reservada.',
+  };
 }
 
 function formClube(codigo = '') {
@@ -239,11 +260,16 @@ function paginaSignature(req, imoveis, membro) {
   const sel = selecao(imoveis);
   const casas = sel.filter((s) => s.residencia && s.fotos.length);
   const ativos = sel.filter((s) => !(s.residencia && s.fotos.length));
+  const tx = textosSignature();
+  const verValor = membro || !tenant.signatureOcultarValor();
   // A capa: a foto que a imobiliária escolheu (config 'signature_capa'); sem escolha, a padrão da edição.
   // Em qualquer caso ela só vale se a residência ainda está na seleção; senão entra a primeira foto da primeira casa.
   let escolhida = SIGNATURE.capa;
   try { escolhida = Number(getConfig('signature_capa')) || SIGNATURE.capa; } catch { /* sem banco: fica a padrão */ }
-  const capa = casas.flatMap((c) => c.fotos).find((f) => f.foto === escolhida) || (casas[0] && casas[0].fotos[0]);
+  const capa = casas.flatMap((c) => c.fotos).find((f) => f.foto === escolhida) || (casas[0] && casas[0].fotos[0]) || (ativos[0] && ativos[0].fotos[0]);
+  const convite = tenant.signatureOcultarValor()
+    ? (membro ? '<p class="s-status">Membro do Clube Signature</p>' : '<a class="s-convite" href="#clube">Solicitar acesso ao Clube</a>')
+    : '';
   const corpo = `
 ${seletor('signature')}
 <section class="s-hero">
@@ -251,8 +277,8 @@ ${seletor('signature')}
   <div class="s-hero-txt">
     <h1>${esc(SIGNATURE.titulo)}</h1>
     <p class="s-marca depois">${esc(CLIENTE)} <span>Signature</span></p>
-    <p class="s-hero-l">${esc(SIGNATURE.linhaFina)}</p>
-    ${membro ? '<p class="s-status">Membro do Clube Signature</p>' : '<a class="s-convite" href="#clube">Solicitar acesso ao Clube</a>'}
+    <p class="s-hero-l">${esc(tx.linhaFina)}</p>
+    ${convite}
   </div>
 </section>
 <section class="s-manifesto" data-revelar>${SIGNATURE.manifesto.map((t) => `<p>${esc(t)}</p>`).join('')}</section>
@@ -264,7 +290,7 @@ ${casas.map((s, i) => `<article class="s-res${i % 2 ? ' s-res-inv' : ''}" data-r
     <p class="s-sobre depois">${esc(s.local)}</p>
     ${s.frase ? `<p class="s-frase">${esc(s.frase)}</p>` : ''}
     <p class="s-specs">${numeros(s.im).map(([v, r]) => `${esc(v)} ${esc(r)}`).join('<span aria-hidden="true"> · </span>')}</p>
-    ${preco(s, membro)}
+    ${preco(s, verValor)}
     <a class="s-ler" href="${s.href}">Conhecer a residência <span class="p-seta" aria-hidden="true"></span></a>
   </div>
 </article>`).join('')}
@@ -272,20 +298,21 @@ ${casas.map((s, i) => `<article class="s-res${i % 2 ? ' s-res-inv' : ''}" data-r
 ${ativos.length ? `<section class="s-ativos" aria-labelledby="ativos-t" data-revelar>
   <h2 id="ativos-t">Áreas e ativos</h2>
   <p class="s-sobre depois">Patrimônio Signature</p>
-  <p class="s-ativos-l">Terrenos e imóveis corporativos de grande porte, apresentados apenas para membros e investidores. Fotos, documentos e estudos de viabilidade, em conversa reservada.</p>
+  <p class="s-ativos-l">${esc(tx.ativos)}</p>
   <div class="s-ativos-grade">${ativos.map((s) => `<article class="s-ativo">
+    ${s.fotos.length ? `<a class="s-ativo-img" href="${s.href}"><img src="${fotoUrl(s.fotos[0].foto)}" alt="${esc(s.titulo)}" width="1280" height="853" loading="lazy" decoding="async"></a>` : ''}
     <h3>${esc(s.titulo)}</h3>
     <p class="s-sobre depois">${esc(s.im.tipo)} · ${esc(s.local)}</p>
     <p class="s-ativo-area">${esc(metros(s.im.area_total || s.im.area_util) || '')}</p>
     ${s.frase ? `<p>${esc(s.frase)}</p>` : ''}
-    ${preco(s, membro)}
+    ${preco(s, verValor)}
     <a class="s-ler" href="${s.href}">Detalhes <span class="p-seta" aria-hidden="true"></span></a>
   </article>`).join('')}</div>
 </section>` : ''}
-${clube(membro)}`;
+${tenant.signatureOcultarValor() ? clube(membro) : ''}`;
   return casca(req, {
-    titulo: `${CLIENTE} Signature · residências de altíssimo padrão`,
-    descricao: `${CLIENTE} Signature: uma seleção reservada de residências acima de R$ 10 milhões em Campinas e região, com valores e visitas para membros do Clube Signature.`,
+    titulo: `${CLIENTE} Signature · imóveis de alto padrão`,
+    descricao: tx.descricao,
     caminho: '/imoveis/signature', imagem: capa && (HD.has(capa.foto) ? `/portal-assets/signature/${capa.foto}-1920.jpg` : fotoUrl(capa.foto)), corpo, classe: 'p-sig',
   });
 }
@@ -293,6 +320,7 @@ ${clube(membro)}`;
 function paginaSignatureImovel(req, imoveis, codigo, membro) {
   const s = selecao(imoveis).find((x) => x.im.codigo === String(codigo).toUpperCase());
   if (!s) return null;
+  const verValor = membro || !tenant.signatureOcultarValor();
   const { im } = s;
   const [primeira, ...resto] = s.fotos;
   const pares = [];
@@ -315,16 +343,16 @@ ${primeira ? `<p class="s-legenda-capa">${esc(primeira.legenda)}</p>` : ''}
     ${s.detalhes.length ? `<h2>Detalhes que fazem a diferença</h2><ul class="s-detalhes">${s.detalhes.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
   </section>
   <aside class="s-im-lado">
-    ${preco(s, membro)}
+    ${preco(s, verValor)}
     <p class="s-cod">Cód. ${esc(im.codigo)}</p>
-    ${membro ? '<a class="p-botao" href="#contato" data-contato="visita">Agendar visita privada</a>' : '<a class="p-botao" href="#clube">Solicitar acesso</a>'}
+    ${verValor ? '<a class="p-botao" href="#contato" data-contato="visita">Agendar visita privada</a>' : '<a class="p-botao" href="#clube">Solicitar acesso</a>'}
   </aside>
 </div>
 ${pares.length ? `<section class="s-galeria" aria-label="Fotos" data-galeria='${esc(JSON.stringify(s.fotos.map((f) => ({ src: fotoUrl(f.foto), legenda: f.legenda }))))}'>
 ${pares.map((g) => `<div class="s-galeria-l s-galeria-${g.length}" data-revelar>${g.map((f) => `<figure><button type="button" data-ver="${f.foto}" aria-label="Ampliar: ${esc(f.legenda)}"><img src="${fotoUrl(f.foto)}" alt="${esc(f.legenda)}" width="1280" height="853" loading="lazy" decoding="async"></button><figcaption>${esc(f.legenda)}</figcaption></figure>`).join('')}</div>`).join('')}
 </section>` : ''}
 <p class="s-mais">As demais fotos, a planta e a documentação são apresentadas pessoalmente, na visita.</p>
-${membro ? `<section class="p-contato s-contato" id="contato" aria-labelledby="contato-t">
+${verValor ? `<section class="p-contato s-contato" id="contato" aria-labelledby="contato-t">
 <div class="p-contato-txt"><h2 id="contato-t">Visita privada</h2><p>Escolha o melhor período. A ${esc(CLIENTE)} confirma o dia e o horário pessoalmente, com toda a discrição.</p></div>
 <form class="p-form" data-interesse novalidate>
   <input type="hidden" name="codigo" value="${esc(im.codigo)}">

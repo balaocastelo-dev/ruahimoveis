@@ -38,7 +38,13 @@ PORTAL=true          # false tira todos os imóveis do portal sem apagar nada
 PORTAL_URL=          # endereço público (domínio). Vazio = o de quem acessa. O comando usa 
 WHATSAPP_CLIENTE=    # botão "Falar no WhatsApp" quando o imóvel não tem corretor com celular
 BLOG_CRECI=          # aparece no rodapé
+SIGNATURE_LIMITE=    # piso em reais da Signature (padrão 10000000). Também em config signature_limite
+SIGNATURE_OCULTAR_VALOR=  # 0 mostra os valores na Signature e na vitrine. Padrão: esconde (só o Clube vê)
+MODULO_FAVORITOS=    # 0 tira a página, o menu e os corações. Padrão: ligado. Também em config modulo_favoritos
 ```
+
+A Signature lista os imóveis à venda (não é aluguel puro) acima do limite, do mais valioso para o menos.
+Com `SIGNATURE_OCULTAR_VALOR=0` os preços aparecem para todo visitante, sem pedido de acesso ao Clube.
 
 O corretor aparece com nome e WhatsApp quando o imóvel está com um usuário de perfil **corretor** que tem telefone.
 Sem isso, a página mostra "Equipe da imobiliária" (Equipe + nome do cliente) e o botão usa `WHATSAPP_CLIENTE`; sem número, fica só o formulário.

@@ -71,7 +71,10 @@ router.get('/imoveis/signature/:codigo', (req, res, next) => {
   if (!pg) return html(res, paginas.paginaNaoAchada(req), 404, { privado: true });
   html(res, pg, 200, { privado: true });
 });
-router.get('/imoveis/favoritos', async (req, res) => html(res, paginas.paginaFavoritos(req, await fonte.noAr())));
+router.get('/imoveis/favoritos', async (req, res) => {
+  if (!tenant.moduloFavoritosLigado()) return html(res, paginas.paginaNaoAchada(req), 404);
+  html(res, paginas.paginaFavoritos(req, await fonte.noAr()));
+});
 
 router.get('/imoveis/dados.json', async (req, res) => {
   const e = await fonte.obterEstado();

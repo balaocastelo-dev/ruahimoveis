@@ -2,9 +2,10 @@
 //
 // Tudo aqui lê a variável de ambiente primeiro e, se ela estiver vazia, a chave
 // em <schema>.config. Sem os dois, vale o padrão de hoje: o módulo Caixa ligado,
-// o chat interno ligado e o rodapé "Thiago Herrera · telefone". As redes sociais
-// não consultam o interruptor da Caixa (src/social/conteudo.js continua listando
-// as matérias). O chat interno não é o WhatsApp dos leads.
+// o chat interno ligado, os Favoritos ligados, a Signature a partir de R$ 10
+// milhões com valor reservado ao Clube, e o rodapé "Thiago Herrera · telefone".
+// As redes sociais não consultam o interruptor da Caixa (src/social/conteudo.js
+// continua listando as matérias). O chat interno não é o WhatsApp dos leads.
 
 const DESLIGADA = /^(0|off|false|nao|não|desligado|desligada)$/i;
 
@@ -42,6 +43,44 @@ function moduloMensagensLigado() {
   const env = process.env.MODULO_MENSAGENS;
   if (env !== undefined && String(env).trim() !== '') return !desligada(env);
   const cfg = primeiro(config('modulo_mensagens'), config('MODULO_MENSAGENS'));
+  if (cfg) return !desligada(cfg);
+  return true;
+}
+
+/** Favoritos no portal (/imoveis/favoritos, menu e corações). Ausente = ligado. */
+function moduloFavoritosLigado() {
+  const env = process.env.MODULO_FAVORITOS;
+  if (env !== undefined && String(env).trim() !== '') return !desligada(env);
+  const cfg = primeiro(config('modulo_favoritos'), config('MODULO_FAVORITOS'));
+  if (cfg) return !desligada(cfg);
+  return true;
+}
+
+const LIMITE_SIGNATURE_PADRAO = 10000000;
+
+/** Piso em reais para entrar na Signature. Env preenchida ganha da config. Ausente = 10 milhões. */
+function signatureLimite() {
+  const bruto = primeiro(process.env.SIGNATURE_LIMITE, config('signature_limite'), config('SIGNATURE_LIMITE'));
+  const n = Number(String(bruto).replace(/\./g, '').replace(',', '.'));
+  if (Number.isFinite(n) && n > 0) return n;
+  return LIMITE_SIGNATURE_PADRAO;
+}
+
+/** "R$ 1 milhão", "R$ 10 milhões" ou o valor formatado. */
+function signatureLimitePorExtenso() {
+  const n = Math.round(signatureLimite());
+  if (n >= 1000000 && n % 1000000 === 0) {
+    const mi = n / 1000000;
+    return `R$ ${mi.toLocaleString('pt-BR')} ${mi === 1 ? 'milhão' : 'milhões'}`;
+  }
+  return `R$ ${n.toLocaleString('pt-BR')}`;
+}
+
+/** Esconde o valor da Signature (só membros do clube veem). Ausente = ligado. */
+function signatureOcultarValor() {
+  const env = process.env.SIGNATURE_OCULTAR_VALOR;
+  if (env !== undefined && String(env).trim() !== '') return !desligada(env);
+  const cfg = primeiro(config('signature_ocultar_valor'), config('SIGNATURE_OCULTAR_VALOR'));
   if (cfg) return !desligada(cfg);
   return true;
 }
@@ -97,5 +136,5 @@ function plataformaResponsavel() {
 }
 
 module.exports = {
-  config, desligada, moduloCaixaLigado, moduloMensagensLigado, artigoSobreCaixa, semCaixa, cabeNoBlog, rodape, plataformaResponsavel,
+  config, desligada, moduloCaixaLigado, moduloMensagensLigado, moduloFavoritosLigado, signatureLimite, signatureLimitePorExtenso, signatureOcultarValor, artigoSobreCaixa, semCaixa, cabeNoBlog, rodape, plataformaResponsavel,
 };
