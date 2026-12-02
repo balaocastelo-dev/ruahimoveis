@@ -174,7 +174,7 @@ api.get('/social/imoveis', async (req, res) => {
   const prox = new Map(all(`SELECT ref, min(agendado_para) p FROM social_posts WHERE tipo='imovel' AND status IN ('agendado','aguardando') AND agendado_para > ? GROUP BY ref`, tempo.local()).map((r) => [r.ref, r.p]));
   res.json(ims.map((x) => ({
     codigo: x.imovel.codigo, titulo: x.pagina.titulo, tipo: x.imovel.tipo, bairro: x.imovel.bairro, valor: C.ehSignature(x.imovel) ? null : x.imovel.valor, signature: C.ehSignature(x.imovel),
-    fotos: x.imovel.fotos.length, capa: `/imoveis/foto/${x.pagina.capa.foto}?v=2`, posts: (ult.get(x.imovel.codigo) || {}).n || 0, ultimo: (ult.get(x.imovel.codigo) || {}).u || null, proximo: prox.get(x.imovel.codigo) || null,
+    fotos: x.imovel.fotos.length, capa: `/imoveis/foto/${x.pagina.capa.foto}?v=3`, posts: (ult.get(x.imovel.codigo) || {}).n || 0, ultimo: (ult.get(x.imovel.codigo) || {}).u || null, proximo: prox.get(x.imovel.codigo) || null,
   })));
 });
 api.post('/social/imoveis', async (req, res) => {

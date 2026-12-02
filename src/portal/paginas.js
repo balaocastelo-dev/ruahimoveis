@@ -62,8 +62,8 @@ function fmtTel(v) {
   if (n.length === 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
   return n;
 }
-// ?v=2: fotos externas passaram a ser entregues pelo próprio site (o redirecionamento antigo ficou guardado nos navegadores).
-const fotoUrl = (id) => `/imoveis/foto/${id}?v=2`;
+// ?v=3 (dez/2026: fotos da HOUSE trocadas pelas versões com a marca HOUSE, servidas do ProLiant). ?v=2: fotos externas passaram a ser entregues pelo próprio site (o redirecionamento antigo ficou guardado nos navegadores).
+const fotoUrl = (id) => `/imoveis/foto/${id}?v=3`;
 
 function urlBase(req) {
   const fixo = (process.env.PORTAL_URL || process.env.BLOG_URL || cfg.PUBLIC_URL || '').replace(/\/+$/, '');

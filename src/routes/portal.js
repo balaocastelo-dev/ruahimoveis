@@ -138,7 +138,7 @@ router.get('/imoveis/foto/:id/capa', async (req, res) => {
   if (!/^\d{1,9}$/.test(req.params.id)) return res.sendStatus(404);
   const f = dados.fotoPublica(req.params.id);
   if (!f) { res.setHeader('Cache-Control', 'no-store'); return res.sendStatus(404); }
-  if (!f.url_externa) return res.redirect(302, `/imoveis/foto/${f.id}?v=2`);
+  if (!f.url_externa) return res.redirect(302, `/imoveis/foto/${f.id}?v=3`);
   const url = String(f.url_externa);
   const limpa = /h\.jpg$/i.test(url) ? await buscarExterna(url.replace(/h\.jpg$/i, 'c.jpg'), false) : null;
   if (limpa) return enviarExterna(res, limpa);
