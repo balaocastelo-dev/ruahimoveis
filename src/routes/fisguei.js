@@ -8,6 +8,7 @@ const F = require('../fisguei/base');
 const normaliza = require('../fisguei/normaliza');
 const P = require('../fisguei/pedidos');
 const I = require('../fisguei/inteligencia');
+const S = require('../fisguei/servidor');
 
 // ---------- recebimento (extensão do Chrome) ----------
 // Fica fora de /api: a extensão não tem a sessão do sistema, ela se identifica com a chave gerada na tela do Fisguei.
@@ -63,6 +64,18 @@ receber.post('/receber', (req, res) => {
   setConfig('fisguei_ultimo_recebimento', new Date().toISOString());
   if (tot.anuncios) require('./mercado').esqueceBase(); // anúncios novos aparecem nas vitrines na hora
   res.json(tot);
+});
+
+// ---------- Vercel Cron: sincronização diária da Base de Anúncios (nunca gasta crédito) ----------
+const cron = express.Router();
+cron.get('/fisgar-sync', async (req, res) => {
+  const seg = process.env.CRON_SECRET;
+  const veio = String(req.headers.authorization || '');
+  const esperado = seg ? `Bearer ${seg}` : '';
+  if (!seg || veio.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(veio), Buffer.from(esperado))) return res.status(401).json({ erro: 'não autorizado' });
+  if (!S.configurado()) return res.json({ ok: false, erro: 'Login do Fisgar não configurado nesta imobiliária.' });
+  const out = await S.sincroniza({ origem: 'cron' });
+  res.status(out.ok ? 200 : 502).json(out);
 });
 
 // ---------- tela do sistema (com login) ----------
@@ -262,25 +275,27 @@ r.post('/fisguei/pessoas/:pid/mensagem', (req, res) => {
 
 
 // ---------- robô "Buscar dados" no Fisgar ----------
-r.post('/fisguei/buscar', (req, res) => {
+r.post('/fisguei/buscar', async (req, res) => {
   const ids = (Array.isArray(req.body && req.body.oportunidade_ids) ? req.body.oportunidade_ids : []).map((x) => parseInt(x, 10)).filter(Number.isFinite).slice(0, 1000);
   if (!ids.length) falha(400, 'Escolha ao menos uma oportunidade.');
   const out = P.pedeOportunidades(ids, req.usuario.id);
   audit(req.usuario.id, 'fisguei.buscar', `${out.criados} busca(s) na fila do Fisgar (${out.ja} já estavam, ${out.sem_endereco} sem endereço)`);
-  res.json({ ...out, anuncio_id: out.anuncios.length === 1 ? out.anuncios[0] : null });
+  const servidor = await S.processaFila();
+  res.json({ ...out, servidor, anuncio_id: out.anuncios.length === 1 ? out.anuncios[0] : null });
 });
 // "Buscar dono" de vários cartões de uma vez (cada endereço gasta crédito quando o robô executar no Fisgar)
-r.post('/fisguei/buscar-anuncios', (req, res) => {
+r.post('/fisguei/buscar-anuncios', async (req, res) => {
   const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map((x) => parseInt(x, 10)).filter(Number.isFinite).slice(0, 200);
   if (!ids.length) falha(400, 'Escolha ao menos um imóvel.');
   const out = { criados: 0, ja: 0, sem_endereco: 0 };
   for (const id of ids) { const p = P.pedeEndereco(id, req.usuario.id); if (p.erro) out.sem_endereco++; else if (p.ja) out.ja++; else out.criados++; }
   audit(req.usuario.id, 'fisguei.buscar', `${out.criados} busca(s) pela tela de cartões`);
-  res.json({ ...out, creditos: I.creditos() });
+  const servidor = await S.processaFila();
+  res.json({ ...out, servidor, creditos: I.creditos() });
 });
 // "Localizar proprietário" nas vitrines da base: ids positivos são anúncios do Fisguei, negativos são oportunidades do Radar.
 // Cada endereço vira uma busca que a extensão executa no Fisgar; quando o dono volta, o imóvel entra na carteira sozinho.
-r.post('/fisguei/localizar', (req, res) => {
+r.post('/fisguei/localizar', async (req, res) => {
   const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map((x) => parseInt(x, 10)).filter((x) => Number.isFinite(x) && x !== 0).slice(0, 200);
   if (!ids.length) falha(400, 'Escolha ao menos um imóvel.');
   const out = { criados: 0, ja: 0, sem_endereco: 0, na_carteira: 0 };
@@ -291,24 +306,49 @@ r.post('/fisguei/localizar', (req, res) => {
   const ops = livres.filter((x) => x < 0).map((x) => -x);
   if (ops.length) { const o = P.pedeOportunidades(ops, req.usuario.id); out.criados += o.criados; out.ja += o.ja; out.sem_endereco += o.sem_endereco; }
   audit(req.usuario.id, 'fisguei.buscar', `${out.criados} busca(s) de proprietário pelas vitrines da base`);
+  const servidor = await S.processaFila();
   const lim = P.limites();
-  res.json({ ...out, por_busca: 1 + lim.max_consultas, creditos: I.creditos(), extensao: P.resumo().extensao });
+  res.json({ ...out, servidor, por_busca: 1 + lim.max_consultas, creditos: I.creditos(), extensao: P.resumo().extensao });
 });
-r.post('/fisguei/:id/buscar', (req, res) => {
+r.post('/fisguei/:id/buscar', async (req, res) => {
   const a = anuncio(+req.params.id);
   const out = P.pedeEndereco(a.id, req.usuario.id);
   if (out.erro) falha(400, 'Este anúncio não tem rua e número: o Fisgar só acha o dono com o endereço completo.');
   audit(req.usuario.id, 'fisguei.buscar', F.ref(a.id));
-  res.json(out);
+  const servidor = await S.processaFila();
+  res.json({ ...out, servidor });
 });
-r.post('/fisguei/pessoas/:pid/consultar', (req, res) => {
+r.post('/fisguei/pessoas/:pid/consultar', async (req, res) => {
   const p = pessoa(+req.params.pid);
   const out = P.pedePessoa(p.id, req.usuario.id);
   if (out.erro) falha(400, out.erro);
   audit(req.usuario.id, 'fisguei.consultar', `${F.ref(p.anuncio_id)} pessoa #${p.id}`);
+  const servidor = await S.processaFila();
+  res.json({ ...out, servidor });
+});
+r.get('/fisguei/pedidos', async (req, res) => {
+  // com o login no servidor, o que ficou na fila (lote grande) anda enquanto a tela acompanha: 1 pedido por consulta
+  if (S.configurado() && P.resumo().fila) await S.processaFila({ max: 1, orcamentoMs: 15000 });
+  res.json(P.resumo());
+});
+// Sincronização da Base de Anúncios pelo servidor (não gasta crédito): situação e "Sincronizar agora"
+r.get('/fisguei/sync', (req, res) => res.json(S.situacao()));
+r.post('/fisguei/sync', async (req, res) => {
+  if (!A.veTudo(req.usuario)) falha(403, 'Só o administrativo ou o gestor sincronizam o Fisgar.');
+  const out = await S.sincroniza({ origem: 'tela:' + req.usuario.id });
+  audit(req.usuario.id, 'fisguei.sync', `${out.novos} novo(s), ${out.atualizados} atualizado(s), ${out.recebidos} lido(s)${out.erro ? ' · ' + out.erro : ''}`);
   res.json(out);
 });
-r.get('/fisguei/pedidos', (req, res) => res.json(P.resumo()));
+r.post('/fisguei/sync/limites', (req, res) => {
+  if (!A.veTudo(req.usuario)) falha(403, 'Só o administrativo ou o gestor mudam o limite da sincronização.');
+  const b = req.body || {};
+  const n = parseInt(b.max_dia, 10); if (Number.isFinite(n)) setConfig('fisguei_sync_max_dia', String(Math.min(Math.max(n, 0), 5000)));
+  if (typeof b.cidades === 'string' && b.cidades.trim()) setConfig('fisguei_sync_cidades', b.cidades.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6).join(','));
+  if (b.ligado !== undefined) setConfig('fisguei_sync_ligado', b.ligado === false || b.ligado === '0' || b.ligado === 0 ? '0' : '1');
+  const l = S.limitesSync();
+  audit(req.usuario.id, 'fisguei.sync_limites', JSON.stringify(l));
+  res.json(l);
+});
 r.post('/fisguei/pedidos/limites', (req, res) => {
   if (!A.veTudo(req.usuario)) falha(403, 'Só o administrativo ou o gestor mudam o limite de créditos.');
   const l = P.salvaLimites(req.body || {});
@@ -352,4 +392,4 @@ r.post('/fisguei/chave', (req, res) => {
   res.json({ chave: k });
 });
 
-module.exports = { api: r, receber };
+module.exports = { cron, api: r, receber };
