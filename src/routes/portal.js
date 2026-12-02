@@ -124,13 +124,18 @@ function enviarExterna(res, item, cache = 'public, max-age=604800, s-maxage=2592
   res.setHeader('X-Content-Type-Options', 'nosniff');
   return res.end(item.buf);
 }
+// Foto nova ainda na fila do tratamento (marca da casa no canto): cache curto, para a versão tratada
+// substituir a original em poucos minutos em vez de a original ficar 30 dias no cache da Vercel.
+const emTratamento = (f) => !!f && (f.marca_status === 'pendente' || f.marca_status === 'processando');
+const CACHE_CURTO = 'public, max-age=60, s-maxage=60';
 async function fotoExterna(res, f) {
   const url = String(f.url_externa || '');
   if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) { res.setHeader('Cache-Control', 'no-store'); return res.sendStatus(404); }
+  const cache = emTratamento(f) ? CACHE_CURTO : undefined;
   // Foto ilustrativa do acervo: entra com o carimbo desta imobiliária no lugar do carimbo do sistema.
   const propria = await require('../services/carimbo').daCasa(url, buscarExterna);
-  if (propria && propria.buf) return enviarExterna(res, propria);
-  return enviarExterna(res, await buscarExterna(url));
+  if (propria && propria.buf) return enviarExterna(res, propria, cache);
+  return enviarExterna(res, await buscarExterna(url), cache);
 }
 // Capa (topo da página Signature e do imóvel): a versão em alta e sem carimbo (<id>-<n>c.jpg), quando existe.
 // Enquanto ela não existe, entrega a foto normal com cache curto, para a capa nova aparecer assim que publicada.
@@ -171,8 +176,8 @@ router.get('/imoveis/foto/:id', async (req, res) => {
   const buf = f && require('../services/conteudo').ler(f);
   if (!buf) { res.setHeader('Cache-Control', 'no-store'); return res.sendStatus(404); }
   res.setHeader('Content-Type', f.mime);
-  // O número da foto nunca muda de conteúdo: pode ficar em cache por muito tempo.
-  res.setHeader('Cache-Control', 'public, max-age=604800, s-maxage=2592000, immutable');
+  // O número da foto nunca muda de conteúdo: pode ficar em cache por muito tempo (menos enquanto ela espera o tratamento).
+  res.setHeader('Cache-Control', emTratamento(f) ? CACHE_CURTO : 'public, max-age=604800, s-maxage=2592000, immutable');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.end(buf);
 });
