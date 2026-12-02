@@ -318,8 +318,8 @@ msg(L('Larissa Monteiro'), 'entrada', 'Oi! Vi o apartamento do Vila das Paineira
 msg(L('Thaís Arantes'), 'entrada', 'Boa tarde, ainda está disponível o apartamento com varanda gourmet?', hojeMenos(42), 'Thaís');
 msg(L('Aline Peçanha'), 'entrada', 'Olá, tem horário para visitar no sábado?', hojeMenos(75), 'Aline');
 // sugestões da IA esperando aprovação
-msg(L('Larissa Monteiro'), 'sugestao', 'Oi, Larissa! Aceita sim. O apartamento tem 118 m², 3 quartos e 2 vagas, por R$ 1.290.000. Quer que eu simule o financiamento ou agende uma visita?', hojeMenos(16), 'IA Herrera HOUSE IA');
-msg(L('Aline Peçanha'), 'sugestao', 'Olá, Aline! Tenho sábado às 10h ou às 14h no Campus Verde. Qual fica melhor para você?', hojeMenos(72), 'IA Herrera HOUSE IA');
+msg(L('Larissa Monteiro'), 'sugestao', 'Oi, Larissa! Aceita sim. O apartamento tem 118 m², 3 quartos e 2 vagas, por R$ 1.290.000. Quer que eu simule o financiamento ou agende uma visita?', hojeMenos(16), 'Corretor do Futuro');
+msg(L('Aline Peçanha'), 'sugestao', 'Olá, Aline! Tenho sábado às 10h ou às 14h no Campus Verde. Qual fica melhor para você?', hojeMenos(72), 'Corretor do Futuro');
 
 // ---------- radar de captação (oportunidades fictícias) ----------
 const PORTAIS = ['ZAP Imóveis', 'Viva Real', 'OLX', 'Imovelweb', 'Chaves na Mão'];

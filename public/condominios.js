@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — Condomínios: a base de prédios e condomínios de Campinas, a ficha com os números cruzados e o 3D (carregado depois do app.js e do fisguei.js) */
+/* Corretor do Futuro — Condomínios: a base de prédios e condomínios de Campinas, a ficha com os números cruzados e o 3D (carregado depois do app.js e do fisguei.js) */
 'use strict';
 const CD_TIPO = { vertical: ['Prédio', 'info'], horizontal: ['Condomínio de casas', 'ok'], indefinido: ['A confirmar', 'gold'], comercial: ['Comercial', 'bad'] };
 const cdTipo = (t) => `<span class="pill ${(CD_TIPO[t] || CD_TIPO.indefinido)[1]}">${esc((CD_TIPO[t] || CD_TIPO.indefinido)[0])}</span>`;

@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — Escritório ao vivo em 3D (#/whats/ao-vivo).
+/* Corretor do Futuro — Escritório ao vivo em 3D (#/whats/ao-vivo).
    O mesmo escritório do modo jogo (escritorio-jogo.js), agora como uma maquete realista em three.js: piso de carvalho,
    fachada de vidro com a cidade lá fora acompanhando a hora do dia, três salas separadas por vidro, mesas com monitores,
    os 9 agentes sentados digitando e andando pelos corredores quando acontece algo. Os balões, o ticker, o HUD e as

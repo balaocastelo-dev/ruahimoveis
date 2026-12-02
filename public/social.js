@@ -231,7 +231,7 @@ async function rsAjustes() {
     <fieldset class="f"><legend>Redes</legend>${['instagram', 'facebook', 'google'].map((r) => `<label class="chk"><input type="checkbox" name="rede_${r}" ${a.redes[r] ? 'checked' : ''} ${ed ? '' : 'disabled'}> ${RS_REDE[r]}</label>`).join('')}</fieldset>
     <fieldset class="f"><legend>O que entra no calendário</legend>${[['imovel', 'Imóveis do portal'], ['blog', 'Textos do blog'], ['revista', 'Revista da semana'], ['bairro', 'Guias de bairro']].map(([k, t]) => `<label class="chk"><input type="checkbox" name="tipo_${k}" ${a.tipos[k] ? 'checked' : ''} ${ed ? '' : 'disabled'}> ${t}</label>`).join('')}</fieldset>
     ${ed ? '<div><button class="btn pri" type="submit">Salvar</button></div>' : '<p class="muted small">Só o administrativo e o gestor mudam os ajustes.</p>'}</form>
-  <div class="card" style="align-content:start"><h2 style="margin:0 0 6px">Cadência do plano ${esc(c.nome)}</h2><p class="muted small" style="margin:0 0 10px">O ritmo vem do plano contratado. Para publicar mais, fale com a Herrera HOUSE IA sobre o plano Rede.</p>
+  <div class="card" style="align-content:start"><h2 style="margin:0 0 6px">Cadência do plano ${esc(c.nome)}</h2><p class="muted small" style="margin:0 0 10px">O ritmo vem do plano contratado. Para publicar mais, fale com o Corretor do Futuro sobre o plano Rede.</p>
     <div class="tbl"><table><thead><tr><th>O quê</th><th>Dias</th><th>Horário</th><th class="num">Por semana</th></tr></thead><tbody>
     <tr><td>Imóveis do portal (rodízio)</td><td>${dias(c.imoveis)}</td><td>${c.imoveis.horas.join(' e ')}</td><td class="num">${c.resumo.imoveis}</td></tr>
     <tr><td>Textos do blog</td><td>${dias(c.blog)}</td><td>${c.blog.horas.join(', ')}</td><td class="num">${c.resumo.blog}</td></tr>

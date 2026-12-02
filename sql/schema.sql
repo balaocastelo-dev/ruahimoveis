@@ -1,4 +1,4 @@
--- Herrera HOUSE IA · banco online (Postgres / Supabase).
+-- Corretor do Futuro · banco online (Postgres / Supabase).
 -- O schema "base" é o molde e a base comum (condomínios, 3D, POIs, fachadas, anúncios). Não é uma imobiliária.
 -- Datas ficam como TEXTO 'AAAA-MM-DD HH:MM:SS' no horário de Brasília, igual à versão local (SQLite).
 CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA extensions;

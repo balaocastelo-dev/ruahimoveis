@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — Andar dentro do escritório 3D (#/whats/ao-vivo > botão "Entrar no escritório").
+/* Corretor do Futuro — Andar dentro do escritório 3D (#/whats/ao-vivo > botão "Entrar no escritório").
    O usuário vira um personagem em terceira pessoa e caminha pelo escritório como num jogo: WASD ou setas
    para andar, Shift para correr, mouse (ou arrastar) para olhar, E para interagir com quem/com o que
    estiver perto. No celular, alavanca na esquerda e arrastar na direita.

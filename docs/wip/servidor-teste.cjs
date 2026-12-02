@@ -13,7 +13,7 @@ const servidor = http.createServer((req, res) => {
   if (p === '/teste-3d.html') {
     const altura = Math.max(320, Math.min(1200, Number(u.searchParams.get('h')) || 620));
     res.setHeader('Content-Type', 'text/html'); return res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><style>html,body{margin:0;background:#141518}#main{padding:0}.j3{height:${altura}px}</style></head><body><div id="root"></div><div id="toast" class="toast" hidden></div><div id="modal" class="modal-bg" hidden></div>
-<script>window.MARCA={sistema:'Herrera HOUSE IA',cliente:'Onde morar?',empresa:'Onde morar? Imóveis'};</script>
+<script>window.MARCA={sistema:'Corretor do Futuro',cliente:'Onde morar?',empresa:'Onde morar? Imóveis'};</script>
 <script src="/app.js"></script><script src="/escritorio.js"></script><script src="/escritorio-jogo.js"></script>
 <script>document.removeEventListener('DOMContentLoaded', inicio); rota = () => telaEscritorioJogo();</script>
 <script type="module">

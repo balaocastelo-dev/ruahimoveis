@@ -1,6 +1,6 @@
 # Portal de imóveis — o site do visitante
 
-O portal público da imobiliária fica em `/imoveis` do Herrera HOUSE IA (online: o endereço da imobiliária, em /imoveis;
+O portal público da imobiliária fica em `/imoveis` do Corretor do Futuro (online: o endereço da imobiliária, em /imoveis;
 no PC: http://localhost:3333/imoveis). Sem login. Montado em 26/10/2026 no mesmo esquema do blog
 (guia `BLOG-AUTONOMO-COMO-RECRIAR.md`).
 

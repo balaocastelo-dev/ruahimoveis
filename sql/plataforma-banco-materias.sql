@@ -1,4 +1,4 @@
--- Banco de matérias do blog (Herrera HOUSE IA, 28/10/2026).
+-- Banco de matérias do blog (Corretor do Futuro, 28/10/2026).
 --
 -- Uma fábrica central escreve matérias (Claude) e faz as capas (RTX 4090); elas ficam em
 -- plataforma.materias. Todo dia a entrega distribui as prontas entre as imobiliárias ativas,

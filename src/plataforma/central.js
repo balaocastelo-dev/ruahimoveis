@@ -1,4 +1,4 @@
-// Cérebro central da plataforma (Herrera HOUSE IA).
+// Cérebro central da plataforma (Corretor do Futuro).
 //
 // Decisão do Thiago (29/10/2026): a chave do Gemini é UMA SÓ, da plataforma, e todas as imobiliárias
 // usam essa chave de graça — nenhuma precisa configurar nada. O que cada uma consome fica registrado

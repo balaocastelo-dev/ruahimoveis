@@ -37,7 +37,7 @@ function demais(chave, max) {
 }
 const anota = (chave) => { const h = hits.get(chave) || []; h.push(Date.now()); hits.set(chave, h); };
 
-const NOME = process.env.SISTEMA_NOME || 'Herrera HOUSE IA';
+const NOME = process.env.SISTEMA_NOME || 'Corretor do Futuro';
 const PAGINA = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="robots" content="noindex"><title>Entrar · ${NOME}</title>

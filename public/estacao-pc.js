@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — PC virtual de cada agente (o Chrome dele, na estação): tela ao vivo, mouse e teclado,
+/* Corretor do Futuro — PC virtual de cada agente (o Chrome dele, na estação): tela ao vivo, mouse e teclado,
    abas, endereço e tarefas para a IA fazer no PC e entregar pelo WhatsApp. Abre por window.abrePcDoAgente(slug). */
 'use strict';
 const PC = { W: 1366, H: 820 };

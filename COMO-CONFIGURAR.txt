@@ -1,10 +1,10 @@
-﻿HERRERA HOUSE IA - FASE 1 - COMO USAR E CONFIGURAR
+﻿CORRETOR DO FUTURO - FASE 1 - COMO USAR E CONFIGURAR
 (a imobiliária desta instalação vem de CLIENTE_NOME e EMPRESA no .env)
 ==================================================
 
 INICIAR
 -------
-Dê dois cliques em "Herrera HOUSE IA" na Área de Trabalho (ou clique com o botão direito
+Dê dois cliques em "Corretor do Futuro" na Área de Trabalho (ou clique com o botão direito
 em INICIAR.ps1 > Executar com o PowerShell). A janela preta é o servidor:
 deixe aberta enquanto usa. Para parar, feche a janela.
 
@@ -29,14 +29,14 @@ PARTE 1 - GOOGLE DRIVE (pasta automática por imóvel)
 ----------------------------------------------------
 Faça uma vez, com a conta Google da imobiliária:
 
-1. Acesse https://console.cloud.google.com e crie um projeto chamado "Herrera HOUSE IA".
+1. Acesse https://console.cloud.google.com e crie um projeto chamado "Corretor do Futuro".
 2. Menu "APIs e serviços" > "Biblioteca" > procure "Google Drive API" > Ativar.
 3. "APIs e serviços" > "Tela de consentimento OAuth" (Google Auth Platform):
    - Se a imobiliária usa Google Workspace (e-mail @ pago): escolha "Interno".
    - Se usa Gmail comum: escolha "Externo", preencha nome e e-mail, e em "Público-alvo"
      clique em "PUBLICAR APLICATIVO" (colocar em produção). Em modo "Teste" o Google
      desconecta o sistema a cada 7 dias. Na hora de conectar vai aparecer o aviso
-     "app não verificado": clique em Avançado > Acessar Herrera HOUSE IA. É normal para uso interno.
+     "app não verificado": clique em Avançado > Acessar Corretor do Futuro. É normal para uso interno.
 4. "Credenciais" (Clientes) > "Criar credenciais" > "ID do cliente OAuth"
    - Tipo: Aplicativo da Web
    - URIs de redirecionamento autorizados:  http://localhost:3333/api/drive/callback
@@ -144,7 +144,7 @@ confirma que vieram mesmo do portal (proteção contra e-mail falso).
 1. SENHA DE APP do Gmail (uma vez):
    - Entre em https://myaccount.google.com com a conta conteudo@corretordofuturo.app.
    - Segurança > "Verificação em duas etapas": ative (é obrigatório para a senha de app).
-   - Abra https://myaccount.google.com/apppasswords , dê o nome "Herrera HOUSE IA" e clique em Criar.
+   - Abra https://myaccount.google.com/apppasswords , dê o nome "Corretor do Futuro" e clique em Criar.
    - Aparece uma senha de 16 letras. Copie.
 2. No arquivo .env (pasta do sistema), preencha:
       RADAR_EMAIL=conteudo@corretordofuturo.app

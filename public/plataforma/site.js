@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — página de vendas: números contando, telas aparecendo, abas, a planta e o "Fale com a gente" pelo WhatsApp. */
+/* Corretor do Futuro — página de vendas: números contando, telas aparecendo, abas, a planta e o "Fale com a gente" pelo WhatsApp. */
 (function () {
   document.documentElement.classList.add('js');
   var calmo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -184,7 +184,7 @@
   if (form) form.addEventListener('submit', function (e) {
     e.preventDefault();
     var d = new FormData(form);
-    var linhas = ['Olá! Quero conhecer o Herrera HOUSE IA.', '',
+    var linhas = ['Olá! Quero conhecer o Corretor do Futuro.', '',
       'Nome: ' + (d.get('nome') || ''),
       'Sou: ' + (d.get('perfil') || ''),
       'Cidade: ' + (d.get('cidade') || '')];

@@ -1,4 +1,4 @@
-/* Assistente "Nova imobiliária" com o Herrera · painel do gestor (Herrera HOUSE IA).
+/* Assistente "Nova imobiliária" com o Herrera · painel do gestor (Corretor do Futuro).
    O Herrera é o avatar de treinamento: um vídeo pré-gravado por passo (voz clonada do Thiago + sincronia labial na RTX 4090),
    com a legenda frase a frase. O assistente explica, a pessoa faz, e o painel confere de verdade (site no ar, chave testada,
    redes conectadas). Usa $, esc, api, aviso, carregar, DADOS e PLANOS do gestor.js. */
@@ -40,7 +40,7 @@
       <div class="hz-tela" id="hz-tela"><div class="hz-aura" aria-hidden="true"></div>
         <video id="hz-video" playsinline preload="auto" aria-label="Herrera explicando este passo"></video>
         <img id="hz-poster" alt="" hidden>
-        <div class="hz-cracha"><b>Herrera</b><span>seu guia na Herrera HOUSE IA</span></div>
+        <div class="hz-cracha"><b>Herrera</b><span>seu guia no Corretor do Futuro</span></div>
         <div class="hz-fala" id="hz-fala" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <button type="button" class="hz-play" id="hz-play" aria-label="Ouvir o Herrera">▶</button>
       </div>
@@ -253,7 +253,7 @@
     let som = true; try { som = localStorage.getItem('herrera.som') !== '0'; } catch {}
     S = { im: null, info: { onboarding: {}, publicacao: {} }, passo: 'boas-vindas', form: { plano: 'profissional' }, legendas: true, som };
     const d = document.createElement('dialog'); d.className = 'hz-dlg';
-    d.innerHTML = `<div class="hz"><header class="hz-topo"><div class="marca">Herrera HOUSE IA<span>Assistente · nova imobiliária</span></div><div class="sp"></div><button type="button" class="btn sm" id="hz-fechar">Fechar</button></header>
+    d.innerHTML = `<div class="hz"><header class="hz-topo"><div class="marca">Corretor do Futuro<span>Assistente · nova imobiliária</span></div><div class="sp"></div><button type="button" class="btn sm" id="hz-fechar">Fechar</button></header>
       <nav id="hz-trilha" aria-label="Passos"></nav>
       <div class="hz-grade">${palco()}<section class="hz-passo"><div class="hz-corpo" id="hz-corpo"></div><footer class="hz-rod" id="hz-rod"></footer></section></div></div>`;
     document.body.appendChild(d); S.dlg = d;

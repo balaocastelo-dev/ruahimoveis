@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Servidor MCP do Herrera HOUSE IA: dá ao Claude (Desktop, Code) e a qualquer cliente MCP
+// Servidor MCP do Corretor do Futuro: dá ao Claude (Desktop, Code) e a qualquer cliente MCP
 // todas as ações do sistema como ferramentas. Sem dependências: JSON-RPC por stdin/stdout.
 //
 //   HERRERA_URL=https://minhaimobiliaria.corretordofuturo.app HERRERA_CHAVE=hh_... node scripts/mcp-herrera.mjs
@@ -47,7 +47,7 @@ const erro = (id, msg) => escreve({ jsonrpc: '2.0', id, error: { code: -32000, m
 async function trata(m) {
   const { id, method, params } = m;
   if (method === 'initialize') return resposta(id, { protocolVersion: '2024-11-05', capabilities: { tools: {} },
-    serverInfo: { name: 'herrera-house-ia', version: '1.0.0' } });
+    serverInfo: { name: 'corretor-do-futuro', version: '1.0.0' } });
   if (method === 'notifications/initialized') return;
   if (method === 'tools/list') {
     if (!ACOES.length) await carregar();
@@ -77,4 +77,4 @@ process.stdin.setEncoding('utf8').on('data', async (p) => {
     try { await trata(m); } catch (e) { if (m.id !== undefined) erro(m.id, e.message); }
   }
 });
-process.stderr.write(`[MCP] Herrera HOUSE IA · ${URL_BASE}${CHAVE ? '' : ' (sem HERRERA_CHAVE!)'}\n`);
+process.stderr.write(`[MCP] Corretor do Futuro · ${URL_BASE}${CHAVE ? '' : ' (sem HERRERA_CHAVE!)'}\n`);

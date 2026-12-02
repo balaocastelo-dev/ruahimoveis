@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Banco de matérias do blog (plataforma Herrera HOUSE IA) · a ÚNICA porta de entrada de uma matéria no banco.
+ * Banco de matérias do blog (plataforma Corretor do Futuro) · a ÚNICA porta de entrada de uma matéria no banco.
  *
  *   node scripts/banco-materias.mjs preparar               estoque, consumo, quanto escrever e temas já usados
  *   node scripts/banco-materias.mjs conferir materia.json  confere sem gravar

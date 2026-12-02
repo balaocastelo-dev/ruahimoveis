@@ -1,4 +1,4 @@
-// Painel do gestor da plataforma (Herrera HOUSE IA): as imobiliárias clientes, os números de cada uma,
+// Painel do gestor da plataforma (Corretor do Futuro): as imobiliárias clientes, os números de cada uma,
 // o cadastro de uma nova, ativar/suspender e os valores (mensalidade + parte da comissão).
 // Fica em corretordofuturo.app/gestor. Banco: usuário plataforma_app (PLATAFORMA_DATABASE_URL), que só enxerga
 // o schema "plataforma" e chama funções que devolvem números das imobiliárias (nunca nomes, telefones ou endereços).
@@ -329,7 +329,7 @@ async function imobDoAssistente(id) {
 async function noAr(link) {
   if (!link) return { ok: false, motivo: 'Ainda sem link.' };
   try {
-    const r = await fetch(link.replace(/\/+$/, '') + '/imoveis', { redirect: 'manual', signal: AbortSignal.timeout(9000), headers: { 'User-Agent': 'HerreraHouseIA-assistente/1.0' } });
+    const r = await fetch(link.replace(/\/+$/, '') + '/imoveis', { redirect: 'manual', signal: AbortSignal.timeout(9000), headers: { 'User-Agent': 'CorretorDoFuturo-assistente/1.0' } });
     return r.status < 400 ? { ok: true, status: r.status } : { ok: false, status: r.status, motivo: `O endereço respondeu ${r.status}.` };
   } catch (e) { return { ok: false, motivo: 'Ainda não respondeu (' + e.message + ').' }; }
 }
@@ -563,7 +563,7 @@ api.use((req, res) => res.status(404).json({ erro: 'Não encontrado.' }));
 
 const PAGINA = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>Painel do gestor · Herrera HOUSE IA</title><meta name="robots" content="noindex,nofollow">
+<title>Painel do gestor · Corretor do Futuro</title><meta name="robots" content="noindex,nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/gestor/gestor.css?v=2"><link rel="stylesheet" href="/gestor/herrera.css"></head><body><div id="raiz"></div><script src="/gestor/gestor.js?v=2"></script><script src="/gestor/herrera.js"></script></body></html>`;

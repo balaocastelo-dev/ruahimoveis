@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — Radar de captação (carregado depois do app.js; usa os mesmos utilitários) */
+/* Corretor do Futuro — Radar de captação (carregado depois do app.js; usa os mesmos utilitários) */
 'use strict';
 const OP_ST = { nova: ['Nova', 'info'], em_contato: ['Em contato', 'warn'], carta_enviada: ['Carta enviada', 'gold'], aguardando_aprovacao: ['Aguardando aprovação', 'bad'], captada: ['Captada', 'ok'], descartada: ['Descartada', 'bad'] };
 const PRIO = { alta: ['alta', 'bad'], media: ['média', 'warn'], baixa: ['baixa', 'info'], nao_abordar: ['não abordar', 'gold'] };

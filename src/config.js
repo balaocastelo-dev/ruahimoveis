@@ -32,7 +32,7 @@ module.exports = {
   PUBLIC_URL: env('PUBLIC_URL', ''), // URL pública (túnel) para links de assinatura, off-market e webhook
   SECRET_KEY: env('SECRET_KEY'),
   // Nome do sistema (o produto) e do cliente que usa esta instalação (a imobiliária).
-  SISTEMA_NOME: env('SISTEMA_NOME', 'Herrera HOUSE IA'),
+  SISTEMA_NOME: env('SISTEMA_NOME', 'Corretor do Futuro'),
   CLIENTE_NOME,                                                   // nome curto da imobiliária (marca no portal, blog, mensagens)
   EMPRESA: aperta(env('EMPRESA', 'Imobiliária')),              // razão/nome completo da imobiliária
   // Identidade visual da imobiliária (opcional): logo e tema (pasta public/temas/<TEMA>, com tema.css, logo.svg e icone.svg)

@@ -23,7 +23,7 @@ const { usar } = require('./schema-compartilhado');
 const TODOS = process.argv.includes('--todos');
 const REVALIDAR = process.argv.includes('--revalidar');
 const LIMITE = Number(process.argv[process.argv.indexOf('--limite') + 1]) || 100000;
-const UA = { 'User-Agent': 'HerreraHouseIA/1.0 (+https://corretordofuturo.app)', Accept: 'text/html' };
+const UA = { 'User-Agent': 'CorretorDoFuturo/1.0 (+https://corretordofuturo.app)', Accept: 'text/html' };
 const ESPERA = 300;
 
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
