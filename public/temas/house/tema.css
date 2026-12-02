@@ -1,0 +1,49 @@
+/* House Gestão Imobiliária · laranja #F4682B / #FB7C35, cinzas e branco.
+   Archivo (geométrica pesada, próxima do lettering da marca) e subtítulos com tracking largo. */
+@import url("https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400&display=swap");
+:root{
+  --cal:#EAEEF1; --papel:#FFFFFF; --grafite:#1A1C1E; --pedra:#5C636A; --linha:#D5DADF;
+  --ouro:#F4682B; --ouro-escuro:#D4551F; --salvia:#FB7C35; --salvia-claro:#FDE8DC;
+  --serifa:"Archivo", "Segoe UI", system-ui, sans-serif;
+  --texto:"Archivo", "Segoe UI", system-ui, sans-serif;
+  --raio:4px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --cal:#121314; --papel:#1A1C1E; --grafite:#F4F5F6; --pedra:#A8ADB3; --linha:#2C3034;
+  --ouro:#FB7C35; --ouro-escuro:#F4682B; --salvia:#FFB286; --salvia-claro:#2A1A12}}
+/* logo horizontal no topo. A regra global img{max-width:100%} esmagava o wordmark
+   no celular, porque o menu do topo não quebra linha. */
+.p-marca{align-items:center;flex-shrink:0}
+.p-marca-logo{height:50px;width:auto;max-width:none;display:block;flex-shrink:0}
+.marca-logo{height:clamp(48px,7.5vw,74px);width:auto;max-width:none;display:block}
+.p-rodape-logo,.rodape-logo{height:32px;width:auto;max-width:none;display:block;margin:0 0 8px}
+@media (max-width:640px){.p-marca-logo{height:30px}}
+/* Hero da vitrine: gradiente laranja com o ícone da marca à direita.
+   O véu escurece o lado do texto para o branco continuar legível. */
+.p-vitrine .v-abrir{position:relative;isolation:isolate;overflow:hidden}
+.v-abrir-foto{position:absolute;inset:0;z-index:0;pointer-events:none}
+.v-abrir-foto img{width:100%;height:100%;max-width:none;object-fit:cover;object-position:center center}
+.v-abrir-foto::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(26,28,30,.58) 0%,rgba(26,28,30,.36) 36%,rgba(26,28,30,.12) 64%,rgba(26,28,30,0) 100%)}
+.v-abrir-dentro{position:relative;z-index:1}
+.p-vitrine .v-campo input::placeholder{color:rgba(247,245,240,.88)}
+.p-vitrine .v-refino label,.p-vitrine .v-sabe,.p-vitrine .v-titulo,.p-vitrine .v-chave{color:rgba(247,245,240,.94)}
+.p-vitrine .v-chave-on,.p-vitrine .v-chave-on:hover{background:#F7F5F0;color:#1A1C1E!important}
+.p-vitrine .v-ir{background:#F4682B!important;border-color:#F4682B!important;color:#fff!important}
+.p-vitrine .v-ir:hover{background:#D4551F!important;border-color:#D4551F!important}
+@media (max-width:700px){
+  .v-abrir-foto::after{background:linear-gradient(180deg,rgba(26,28,30,.62) 0%,rgba(26,28,30,.42) 55%,rgba(26,28,30,.22) 100%)}
+}
+/* títulos firmes, como o "House" do logo; tags no jeito de "GESTÃO IMOBILIÁRIA" */
+h1,h2,h3,.p-hero h1,.marca-n{font-weight:800!important;letter-spacing:-.02em!important}
+.p-destaque,.p-tag{letter-spacing:.16em;text-transform:uppercase;font-weight:600}
+button,.btn,.p-btn,input[type=submit],a.p-btn,.p-cta{border-radius:4px!important}
+.p-card,.cartao,.card,article.c{border-radius:6px!important}
+/* botão principal laranja, letra branca no tema claro e no escuro */
+@media (prefers-color-scheme:light){
+  .p-botao:not(.sec),.botao:not(.sec),.p-form button[type=submit],form button[type=submit]{background:#F4682B!important;border-color:#F4682B!important;color:#fff!important}
+  .p-botao:not(.sec):hover,.botao:not(.sec):hover{background:#D4551F!important;border-color:#D4551F!important}
+}
+@media (prefers-color-scheme:dark){
+  .p-botao:not(.sec),.botao:not(.sec),.p-form button[type=submit],form button[type=submit]{background:#FB7C35!important;border-color:#FB7C35!important;color:#1A1C1E!important}
+  .p-botao:not(.sec):hover,.botao:not(.sec):hover{background:#F4682B!important;border-color:#F4682B!important}
+}

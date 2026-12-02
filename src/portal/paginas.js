@@ -119,13 +119,25 @@ function blocoImagem(base, imagem, largura, altura, tipo) {
   return linhas.join('\n');
 }
 
+function imagemPadraoPortal() {
+  if (marcaOc.eh()) return marcaOc.imagemPadrao();
+  const tema = String(cfg.TEMA || '').replace(/[^a-z0-9-]/gi, '');
+  if (!tema) return null;
+  const fs = require('fs'), path = require('path');
+  const arq = path.join(__dirname, '..', '..', 'public', 'temas', tema, 'og.png');
+  if (!fs.existsSync(arq)) return null;
+  return { imagem: `/temas/${tema}/og.png`, imagemLargura: 1200, imagemAltura: 630, imagemTipo: 'image/png' };
+}
+
 function casca(req, { titulo, descricao, caminho, imagem, imagemLargura, imagemAltura, imagemTipo, ld = [], corpo, classe = '', semIndice = false, extraHead = '' }) {
-  if (!imagem && marcaOc.eh()) {
-    const padrao = marcaOc.imagemPadrao();
-    imagem = padrao.imagem;
-    imagemLargura = padrao.imagemLargura;
-    imagemAltura = padrao.imagemAltura;
-    imagemTipo = padrao.imagemTipo;
+  if (!imagem) {
+    const padrao = imagemPadraoPortal();
+    if (padrao) {
+      imagem = padrao.imagem;
+      imagemLargura = padrao.imagemLargura;
+      imagemAltura = padrao.imagemAltura;
+      imagemTipo = padrao.imagemTipo;
+    }
   }
   const base = urlBase(req);
   const canonico = base + caminho;
@@ -322,7 +334,7 @@ function paginaVitrine(req, lista, guiaDoBairro = null, caixa = {}, doBlog = [],
     itemListElement: daPagina.map((x, i) => ({ '@type': 'ListItem', position: (pagina - 1) * POR_PAGINA + i + 1, url: `${base}/imoveis/${x.pagina.slug}`, name: x.pagina.titulo })),
   }];
   const capaOg = daPagina[0] ? og.metaFotoPortal(daPagina[0].pagina.capa.foto) : {};
-  const extraHead = FUNDO && FUNDO.id === 'l7' && FUNDO.src ? `<link rel="preload" as="image" href="${esc(FUNDO.src)}" imagesrcset="${esc(FUNDO.srcsetJpeg || FUNDO.srcset || '')}" imagesizes="100vw" fetchpriority="high">` : '';
+  const extraHead = FUNDO && FUNDO.src && String(FUNDO.src).startsWith('/temas/') ? `<link rel="preload" as="image" href="${esc(FUNDO.src)}" imagesrcset="${esc(FUNDO.srcsetJpeg || FUNDO.srcset || '')}" imagesizes="100vw" fetchpriority="high">` : '';
   return casca(req, {
     titulo, descricao: somenteApartamentos()
       ? `${lista.length} apartamentos à venda pela ${CLIENTE} em Campinas e região, com fotos, ficha completa e contato direto com o corretor.`

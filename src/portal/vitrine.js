@@ -41,7 +41,7 @@ function chave(q = {}) {
 }
 
 function fotoDoHero(fundo) {
-  if (!fundo || fundo.id !== 'l7' || !fundo.src) return '';
+  if (!fundo || !fundo.src || !String(fundo.src).startsWith('/temas/')) return '';
   const webp = fundo.webp || '';
   return `<div class="v-abrir-foto" aria-hidden="true"><picture>
     ${webp ? `<source type="image/webp" srcset="${esc(webp)}" media="(min-width: 1400px) and (min-resolution: 1.25dppx), (min-width: 2000px)">` : ''}
