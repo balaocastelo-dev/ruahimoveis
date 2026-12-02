@@ -122,6 +122,12 @@ app.use('/api/publico/condominios', require('./src/condominios/publico').api);
 app.use('/api/publico/bairros', require('./src/routes/bairros').api);
 app.use('/api/publico', publico);
 const ABERTAS = new Set(['/setup', '/login', '/logout', '/drive/callback']);
+app.use('/api', (req, res, next) => {
+  const p = req.path || '';
+  if (p !== '/caixa' && !p.startsWith('/caixa/')) return next();
+  if (require('./src/tenant').moduloCaixaLigado()) return next();
+  res.status(404).json({ erro: 'Rota não encontrada.' });
+});
 app.use('/api', (req, res, next) => (ABERTAS.has(req.path) ? next() : exigeLogin(req, res, next)));
 app.use('/api', apiIA.rotas); // chaves de API e /api/ia (catálogo, estado, executar, consulta)
 app.use('/api', require('./src/routes/arquivos'));
@@ -174,7 +180,8 @@ app.get('/marca.js', (req, res) => {
   const c = require('./src/config');
   const pub = require('./src/catalogo-publico');
   res.type('application/javascript').setHeader('Cache-Control', 'no-cache');
-  res.send(`window.MARCA=${JSON.stringify({ sistema: c.SISTEMA_NOME, cliente: pub.clienteVisivel(), empresa: pub.empresaVisivel(), blog: c.BLOG_NOME, tema: c.TEMA, logo: c.LOGO_URL, icone: c.ICONE_URL }).replace(/</g, '\\u003c')};`);
+  const caixa = require('./src/tenant').moduloCaixaLigado();
+  res.send(`window.MARCA=${JSON.stringify({ sistema: c.SISTEMA_NOME, cliente: pub.clienteVisivel(), empresa: pub.empresaVisivel(), blog: c.BLOG_NOME, tema: c.TEMA, logo: c.LOGO_URL, icone: c.ICONE_URL, caixa }).replace(/</g, '\\u003c')};`);
 });
 app.get('/fisguei', (req, res) => res.redirect('/#/fisguei'));
 // 3D: o modo realista do Google precisa de WebAssembly (Draco), worker em blob e de falar com tile.googleapis.com.

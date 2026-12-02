@@ -6,6 +6,7 @@ const paginas = require('../blog/paginas');
 const { SLUGS } = require('../blog/categorias');
 const { SLUG } = require('../blog/validar');
 const cfg = require('../config');
+const tenant = require('../tenant');
 // Origem dos leads do blog: "Blog " + nome do cliente.
 const ORIGEM_BLOG = `Blog ${cfg.CLIENTE_NOME}`;
 
@@ -38,14 +39,14 @@ const semDemonstracao = (lista) => (lista || []).filter((x) => !(x.imovel && x.i
 router.get('/llms.txt', async (req, res) => {
   const [imoveis, bairros, artigos] = await Promise.all([require('../portal/fonte').noAr().catch(() => []), require('../bairros/fonte').noAr().catch(() => []), diario.listar().catch(() => [])]);
   res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600');
-  res.type('text/plain').send(paginas.llms(req, { imoveis: semDemonstracao(imoveis), bairros, artigos }));
+  res.type('text/plain').send(paginas.llms(req, { imoveis: semDemonstracao(imoveis), bairros, artigos: tenant.semCaixa(artigos) }));
 });
 router.get('/sitemap.xml', async (req, res) => {
   const imoveis = await require('../portal/fonte').noAr().catch(() => []);
   const bairros = await require('../bairros/fonte').noAr().catch(() => []);
-  res.type('application/xml').send(paginas.sitemap(req, await diario.listar(), semDemonstracao(imoveis), bairros));
+  res.type('application/xml').send(paginas.sitemap(req, tenant.semCaixa(await diario.listar()), semDemonstracao(imoveis), bairros));
 });
-router.get('/blog/rss.xml', async (req, res) => res.type('application/rss+xml').send(paginas.rss(req, await diario.listar())));
+router.get('/blog/rss.xml', async (req, res) => res.type('application/rss+xml').send(paginas.rss(req, tenant.semCaixa(await diario.listar()))));
 
 router.get('/blog/capa/:nome', async (req, res) => {
   const capas = require('../blog/capas');
@@ -70,19 +71,19 @@ router.get('/blog/capa/:nome', async (req, res) => {
   res.end(item.buf);
 });
 
-router.get('/blog', async (req, res) => html(res, paginas.paginaInicial(req, await diario.listar())));
+router.get('/blog', async (req, res) => html(res, paginas.paginaInicial(req, tenant.semCaixa(await diario.listar()))));
 
 router.get('/blog/categoria/:cat', async (req, res, next) => {
   if (!SLUGS.has(req.params.cat)) return next();
-  const lista = (await diario.listar()).filter((a) => a.categoria === req.params.cat);
+  const lista = tenant.semCaixa(await diario.listar()).filter((a) => a.categoria === req.params.cat);
   html(res, paginas.paginaInicial(req, lista, req.params.cat));
 });
 
 router.get('/blog/:slug', async (req, res, next) => {
   if (!SLUG.test(req.params.slug)) return next();
   const artigo = await diario.obter(req.params.slug);
-  if (!artigo) return html(res, paginas.paginaNaoAchada(req), 404);
-  html(res, paginas.paginaArtigo(req, artigo, relacionados(artigo, await diario.listar())));
+  if (!artigo || !tenant.cabeNoBlog(artigo)) return html(res, paginas.paginaNaoAchada(req), 404);
+  html(res, paginas.paginaArtigo(req, artigo, relacionados(artigo, tenant.semCaixa(await diario.listar()))));
 });
 
 router.get(['/blog/', '/blog/categoria'], (req, res) => res.redirect(301, '/blog'));
