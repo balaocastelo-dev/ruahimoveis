@@ -1,4 +1,4 @@
-# Herrera HOUSE IA
+# Corretor do Futuro
 
 Sistema imobiliário com IA do Corretor do Futuro, feito para substituir as funções do Kenlo e do Fisgar. O nome do sistema e o da imobiliária vêm da configuração (`SISTEMA_NOME`, `CLIENTE_NOME`, `EMPRESA` no `.env`). Roda no PC do escritório e na rede local (celular dos corretores).
 
@@ -14,7 +14,7 @@ Sistema imobiliário com IA do Corretor do Futuro, feito para substituir as fun�
 
 ## Como rodar
 
-Requer Node.js 22.13 ou mais novo (Windows). Dê dois cliques em `INICIAR.ps1` (ou no atalho "Herrera HOUSE IA"). Ele instala os componentes, cria o `.env` com chaves aleatórias, faz backup diário do banco e abre o navegador em http://localhost:3333.
+Requer Node.js 22.13 ou mais novo (Windows). Dê dois cliques em `INICIAR.ps1` (ou no atalho "Corretor do Futuro"). Ele instala os componentes, cria o `.env` com chaves aleatórias, faz backup diário do banco e abre o navegador em http://localhost:3333.
 
 Configuração de Google Drive, WhatsApp, endereço público, IA e radar automático: veja `COMO-CONFIGURAR.txt`.
 

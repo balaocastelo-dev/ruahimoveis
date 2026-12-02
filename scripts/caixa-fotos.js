@@ -24,7 +24,7 @@ const LIMITE = Number(process.argv[process.argv.indexOf('--limite') + 1]) || 100
 // Pasta local ({numero}.jpg) no lugar do site da Caixa. A esteira de teste usa
 // isto; o job diário não passa --pasta e continua baixando F{numero}21.jpg.
 const PASTA = arg('--pasta') || process.env.CAIXA_FOTOS_DIR || '';
-const UA = { 'User-Agent': 'HerreraHouseIA/1.0 (+https://corretordofuturo.app)', Accept: 'image/*' };
+const UA = { 'User-Agent': 'CorretorDoFuturo/1.0 (+https://corretordofuturo.app)', Accept: 'image/*' };
 const ESPERA = 250; // sem pressa: e o servidor de um banco publico
 
 const dorme = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -36,7 +36,7 @@ async function perguntar(ia, sistema, texto, imagemB64 = null, timeout = 60000) 
     if (imagemB64) content.unshift({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + imagemB64 } });
     const r = await fetch(String(ia.base_url || 'https://openrouter.ai/api/v1').replace(/\/$/, '') + '/chat/completions', {
       method: 'POST', signal: sinal,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ia.chave, 'HTTP-Referer': 'https://corretordofuturo.app', 'X-Title': 'Herrera HOUSE IA' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ia.chave, 'HTTP-Referer': 'https://corretordofuturo.app', 'X-Title': 'Corretor do Futuro' },
       body: JSON.stringify({ model: ia.modelo, temperature: 0.2, max_tokens: 2000, messages: [{ role: 'system', content: sistema }, { role: 'user', content }] }) });
     if (!r.ok) throw await erroHttp(r, 'A API');
     const j = await r.json();

@@ -1,6 +1,6 @@
-/* Herrera HOUSE IA — aplicativo (sem frameworks; todos os dados passam por esc() antes de virar HTML) */
+/* Corretor do Futuro — aplicativo (sem frameworks; todos os dados passam por esc() antes de virar HTML) */
 // Marca: nome do sistema e do cliente (imobiliária) vêm do servidor em /marca.js; estes são só os padrões.
-const MARCA = Object.assign({ sistema: 'Herrera HOUSE IA', cliente: 'Imobiliária', empresa: 'Imobiliária' }, window.MARCA || {});
+const MARCA = Object.assign({ sistema: 'Corretor do Futuro', cliente: 'Imobiliária', empresa: 'Imobiliária' }, window.MARCA || {});
 'use strict';
 if (MARCA.icone) { const l = document.createElement('link'); l.rel = 'icon'; l.type = 'image/svg+xml'; l.href = MARCA.icone; document.head.appendChild(l); }
 if (MARCA.cliente) document.title = MARCA.sistema + ' · ' + MARCA.cliente;

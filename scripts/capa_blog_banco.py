@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Foto de capa das matérias do BANCO DE MATÉRIAS da plataforma Herrera HOUSE IA, feita na RTX 4090 do PC.
+Foto de capa das matérias do BANCO DE MATÉRIAS da plataforma Corretor do Futuro, feita na RTX 4090 do PC.
 
 Mesmo gerador do Balão (Flux no ComfyUI local + conferência por um modelo
 de visão do Ollama), mudando só:
@@ -13,7 +13,7 @@ A entrega para as imobiliárias é feita depois pelo próprio banco (cada matér
   python capa_blog_banco.py                 faz o que estiver na fila
   python capa_blog_banco.py --ver           só mostra a fila
 Instalação da tarefa (23h10 e 5h10): scripts\\instalar_tarefa_capa_banco.ps1.
-Escrito em 28/10/2026 (Claude, Herrera HOUSE IA).
+Escrito em 28/10/2026 (Claude, Corretor do Futuro).
 """
 import os, sys, time
 from pathlib import Path

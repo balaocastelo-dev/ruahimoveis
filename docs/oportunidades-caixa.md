@@ -1,6 +1,6 @@
 # Oportunidades Caixa
 
-Imobiliária nova no Herrera HOUSE IA. Slug `oportunidades`, nome na tela **Oportunidades Caixa**, host `oportunidades.corretordofuturo.app`. O tema já está em `public/temas/oportunidades/`.
+Imobiliária nova no Corretor do Futuro. Slug `oportunidades`, nome na tela **Oportunidades Caixa**, host `oportunidades.corretordofuturo.app`. O tema já está em `public/temas/oportunidades/`.
 
 A vitrine pública mostra o preço da Caixa e a assessoria (12%, `CAIXA_ASSESSORIA`) em linhas separadas. No CRM o valor do imóvel já inclui a taxa. Imóvel sem foto não entra na carteira.
 

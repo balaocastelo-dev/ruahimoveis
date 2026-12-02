@@ -1,4 +1,4 @@
-/* Painel do gestor · Herrera HOUSE IA (sem frameworks; tudo passa por esc() antes de virar HTML) */
+/* Painel do gestor · Corretor do Futuro (sem frameworks; tudo passa por esc() antes de virar HTML) */
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,7 +22,7 @@ const comBotao = async (b, fn) => { b.disabled = true; try { await fn(); } catch
 // ---------- entrada ----------
 function telaEntrada() {
   $('#raiz').innerHTML = `<main class="entrada"><form id="f-entrar" autocomplete="on">
-    <h1 class="marca">Herrera HOUSE IA<span>Painel do gestor</span></h1>
+    <h1 class="marca">Corretor do Futuro<span>Painel do gestor</span></h1>
     <p class="muted pequeno">As imobiliárias da plataforma, os números de cada uma e os valores do mês.</p>
     <label class="c">E-mail<input name="email" type="email" required autocomplete="username"></label>
     <label class="c">Senha<input name="senha" type="password" required autocomplete="current-password"></label>
@@ -39,7 +39,7 @@ function telaEntrada() {
 let DADOS = null, FILTRO = 'todas', EU = null;
 function topoGestor(ativa = 'imobiliarias') {
   const abas = [['imobiliarias', '/gestor', 'Imobiliárias'], ['cerebro', '/gestor/cerebro', 'Cérebro'], ['dashboard', '/gestor/dashboard', 'Dashboard'], ['projecao', '/gestor/projecao', 'Projeção 10 anos']];
-  return `<header class="topo"><div class="topo-in"><div class="marca">Herrera HOUSE IA<span>Painel do gestor</span></div><nav class="sim-nav" aria-label="Painel do gestor">${abas.map(([id, href, nome]) => `<a class="btn sm${ativa === id ? ' pri' : ''}" href="${href}"${ativa === id ? ' aria-current="page"' : ''}>${nome}</a>`).join('')}</nav><div class="sp"></div>
+  return `<header class="topo"><div class="topo-in"><div class="marca">Corretor do Futuro<span>Painel do gestor</span></div><nav class="sim-nav" aria-label="Painel do gestor">${abas.map(([id, href, nome]) => `<a class="btn sm${ativa === id ? ' pri' : ''}" href="${href}"${ativa === id ? ' aria-current="page"' : ''}>${nome}</a>`).join('')}</nav><div class="sp"></div>
     <span class="muted pequeno">${esc(EU.nome)}</span><button class="btn sm" id="b-senha">Trocar senha</button><button class="btn sm" id="b-sair">Sair</button></div></header>`;
 }
 function ligaTopoGestor() {

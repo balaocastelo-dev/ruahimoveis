@@ -122,7 +122,7 @@ r.get('/caixa/opcoes', (req, res) => {
 // site da Caixa) tambem faz a foto continuar existindo depois que o imovel sai da
 // lista, que e justamente quando ela serve de prova do que foi negociado.
 const CAIXA_FOTO = (numero) => `https://venda-imoveis.caixa.gov.br/fotos/F${numero}21.jpg`;
-const UA = { 'User-Agent': 'HerreraHouseIA/1.0 (+https://corretordofuturo.app)', Accept: 'image/*' };
+const UA = { 'User-Agent': 'CorretorDoFuturo/1.0 (+https://corretordofuturo.app)', Accept: 'image/*' };
 
 async function daCaixa(numero) {
   const r = await fetch(CAIXA_FOTO(numero), { headers: UA, signal: AbortSignal.timeout(15000) });

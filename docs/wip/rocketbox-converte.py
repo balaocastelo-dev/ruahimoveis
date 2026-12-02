@@ -1,4 +1,4 @@
-# Rocketbox FBX (personagem + animações Biped) -> GLB para o escritório 3D do Herrera HOUSE IA.
+# Rocketbox FBX (personagem + animações Biped) -> GLB para o escritório 3D do Corretor do Futuro.
 # uso: python3 -I converte.py <slug> <PastaDoPersonagem> <m|f> <saida.glb> [quadros_max]
 import bpy, sys, os, glob, math
 

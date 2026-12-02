@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — Conteúdo › Páginas de bairros: a lista de bairros, a fila de quem escreve e o que a imobiliária (cliente) quer em cada página. */
+/* Corretor do Futuro — Conteúdo › Páginas de bairros: a lista de bairros, a fila de quem escreve e o que a imobiliária (cliente) quer em cada página. */
 'use strict';
 
 const BR_ESTADO = {

@@ -11,7 +11,9 @@
 
 const sharp = require('sharp');
 
-const MARCA = 'HERRERA HOUSE';
+const cfg = require('../config');
+// A tarja leva o nome da imobiliária desta instalação (HOUSE, no caso da House); sem nome, o do sistema.
+const MARCA = String((cfg.CLIENTE_NOME && cfg.CLIENTE_NOME !== 'Imobiliária' ? cfg.CLIENTE_NOME : cfg.SISTEMA_NOME) || 'Corretor do Futuro').toUpperCase();
 const LIMITE = 400;            // fotos na memoria; cada uma tem poucas dezenas de KB
 const guardadas = new Map();
 

@@ -1,8 +1,8 @@
 {
-  "name": "herrera-house-ia",
+  "name": "corretor-do-futuro",
   "version": "1.0.0",
   "private": true,
-  "description": "Herrera HOUSE IA — sistema imobiliário com IA",
+  "description": "Corretor do Futuro — sistema imobiliário com IA",
   "main": "server.js",
   "type": "commonjs",
   "engines": {

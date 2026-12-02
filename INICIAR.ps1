@@ -1,18 +1,18 @@
 ﻿# ==========================================================
-#  HERRERA HOUSE IA - iniciar (um clique)
+#  CORRETOR DO FUTURO - iniciar (um clique)
 #  - confere o Node.js, instala dependências na 1a vez
 #  - cria o .env com chave secreta aleatória
 #  - faz backup diário do banco
 #  - sobe o sistema e abre o navegador
 # ==========================================================
 $ErrorActionPreference = 'Stop'
-$Host.UI.RawUI.WindowTitle = 'Herrera HOUSE IA - servidor (feche para parar)'
+$Host.UI.RawUI.WindowTitle = 'Corretor do Futuro - servidor (feche para parar)'
 Set-Location -LiteralPath $PSScriptRoot
 
 function Linha($t, $c = 'Gray') { Write-Host $t -ForegroundColor $c }
 Linha ''
 Linha '  =========================================' DarkYellow
-Linha '    HERRERA HOUSE IA  -  iniciando...' Yellow
+Linha '    CORRETOR DO FUTURO  -  iniciando...' Yellow
 Linha '  =========================================' DarkYellow
 
 # 1) Node.js 22.13 ou mais novo
@@ -83,7 +83,7 @@ if (Test-Path -LiteralPath $banco) {
 
 # 5) Atalho na Área de Trabalho
 $desktop = [Environment]::GetFolderPath('Desktop')
-$atalho = Join-Path $desktop 'Herrera HOUSE IA.lnk'
+$atalho = Join-Path $desktop 'Corretor do Futuro.lnk'
 if (-not (Test-Path $atalho)) {
   $ws = New-Object -ComObject WScript.Shell
   $s = $ws.CreateShortcut($atalho)
@@ -92,7 +92,7 @@ if (-not (Test-Path $atalho)) {
   $s.WorkingDirectory = $PSScriptRoot
   $s.IconLocation = "$env:WINDIR\System32\shell32.dll,19"
   $s.Save()
-  Linha '  [ok] Atalho "Herrera HOUSE IA" criado na Área de Trabalho' Green
+  Linha '  [ok] Atalho "Corretor do Futuro" criado na Área de Trabalho' Green
 }
 
 # 6) Ollama (IA local) - só avisa

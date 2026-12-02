@@ -1,6 +1,6 @@
 # Plano: repositório oficial em Corretordofuturo.app
 
-Este arquivo descreve como levar o código que hoje está em `balaocastelo-dev/ruahimoveis` (o produto no ar) para `github.com/balaocastelo-dev/Corretordofuturo.app`, que passa a ser o repositório oficial do Corretor do Futuro / Herrera HOUSE IA.
+Este arquivo descreve como levar o código que hoje está em `balaocastelo-dev/ruahimoveis` (o produto no ar) para `github.com/balaocastelo-dev/Corretordofuturo.app`, que passa a ser o repositório oficial do Corretor do Futuro.
 
 Não executa a mudança. Não faz force-push, não troca o deploy da Vercel e não apaga o repositório antigo.
 

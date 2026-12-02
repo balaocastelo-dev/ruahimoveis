@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — Escritório virtual: 9 agentes robôs, cada um com alma (.soul), setor e WhatsApp próprio (carregado depois do app.js) */
+/* Corretor do Futuro — Escritório virtual: 9 agentes robôs, cada um com alma (.soul), setor e WhatsApp próprio (carregado depois do app.js) */
 'use strict';
 const EV_LINHA = {
   conectado: ['ok', 'No ar'], qr: ['warn', 'Esperando o QR code'], reconectando: ['warn', 'Reconectando'], iniciando: ['warn', 'Iniciando'],

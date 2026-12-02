@@ -1,4 +1,4 @@
-// Fisguei → Herrera HOUSE IA · envia ao Herrera HOUSE IA o que a página do Fisgar recebeu (em lotes, com nova tentativa se falhar).
+// Fisguei → Corretor do Futuro · envia ao Corretor do Futuro o que a página do Fisgar recebeu (em lotes, com nova tentativa se falhar).
 const PADRAO = '';
 let fila = [];
 let enviando = false;

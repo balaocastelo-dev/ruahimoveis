@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — Fisguei inteligente: a base de anúncios do Fisgar em cartões, com filtros, sinais de oportunidade,
+/* Corretor do Futuro — Fisguei inteligente: a base de anúncios do Fisgar em cartões, com filtros, sinais de oportunidade,
    saldo de créditos do Fisgar e uma prévia lateral de cada imóvel. Carregado depois do fisguei.js (substitui a tela da lista). */
 'use strict';
 

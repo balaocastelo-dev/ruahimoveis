@@ -12,7 +12,7 @@ function guarda(k, v) { if (MEMO.size >= MAX) MEMO.delete(MEMO.keys().next().val
 
 async function baixar(url) {
   if (!/^https:\/\/[^\s"'<>]+$/i.test(String(url || ''))) return null;
-  const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'HerreraHouseIA/1.0 (artes das redes sociais)' } });
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'CorretorDoFuturo/1.0 (artes das redes sociais)' } });
   const tipo = r.headers.get('content-type') || '';
   if (!r.ok || !/^image\//.test(tipo)) throw new Error(`a imagem respondeu ${r.status}`);
   return Buffer.from(await r.arrayBuffer());

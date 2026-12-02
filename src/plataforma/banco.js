@@ -1,4 +1,4 @@
-// Banco de matérias do blog (plataforma Herrera HOUSE IA).
+// Banco de matérias do blog (plataforma Corretor do Futuro).
 //
 // Fábrica: as matérias são escritas (rotina do Claude) no ramo plataforma/banco-materias; o PC da
 // RTX 4090 faz a capa e marca a matéria como "pronta" (scripts/banco-materias.mjs).

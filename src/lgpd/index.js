@@ -3,7 +3,7 @@
 // Papéis (escritos nos Termos e na Política, src/lgpd/textos.js):
 //  - Cada imobiliária cliente é CONTROLADORA dos dados que ela trata: clientes, proprietários, conversas, consultas
 //    que ela pede a fornecedores (ex.: Fisgar, que se declara operadora e põe o assinante como controlador).
-//  - A Herrera HOUSE IA é OPERADORA desses dados (guarda e processa por conta da imobiliária) e CONTROLADORA só
+//  - O Corretor do Futuro é OPERADORA desses dados (guarda e processa por conta da imobiliária) e CONTROLADORA só
 //    dos dados das próprias contas (usuários, cobrança) e da base comum de anúncios, prédios e bairros.
 //
 // Pedido do titular: feito no portal de uma imobiliária → tabela titular_pedidos dela (ela responde, prazo 15 dias);

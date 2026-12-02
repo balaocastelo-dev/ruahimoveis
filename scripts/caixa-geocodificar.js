@@ -18,7 +18,7 @@ const { usar } = require('./schema-compartilhado');
 
 const TODOS = process.argv.includes('--todos');
 const LIMITE = Number((process.argv[process.argv.indexOf('--limite') + 1]) || 0) || 100000;
-const UA = 'HerreraHouseIA/1.0 (+https://corretordofuturo.app)';
+const UA = 'CorretorDoFuturo/1.0 (+https://corretordofuturo.app)';
 const ESPERA = 1100; // o Nominatim pede no maximo 1 por segundo; 1,1s da folga
 
 // Se o Nominatim devolver um ponto longe demais daqui, errou de cidade: melhor nada.

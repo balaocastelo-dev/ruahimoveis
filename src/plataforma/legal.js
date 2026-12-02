@@ -8,9 +8,9 @@ const T = require('../lgpd/textos');
 
 const esc = T.esc;
 const PAGINAS = {
-  '/sobre': { titulo: 'Sobre nós', kicker: 'Quem somos', h1: 'Um software independente, com dados de origem conhecida.', lead: 'Quem faz o sistema, o que ele é e o que ele não é, de onde vem cada informação e quem responde por quê.', secoes: T.sobre, descricao: 'O Herrera HOUSE IA é um software independente para imobiliárias: sem vínculo com portais, com dados de anúncios públicos, bases oficiais e serviços contratados pela própria imobiliária.' },
-  '/termos': { titulo: 'Termos de uso', kicker: 'Termos de uso', h1: 'As regras do jogo, em português claro.', lead: 'O que a plataforma faz, o que cada imobiliária se compromete a fazer e quem responde por cada parte.', secoes: T.termos, descricao: 'Termos de uso do Herrera HOUSE IA para imobiliárias e corretores.' },
-  '/privacidade': { titulo: 'Privacidade e LGPD', kicker: 'Privacidade e LGPD', h1: 'Como tratamos dados pessoais.', lead: 'Quais dados, para quê, com qual base legal, com quem são compartilhados e como você exerce os seus direitos.', secoes: T.privacidade, descricao: 'Política de privacidade do Herrera HOUSE IA: dados tratados, bases legais da LGPD, compartilhamento, prazos e direitos do titular.', form: true },
+  '/sobre': { titulo: 'Sobre nós', kicker: 'Quem somos', h1: 'Um software independente, com dados de origem conhecida.', lead: 'Quem faz o sistema, o que ele é e o que ele não é, de onde vem cada informação e quem responde por quê.', secoes: T.sobre, descricao: 'O Corretor do Futuro é um software independente para imobiliárias: sem vínculo com portais, com dados de anúncios públicos, bases oficiais e serviços contratados pela própria imobiliária.' },
+  '/termos': { titulo: 'Termos de uso', kicker: 'Termos de uso', h1: 'As regras do jogo, em português claro.', lead: 'O que a plataforma faz, o que cada imobiliária se compromete a fazer e quem responde por cada parte.', secoes: T.termos, descricao: 'Termos de uso do Corretor do Futuro para imobiliárias e corretores.' },
+  '/privacidade': { titulo: 'Privacidade e LGPD', kicker: 'Privacidade e LGPD', h1: 'Como tratamos dados pessoais.', lead: 'Quais dados, para quê, com qual base legal, com quem são compartilhados e como você exerce os seus direitos.', secoes: T.privacidade, descricao: 'Política de privacidade do Corretor do Futuro: dados tratados, bases legais da LGPD, compartilhamento, prazos e direitos do titular.', form: true },
 };
 
 function casca({ titulo, descricao, caminho, corpo }) {

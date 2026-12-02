@@ -21,7 +21,7 @@ const { usar } = require('./schema-compartilhado');
 const TODOS = process.argv.includes('--todos');
 const LIMITE = Number(process.argv[process.argv.indexOf('--limite') + 1]) || 100000;
 const RAIO = Number(process.argv[process.argv.indexOf('--raio') + 1]) || 1200;
-const UA = { 'User-Agent': 'HerreraHouseIA/1.0 (+https://corretordofuturo.app)', 'Accept': 'application/json' };
+const UA = { 'User-Agent': 'CorretorDoFuturo/1.0 (+https://corretordofuturo.app)', 'Accept': 'application/json' };
 const ESPERA = 2500; // o Overpass e um servico comunitario: sem pressa
 // Os dois espelhos mais conhecidos do Overpass nao sao alcancaveis desta rede (um
 // recusa o TLS, o outro nao responde). O da Suica atende em menos de um segundo,

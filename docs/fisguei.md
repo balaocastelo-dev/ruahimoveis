@@ -1,6 +1,6 @@
 # Fisguei
 
-Página `#/fisguei` (também `/fisguei`) do Herrera HOUSE IA. Traz para dentro do sistema os anúncios e proprietários que a equipe abre no Fisgar e põe o robô **TH-IA-GO CORRETOR** para perguntar pelo WhatsApp se a pessoa é a dona do imóvel.
+Página `#/fisguei` (também `/fisguei`) do Corretor do Futuro. Traz para dentro do sistema os anúncios e proprietários que a equipe abre no Fisgar e põe o robô **TH-IA-GO CORRETOR** para perguntar pelo WhatsApp se a pessoa é a dona do imóvel.
 
 ## Como os dados chegam
 

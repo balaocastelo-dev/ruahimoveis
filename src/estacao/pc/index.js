@@ -159,7 +159,7 @@ const srv = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (req.url === '/' || req.url.startsWith('/saude')) {
     res.setHeader('Content-Type', 'application/json');
-    return res.end(JSON.stringify({ estacao: 'Herrera HOUSE IA', versao: VERSAO, imobiliarias: IMOBS.length, pcs: IMOBS.reduce((s, i) => s + Object.values(i.pcs).filter((p) => p.ligado).length, 0) }));
+    return res.end(JSON.stringify({ estacao: 'Corretor do Futuro', versao: VERSAO, imobiliarias: IMOBS.length, pcs: IMOBS.reduce((s, i) => s + Object.values(i.pcs).filter((p) => p.ligado).length, 0) }));
   }
   res.statusCode = 404; res.end();
 });

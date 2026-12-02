@@ -1,6 +1,6 @@
 # Blog — publicação automática
 
-O blog público da imobiliária fica em `/blog` do Herrera HOUSE IA (no PC: http://localhost:3333/blog).
+O blog público da imobiliária fica em `/blog` do Corretor do Futuro (no PC: http://localhost:3333/blog).
 Publica sozinho **três vezes por dia**, sempre com foto de capa, sem ninguém revisar antes.
 Recriado em 26/10/2026 a partir do blog da Balão (`balaocastelo-dev/balao2026`, guia
 `BLOG-AUTONOMO-COMO-RECRIAR.md`).

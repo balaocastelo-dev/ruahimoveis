@@ -9,7 +9,7 @@
   morar?, Cadê meu AP?), **zero** Chrome de robô aberto, `estacao-ligados.json` vazio.
 - Para desligar a estação inteira (não usar a GPU): `Disable-ScheduledTask -TaskPath '\HerreraHouse\'
   -TaskName 'Estacao dos agentes'` e parar o node da porta 3434. Para ligar: `Enable-ScheduledTask` ou
-  `scripts\estacao-manter.ps1` na pasta "Sistema Herrera HOUSE IA".
+  `scripts\estacao-manter.ps1` na pasta "Sistema Corretor do Futuro".
 - Liga/desliga por PC fica no painel do próprio robô (`public/estacao-pc.js`): ⏻ Ligar/Desligar, com
   Reiniciar e "Ler não lidas" só enquanto ligado; o estado vem da batida da estação (8 s) e a tela se
   conecta sozinha quando o PC liga.

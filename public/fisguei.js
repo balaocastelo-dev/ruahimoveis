@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — Fisguei: anúncios e proprietários do Fisgar + robô TH-IA-GO CORRETOR (carregado depois do app.js) */
+/* Corretor do Futuro — Fisguei: anúncios e proprietários do Fisgar + robô TH-IA-GO CORRETOR (carregado depois do app.js) */
 'use strict';
 const FG_ST = {
   novo: ['Sem proprietário', 'info'], abordando: ['Robô abordando', 'warn'], respondeu: ['Respondeu · corretor', 'bad'],

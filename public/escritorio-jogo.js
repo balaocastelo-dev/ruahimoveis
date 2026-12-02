@@ -1,4 +1,4 @@
-/* Herrera HOUSE IA — Escritório ao vivo (#/whats/ao-vivo): o escritório virtual em modo jogo.
+/* Corretor do Futuro — Escritório ao vivo (#/whats/ao-vivo): o escritório virtual em modo jogo.
    Os 9 agentes nas mesas, andando pelo escritório e soltando balões com o que acontece no sistema, ao vivo.
    Carregado depois do escritorio.js (usa EV_AVATARES). Palco lógico de 1600×900, escalado para caber na tela (e em tela cheia). */
 'use strict';

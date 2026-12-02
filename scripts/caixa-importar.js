@@ -47,7 +47,7 @@ async function lerLista() {
   } else {
     const r = await fetch(URL, {
       headers: {
-        'User-Agent': 'HerreraHouseIA/1.0 (+https://corretordofuturo.app)',
+        'User-Agent': 'CorretorDoFuturo/1.0 (+https://corretordofuturo.app)',
         Accept: 'text/csv,*/*',
       },
       redirect: 'follow',

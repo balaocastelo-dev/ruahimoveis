@@ -1,4 +1,4 @@
-// Herrera HOUSE IA · Fase 1 — servidor local.
+// Corretor do Futuro · Fase 1 — servidor local.
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
@@ -103,7 +103,7 @@ app.post('/escritorio-ciclo', require('./src/routes/escritorio').ciclo);
 // volta da conexão com Facebook/Google (/redes/retorno/…) e o ciclo do agendador (/social-ciclo).
 app.use(require('./src/routes/social').publico);
 
-// Extensão do Chrome "Fisguei → Herrera HOUSE IA": entra com a chave própria (fora de /api, sem sessão).
+// Extensão do Chrome "Fisguei → Corretor do Futuro": entra com a chave própria (fora de /api, sem sessão).
 app.use('/fisguei-api', require('./src/routes/fisguei').receber);
 // Vercel Cron (vercel.json): sincroniza a Base de Anúncios do Fisgar de madrugada, protegido por CRON_SECRET.
 app.use('/cron', require('./src/routes/fisguei').cron);

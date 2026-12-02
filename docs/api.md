@@ -1,4 +1,4 @@
-# Catálogo da API — Herrera HOUSE IA
+# Catálogo da API — Corretor do Futuro
 
 Tudo que o sistema faz pela tela, faz também pela API. Este documento é o mapa completo: como entrar,
 o que cada rota faz, o que ela recebe, o que devolve e o que muda no mundo quando você a chama.
@@ -94,7 +94,7 @@ contado em `api_chaves`. Veja em `GET /api/chaves/log`.
 
 | porta | quem entra | como |
 |---|---|---|
-| `/fisguei-api/*` | extensão do Chrome "Fisguei → Herrera HOUSE IA" | chave da extensão no corpo/cabeçalho |
+| `/fisguei-api/*` | extensão do Chrome "Fisguei → Corretor do Futuro" | chave da extensão no corpo/cabeçalho |
 | `/estacao-api/*` | estação dos PCs virtuais | cabeçalho `x-estacao` |
 | `/escritorio-ciclo`, `/social-ciclo`, `/banco-ciclo` | agendador do Supabase (pg_cron) | token próprio de cada ciclo |
 | `/webhook/whatsapp` | WhatsApp Cloud API | assinatura da Meta |
@@ -138,7 +138,7 @@ curl -s "$BASE/api/ia/ferramentas.json?escopo=imoveis" -H "Authorization: Bearer
 
 ```json
 { "mcpServers": {
-    "herrera": { "command": "node", "args": ["C:/Users/user/Desktop/Herrera HOUSE IA/scripts/mcp-herrera.mjs"],
+    "herrera": { "command": "node", "args": ["C:/Users/user/Desktop/Corretor do Futuro/scripts/mcp-herrera.mjs"],
       "env": { "HERRERA_URL": "https://minhaimobiliaria.corretordofuturo.app",
                "HERRERA_CHAVE": "hh_...", "HERRERA_ESCOPOS": "imoveis,crm,captacao" } } } }
 ```
@@ -1265,7 +1265,7 @@ curl -s "$BASE/api/whats" -H "Authorization: Bearer $CHAVE"
   "lead": { "id": 12, "nome": "Carlos", "telefone": "5519900000002", "etapa": "novo", "nao_contatar": 0, "agente": null },
   "mensagens": [
     { "id": 301, "lead_id": 12, "telefone": "5519900000002", "direcao": "entrada", "texto": "Ainda está disponível?", "status": "recebida", "wa_id": "wamid.X", "autor": "Carlos", "criado_em": "2026-10-30 08:40:00" },
-    { "id": 302, "lead_id": 12, "direcao": "sugestao", "texto": "Oi, Carlos! Sim, o AP0001 está disponível…", "status": "aguardando aprovação", "autor": "IA Herrera HOUSE IA" }
+    { "id": 302, "lead_id": 12, "direcao": "sugestao", "texto": "Oi, Carlos! Sim, o AP0001 está disponível…", "status": "aguardando aprovação", "autor": "Corretor do Futuro" }
   ]
 }
 ```
@@ -4271,7 +4271,7 @@ curl -s "$BASE/api/portal/AP0029/redes" -H "Authorization: Bearer $CHAVE"
 - **Query:** nenhuma.
 - **Resposta:** JavaScript (`application/javascript`), com `Cache-Control: no-cache`. Os `<` do JSON são escapados como `<`.
 ```javascript
-window.MARCA={"sistema":"Herrera HOUSE IA","cliente":"Onde morar","empresa":"Onde morar","blog":"Imobiliária Blog","tema":"","logo":"","icone":""};
+window.MARCA={"sistema":"Corretor do Futuro","cliente":"Onde morar","empresa":"Onde morar","blog":"Imobiliária Blog","tema":"","logo":"","icone":""};
 ```
 - **Erros:** nenhum.
 - **Efeitos:** só leitura.
@@ -5256,7 +5256,7 @@ Montado com `app.use('/estacao-api', require('./src/estacao/servidor').est)`, **
 - **Query:** nenhuma.
 - **Resposta:**
 ```json
-{"id":"ondemorar-ab12cd","cliente":"Onde morar","empresa":"Onde morar","sistema":"Herrera HOUSE IA","site":"https://ondemorar.corretordofuturo.app",
+{"id":"ondemorar-ab12cd","cliente":"Onde morar","empresa":"Onde morar","sistema":"Corretor do Futuro","site":"https://ondemorar.corretordofuturo.app",
  "agentes":[{"slug":"casas","n":5,"nome":"Clara","cargo":"Corretora de casas até R$ 2 mi","cor":"#2f7d4f","tipo":"cliente","ativo":true,"canal":"qr","wa_filtro":"nao_salvos","linha":"gerente","resumo":"…"}],
  "ia":{"provedor":"anthropic","modelo":"claude-sonnet-5-5","base_url":null,"chave":"sk-ant-…"},
  "linhas_wa":[{"slug":"gerente","nome":"Augusto","wa_filtro":"nao_salvos"}]}
@@ -5741,7 +5741,7 @@ curl -s -X POST "$BASE/gestor-api/imobiliarias/5/publicada" -H "Cookie: gestor_s
  "publicacao":{"ok":true,"status":200}}
 ```
 - **Erros:** 401; 404 `Imobiliária não encontrada.`
-- **Efeitos:** **busca o site da imobiliária** (`GET <link>/imoveis`, timeout 9 s, `User-Agent: HerreraHouseIA-assistente/1.0`); chama `plataforma.configurado(slug)`. Não grava nada.
+- **Efeitos:** **busca o site da imobiliária** (`GET <link>/imoveis`, timeout 9 s, `User-Agent: CorretorDoFuturo-assistente/1.0`); chama `plataforma.configurado(slug)`. Não grava nada.
 - **Exemplo:**
 ```bash
 curl -s "$BASE/gestor-api/imobiliarias/5/assistente" -H "Cookie: gestor_sessao=$CHAVE"

@@ -1,6 +1,6 @@
 # LGPD e operação limpa (28/10/2026)
 
-Pedido do Thiago: deixar claro que o Herrera HOUSE IA é um sistema independente, que usa dados de anúncios já
+Pedido do Thiago: deixar claro que o Corretor do Futuro é um sistema independente, que usa dados de anúncios já
 públicos e serviços contratados pela imobiliária, com termos e privacidade escritos e a operação sem brecha jurídica.
 
 ## Onde está
@@ -20,7 +20,7 @@ Mudou o texto de forma relevante → trocar `VERSAO` em src/lgpd/index.js (todos
 ## Papéis
 - Imobiliária cliente = **controladora** dos proprietários, clientes, conversas e consultas que ela faz (inclusive no Fisgar,
   que se declara operador e põe o assinante como controlador: fisgar.com.br/lgpd).
-- Herrera HOUSE IA = **operadora** desses dados e **controladora** só das contas, cobrança e base comum (anúncios, prédios, bairros).
+- Corretor do Futuro = **operadora** desses dados e **controladora** só das contas, cobrança e base comum (anúncios, prédios, bairros).
 
 ## Salvaguardas no código (o que sustenta o legítimo interesse)
 - Robô de captação: só o imóvel anunciado, 9h–19h seg–sáb, limite por dia, intervalo mínimo, PARAR obrigatório.
