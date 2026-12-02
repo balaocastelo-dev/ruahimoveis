@@ -28,6 +28,16 @@ const FUNDOS = {
     posicao: 'right center',
     propria: true,
   },
+  // Gradiente da marca House. Não entra na rotação: só o tema house usa.
+  house: {
+    lugar: 'House Gestão Imobiliária',
+    src: '/temas/house/hero-1920.jpg?v=1',
+    srcset: '/temas/house/hero-1920.jpg?v=1 1920w',
+    largura: 1920,
+    altura: 1080,
+    posicao: 'center center',
+    propria: true,
+  },
 };
 // ordem em que as novas imobiliárias recebem uma foto (o Castelo entra só se PORTAL_FUNDO=castelo)
 const SEQUENCIA = ['taquaral', 'skyline', 'jequitibas', 'noite', 'catedral', 'estacao', 'cambui', 'carlosgomes', 'convivencia', 'bentoquirino'];
@@ -72,6 +82,7 @@ const MINUTOS = Number.isFinite(Number(process.env.PORTAL_FUNDO_MINUTOS)) ? Numb
 function fundoAgora(id, cliente, agora = Date.now()) {
   // A L7 tem foto própria no hero. A rotação de Campinas não troca essa escolha.
   if (require('../config').TEMA === 'l7inteligencia') return fundoDe('l7', cliente);
+  if (require('../config').TEMA === 'house') return fundoDe('house', cliente);
   if (id && FUNDOS[id]) return fundoDe(id, cliente);
   if (!(MINUTOS > 0)) return fundoDe(null, cliente);
   let h = 0; for (const c of String(cliente || '')) h = (h * 31 + c.codePointAt(0)) >>> 0;
