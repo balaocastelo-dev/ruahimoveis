@@ -63,7 +63,7 @@ function fmtTel(v) {
   return n;
 }
 // ?v=3 (dez/2026: fotos da HOUSE trocadas pelas versões com a marca HOUSE, servidas do ProLiant). ?v=2: fotos externas passaram a ser entregues pelo próprio site (o redirecionamento antigo ficou guardado nos navegadores).
-const fotoUrl = (id) => `/imoveis/foto/${id}?v=3`;
+const fotoUrl = (id) => `/imoveis/foto/${id}?v=4`;
 
 function urlBase(req) {
   const fixo = (process.env.PORTAL_URL || process.env.BLOG_URL || cfg.PUBLIC_URL || '').replace(/\/+$/, '');
