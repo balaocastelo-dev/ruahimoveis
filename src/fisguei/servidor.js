@@ -4,7 +4,7 @@
 // 1. sincroniza(): a cada madrugada (Vercel Cron em /cron/fisgar-sync) puxa a lista da Base de Anúncios
 //    (properties/getAll, mais novos primeiro, só as cidades configuradas) e grava em fisguei_anuncios com a
 //    mesma tradução da extensão. Listar anúncios NÃO gasta crédito. Limite de anúncios lidos por dia em
-//    config 'fisguei_sync_max_dia' (padrão 300). Para quando chega numa página só com anúncios já conhecidos.
+//    config 'fisguei_sync_max_dia' (padrão 900, em 3 rodadas de até ~300). Para quando chega numa página só com anúncios já conhecidos.
 //    A sincronização NUNCA consulta proprietário (nada que gaste crédito).
 // 2. processaFila(): "Localizar proprietário" / "Consultar no Fisgar" na tela. O pedido entra na mesma fila
 //    (fisguei_pedidos) e o servidor executa na hora, gastando crédito, dentro do limite diário
@@ -84,7 +84,7 @@ function limitesSync() {
   const cidades = String(getConfig('fisguei_sync_cidades') || cfg.CIDADE_PADRAO || 'Campinas').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 6);
   return {
     ligado: getConfig('fisguei_sync_ligado') !== '0',
-    max_dia: int('fisguei_sync_max_dia', 300, 0, 5000),
+    max_dia: int('fisguei_sync_max_dia', 900, 0, 5000),
     por_pagina: int('fisguei_sync_por_pagina', 100, 10, 200),
     cidades,
   };
@@ -97,7 +97,9 @@ function registros() { try { const l = JSON.parse(getConfig('fisguei_sync_log') 
 function registra(item) { setConfig('fisguei_sync_log', JSON.stringify([item, ...registros()].slice(0, LOG_MAX))); return item; }
 function situacao() {
   const l = registros();
-  return { servidor: configurado(), limites: limitesSync(), uso_hoje: usoHoje(), ultima: l[0] || null, ultima_ok: l.find((x) => x.ok) || null, historico: l.slice(0, 10) };
+  return { servidor: configurado(), limites: limitesSync(), uso_hoje: usoHoje(),
+    horarios: ['03:30', '11:30', '19:30'], // America/Sao_Paulo; 3 crons em vercel.json
+    ultima: l[0] || null, ultima_ok: l.find((x) => x.ok) || null, historico: l.slice(0, 10) };
 }
 
 // ---------- 1. sincronização da Base de Anúncios (não gasta crédito) ----------

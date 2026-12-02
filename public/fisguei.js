@@ -242,7 +242,7 @@ function linhaSync(sy) {
   const quando = u ? esc(String(u.fim || u.inicio || '').slice(0, 16).replace('T', ' ')) : '';
   const res = !u ? 'ainda não rodou' : u.ok ? `${u.novos} novo(s), ${u.atualizados} atualizado(s)${u.erro ? ' · ' + esc(u.erro) : ''}` : `<span class="pill bad">falhou</span> ${esc(u.erro || '')}`;
   return `<div class="small muted" style="margin-top:10px;border-top:1px solid var(--line,#eee);padding-top:8px">
-    <b>Sincronização automática</b> (todo dia às 3h30, ${esc((l.cidades || []).join(', '))}) · última: ${quando ? quando + ' · ' : ''}${res}
+    <b>Sincronização automática</b> (todo dia às ${(sy.horarios || ['03:30','11:30','19:30']).map(esc).join(', ')}, ${esc((l.cidades || []).join(', '))}) · última: ${quando ? quando + ' · ' : ''}${res}
     · hoje ${uso.anuncios || 0} de ${l.max_dia} anúncios lidos
     ${veTudo() ? ' <button class="btn sm" data-act="fg-sync">Sincronizar agora</button>' : ''}</div>`;
 }
