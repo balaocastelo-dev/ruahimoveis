@@ -120,8 +120,13 @@ function specs(im) {
   if (im.vagas) s.push(plural(im.vagas, 'vaga', 'vagas'));
   return s.join('  ·  ');
 }
-const signature = (im) => { try { return require('../portal/paginas').reservado(im); } catch { return false; } };
-const precoTexto = (im) => (signature(im) ? 'Valor sob consulta' : im.valor ? reais(im.valor) : 'Valor sob consulta');
+const signature = (im) => { try { return require('../portal/versoes').ehSignature(im); } catch { return false; } };
+const precoTexto = (im) => {
+  try {
+    if (signature(im) && require('../tenant').signatureOcultarValor()) return 'Valor sob consulta';
+  } catch { /* sem tenant: segue o valor */ }
+  return im.valor ? reais(im.valor) : 'Valor sob consulta';
+};
 const dominio = () => { const u = String(cfg.PUBLIC_URL || cfg.LINK_ONLINE || '').replace(/^https?:\/\//, '').replace(/\/+$/, ''); return u || ''; };
 
 async function fundoFoto(buf, W, H) {

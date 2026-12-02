@@ -33,10 +33,8 @@ const VERSAO_ASSETS = (() => {
     return h.digest('hex').slice(0, 10);
   } catch { return String(Date.now()); }
 })();
-const { SIGNATURE } = require('./edicoes');
-
-/** Acima do limite da seleção Signature o valor fica reservado aos membros do clube (página /imoveis/signature). */
-const reservado = (im) => !!(im && im.valor && im.valor >= SIGNATURE.limite);
+/** Acima do limite da Signature o valor fica reservado aos membros, só quando a imobiliária esconde o preço. */
+const reservado = (im) => !!(im && im.valor && im.valor >= tenant.signatureLimite() && tenant.signatureOcultarValor());
 const RESERVADO = `${CLIENTE} Signature · valor para membros`;
 const valorTexto = (im) => (reservado(im) ? RESERVADO : im.valor ? reais(im.valor) : 'Sob consulta');
 const ehLocacao = (im) => String((im && im.finalidade) || '') === 'locacao';
@@ -186,7 +184,7 @@ ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('
   <nav class="p-nav" aria-label="Portal">
     <a href="/imoveis"${['/imoveis', '/imoveis/revista'].includes(req.path) ? ' aria-current="page"' : ''}>Imóveis</a>
     <a class="p-nav-sig" href="/imoveis/signature"${req.path.startsWith('/imoveis/signature') ? ' aria-current="page"' : ''}>Signature</a>
-    <a href="/imoveis/favoritos"${req.path === '/imoveis/favoritos' ? ' aria-current="page"' : ''}>Favoritos <span class="p-fav-n" data-fav-n hidden></span></a>
+    ${tenant.moduloFavoritosLigado() ? `<a href="/imoveis/favoritos"${req.path === '/imoveis/favoritos' ? ' aria-current="page"' : ''}>Favoritos <span class="p-fav-n" data-fav-n hidden></span></a>` : ''}
     ${tenant.moduloCaixaLigado() ? `<a href="/oportunidades"${req.path.startsWith('/oportunidades') ? ' aria-current="page"' : ''}>Oportunidades Caixa</a>` : ''}
     <a href="/bairros"${req.path.startsWith('/bairros') ? ' aria-current="page"' : ''}>Bairros</a>
     <a href="/condominios"${req.path.startsWith('/condominios') ? ' aria-current="page"' : ''}>Condomínios</a>
@@ -220,7 +218,7 @@ function cartao(x, { eager = false, negocio = 'venda' } = {}) {
   const busca = semAcento(`${p.titulo} ${p.resumo} ${im.tipo} ${im.bairro || ''} ${im.cidade || ''} ${im.condominio || ''} ${im.codigo}`);
   return `<article class="p-cartao" data-codigo="${esc(im.codigo)}" data-busca="${esc(busca)}">
 <a class="p-cartao-img" href="/imoveis/${p.slug}"><img src="${fotoUrl(p.capa.foto)}" alt="${esc(p.capa.alt)}" width="1280" height="853" loading="${eager ? 'eager' : 'lazy'}" decoding="async"><span class="p-cartao-n">${im.fotos.length} fotos</span></a>
-<button class="p-fav" type="button" data-fav="${esc(im.codigo)}" aria-pressed="false" aria-label="Guardar ${esc(im.codigo)} nos favoritos" title="Guardar nos favoritos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.1 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.7 3.6 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button>
+${tenant.moduloFavoritosLigado() ? `<button class="p-fav" type="button" data-fav="${esc(im.codigo)}" aria-pressed="false" aria-label="Guardar ${esc(im.codigo)} nos favoritos" title="Guardar nos favoritos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.1 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.7 3.6 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button>` : ''}
 <div class="p-cartao-t">
 <h3><a href="/imoveis/${p.slug}">${esc(p.titulo)}</a></h3>
 <p class="p-cartao-tipo">${esc(im.tipo)} · ${esc(lugar(im))}</p>
@@ -549,7 +547,7 @@ ${mosaico.map((f, i) => `<button type="button" class="p-mos-${i}" data-ver="${f}
     <a class="p-botao sec" href="#contato" data-contato="visita">Agendar visita</a>
     ${zap ? `<a class="p-botao zap" href="${esc(zap)}" target="_blank" rel="noopener">Falar no WhatsApp</a>` : ''}
     <div class="p-lado-acoes">
-      <button class="p-link" type="button" data-fav="${esc(im.codigo)}" aria-pressed="false">Guardar nos favoritos</button>
+      ${tenant.moduloFavoritosLigado() ? `<button class="p-link" type="button" data-fav="${esc(im.codigo)}" aria-pressed="false">Guardar nos favoritos</button>` : ''}
       <button class="p-link" type="button" data-compartilhar="${esc(url)}" data-titulo="${esc(p.titulo)}">Compartilhar</button>
     </div>
     <p class="p-lado-corretor">${im.corretor ? `Corretor: <b>${esc(im.corretor.nome)}</b>` : `Atendimento: <b>Equipe ${esc(CLIENTE)}</b>`} · Cód. ${esc(im.codigo)}</p>

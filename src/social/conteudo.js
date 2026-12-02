@@ -36,6 +36,9 @@ async function artigo(slug) {
 }
 async function bairro(slug) { try { return await require('../bairros/fonte').porSlug(slug); } catch { return null; } }
 const ehSignature = (im) => arte.signature(im);
+const valorFechado = (im) => ehSignature(im) && require('../tenant').signatureOcultarValor();
+const valorNaLegenda = (im) => (valorFechado(im) ? `${cfg.CLIENTE_NOME} Signature · valor para membros` : im.valor ? `Valor: ${arte.precoTexto(im)}` : '');
+
 
 // ------------------------------------------------------------------ slides de cada tipo
 /** Os slides de um imóvel: a capa, até 5 fotos com legenda do ambiente e o convite final. */
@@ -54,7 +57,7 @@ function legendaImovel(x) {
   const { imovel: im, pagina: p } = x;
   const tags = hashtags([im.tipo, im.bairro, im.cidade, 'imoveis', 'imovelavenda', `imoveis${im.cidade || ''}`, cfg.CLIENTE_NOME, ...(p.redes ? p.redes.hashtags : [])]);
   if (p.redes && p.redes.legenda) {
-    return { legenda: `${p.redes.legenda.trim()}\n\n${ehSignature(im) ? `${cfg.CLIENTE_NOME} Signature · valor para membros` : im.valor ? `Valor: ${arte.precoTexto(im)}` : ''}\nCódigo ${im.codigo}`.trim(), hashtags: tags };
+    return { legenda: `${p.redes.legenda.trim()}\n\n${valorNaLegenda(im)}\nCódigo ${im.codigo}`.trim(), hashtags: tags };
   }
   const s = arte.specs(im).replace(/ {2}· {2}/g, ' · ');
   const linhas = [
@@ -63,7 +66,7 @@ function legendaImovel(x) {
     p.resumo || '',
     '',
     s ? `• ${s}` : '',
-    `• ${ehSignature(im) ? `${cfg.CLIENTE_NOME} Signature · valor para membros` : arte.precoTexto(im)}`,
+    `• ${valorFechado(im) ? `${cfg.CLIENTE_NOME} Signature · valor para membros` : arte.precoTexto(im)}`,
     '',
     `Código ${im.codigo}. Quer ver de perto? A equipe ${cfg.CLIENTE_NOME} agenda a visita para você.`,
   ];
