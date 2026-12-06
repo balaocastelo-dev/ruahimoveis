@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Robô dos YouTube Shorts: pega a fila no sistema, monta cada vídeo e envia ao canal da imobiliária.
 
-Roda no GitHub Actions (.github/workflows/youtube-shorts.yml) ou em qualquer máquina com ffmpeg e edge-tts.
+Roda no GitHub Actions (scripts/shorts/youtube-shorts.yml → .github/workflows/) ou em qualquer máquina com ffmpeg e edge-tts.
 Variáveis:
   SHORTS_SITE        endereço do sistema (ex.: https://house.corretordofuturo.app)
   YOUTUBE_ROBO_TOKEN o token do robô (config youtube_robo_token; segredo do GitHub, nunca no código)

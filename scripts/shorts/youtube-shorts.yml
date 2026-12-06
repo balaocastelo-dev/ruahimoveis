@@ -1,3 +1,5 @@
+# >>> COPIAR PARA .github/workflows/youtube-shorts.yml (pelo site do GitHub: Add file → Create new file).
+#     O robô de código não tem permissão de criar workflows; este arquivo fica aqui até alguém copiar.
 # Robô dos YouTube Shorts. Não roda no pull request: só no horário e quando alguém dispara à mão.
 # Ele pega a fila no sistema (/social-video/fila), monta o vídeo com ffmpeg + voz edge-tts e envia ao canal.
 # Por que aqui e não na Vercel: montar 1 Short leva 1 a 3 minutos de CPU e precisa do ffmpeg; a função

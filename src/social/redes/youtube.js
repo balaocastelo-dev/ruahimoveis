@@ -6,7 +6,7 @@
 //   Fila: social_videos. O ciclo do agendador põe na fila os imóveis do portal que ainda não têm Short
 //   (até youtube_por_dia por dia, estilos alternados) — só com o YouTube LIGADO e o canal conectado.
 //   Robô: o vídeo NÃO é montado na Vercel (ffmpeg + voz levam minutos e passam do limite da função). O
-//   GitHub Actions (.github/workflows/youtube-shorts.yml) pega a fila em /social-video/fila com o token do
+//   GitHub Actions (scripts/shorts/youtube-shorts.yml → .github/workflows/) pega a fila em /social-video/fila com o token do
 //   robô, monta com scripts/shorts/render.py, envia direto ao YouTube e devolve o resultado.
 const crypto = require('crypto');
 const cfg = require('../../config');
