@@ -77,8 +77,17 @@ main{max-width:var(--largura);margin:0 auto;padding:0 20px}
 .p-cartao-img{position:relative;display:block;overflow:hidden;border-radius:var(--raio);background:var(--linha);aspect-ratio:3/2}
 .p-cartao-img img{width:100%;height:100%;object-fit:cover;transition:transform .7s cubic-bezier(.2,.7,.2,1)}
 .p-cartao:hover .p-cartao-img img{transform:scale(1.035)}
-.p-cartao-n{position:absolute;left:10px;bottom:10px;background:rgba(20,22,24,.62);color:#fff;font-size:12px;padding:3px 9px;border-radius:999px;backdrop-filter:blur(4px)}
-.p-fav{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.88);display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.12);transition:transform .2s}
+.p-cartao-n{position:absolute;left:10px;bottom:10px;z-index:3;background:rgba(20,22,24,.62);color:#fff;font-size:12px;padding:3px 9px;border-radius:999px;backdrop-filter:blur(4px);pointer-events:none;font-variant-numeric:tabular-nums}
+/* Galeria no cartão da vitrine: setas ‹ › e indicador 1/8. No PC aparecem no hover; no celular ficam visíveis. */
+.p-cartao-img[data-fotos]{touch-action:pan-y}
+.p-cartao-img-a{position:absolute;inset:0;z-index:1}
+.p-cartao-seta{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:36px;height:36px;border:0;border-radius:50%;padding:0;cursor:pointer;background:rgba(20,18,15,.58);color:#fff;font-size:22px;line-height:1;display:grid;place-items:center;opacity:0;transition:opacity .15s,background .15s}
+.p-cartao-seta.prev{left:8px}.p-cartao-seta.next{right:8px}
+.p-cartao-seta:hover,.p-cartao-seta:focus-visible{background:rgba(20,18,15,.82);opacity:1;outline:2px solid #fff;outline-offset:1px}
+.p-cartao:hover .p-cartao-seta,.p-cartao-img:focus-within .p-cartao-seta{opacity:1}
+@media (hover:none){.p-cartao-seta{opacity:1}}
+.p-cartao:hover .p-cartao-img[data-fotos] img{transform:none}
+.p-fav{position:absolute;top:10px;right:10px;z-index:4;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.88);display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.12);transition:transform .2s}
 .p-fav:hover{transform:scale(1.08)}
 .p-fav svg{width:20px;height:20px;fill:transparent;stroke:#23272B;stroke-width:1.7;transition:fill .2s}
 .p-fav[aria-pressed="true"] svg{fill:#C24A4A;stroke:#C24A4A}

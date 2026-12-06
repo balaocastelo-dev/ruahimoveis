@@ -69,6 +69,17 @@ const ramo = http.createServer((req, res) => {
     assert.equal(vit.s, 200); assert.ok(vit.t.includes(modelo.titulo.slice(0, 30)));
     assert.ok(!vit.t.includes('AP9002'), 'imóvel em captação fica fora');
     assert.ok(!vit.t.includes('Rua Secreta'), 'endereço não aparece'); console.log('ok · vitrine mostra o imóvel à venda, sem endereço; captação fica fora');
+    assert.ok(vit.t.includes('data-fotos='), 'cartão com várias fotos traz o álbum');
+    assert.ok(vit.t.includes('aria-label="Próxima foto"') && vit.t.includes('aria-label="Foto anterior"'));
+    assert.ok(vit.t.includes('>1/7</span>'), 'indicador 1/7 no cartão de 7 fotos');
+    assert.ok(vit.t.includes('class="p-cartao-img-a"') && !/<a class="p-cartao-img"[^>]*>[\s\S]*?<button/.test(vit.t), 'as setas não ficam dentro do link do anúncio');
+    const mFotos = /data-fotos="([^"]+)"/.exec(vit.t);
+    assert.ok(mFotos, 'data-fotos no HTML');
+    const album = JSON.parse(mFotos[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+    assert.equal(album.length, 7);
+    assert.ok(album.every((u) => /^\/imoveis\/foto\/910[1-7]\?v=/.test(u)), album);
+    assert.ok(vit.t.includes(`src="${album[0]}"`), 'a capa é a primeira foto');
+    console.log('ok · vitrine: setas e álbum no cartão, sem abrir o anúncio no clique da seta');
     assert.equal((await get('/imoveis?tipo=terreno')).t.includes(modelo.titulo.slice(0, 30)), false);
     assert.ok((await get('/imoveis?q=jardim%20exemplo')).t.includes(modelo.titulo.slice(0, 30))); console.log('ok · filtros e busca');
 

@@ -219,6 +219,52 @@
   var sumarioBairro = $('.b-leitura .sumario');
   if (sumarioBairro && window.matchMedia('(max-width: 1100px)').matches) sumarioBairro.open = false;
 
+  // ------------------------------------------------------------ galeria no cartão da vitrine (setas e arraste, sem abrir o anúncio)
+  function preFoto(url) {
+    if (!url) return;
+    var i = new Image();
+    i.decoding = 'async';
+    i.src = url;
+  }
+  function vaiFoto(box, dir) {
+    var fotos;
+    try { fotos = JSON.parse(box.getAttribute('data-fotos') || '[]'); } catch (e) { return; }
+    if (fotos.length < 2) return;
+    var i = (Number(box.getAttribute('data-i') || 0) + dir + fotos.length) % fotos.length;
+    box.setAttribute('data-i', String(i));
+    var img = box.querySelector('img');
+    if (img) { img.src = fotos[i]; img.alt = 'Foto ' + (i + 1) + ' de ' + fotos.length; }
+    var n = box.querySelector('.p-cartao-n');
+    if (n) n.textContent = (i + 1) + '/' + fotos.length;
+    preFoto(fotos[(i + 1) % fotos.length]);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-foto]');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var box = b.closest('.p-cartao-img');
+    if (box) vaiFoto(box, +b.getAttribute('data-foto'));
+  });
+  var swipe = null;
+  document.addEventListener('pointerdown', function (e) {
+    var box = e.target.closest && e.target.closest('.p-cartao-img[data-fotos]');
+    if (!box || e.button || (e.target.closest && e.target.closest('.p-cartao-seta, .p-fav, button'))) return;
+    swipe = { box: box, x: e.clientX, y: e.clientY, ok: false };
+  }, true);
+  document.addEventListener('pointerup', function (e) {
+    if (!swipe) return;
+    var dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) { swipe.ok = true; vaiFoto(swipe.box, dx < 0 ? 1 : -1); }
+    var s = swipe; swipe = s.ok ? s : null;
+  }, true);
+  document.addEventListener('click', function (e) {
+    if (!swipe || !swipe.ok) return;
+    e.preventDefault();
+    e.stopPropagation();
+    swipe = null;
+  }, true);
+
   // ------------------------------------------------------------ compartilhar
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-compartilhar]'); if (!b) return;

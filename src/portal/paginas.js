@@ -213,11 +213,38 @@ function precoDoCartao(im, negocio) {
   return `<p class="p-preco">${im.valor ? esc(reais(im.valor)) : 'Valor sob consulta'}</p>`;
 }
 
+// Até 10 fotos no cartão da vitrine (a capa primeiro, sem repetir). Uma foto só fica sem setas.
+const FOTOS_NO_CARTAO = 10;
+function fotosDoCartao(im, capaFoto) {
+  const visto = new Set(), ids = [];
+  for (const id of [capaFoto, ...((im && im.fotos) || [])]) {
+    if (id == null || id === '') continue;
+    const k = String(id);
+    if (visto.has(k)) continue;
+    visto.add(k);
+    ids.push(id);
+    if (ids.length >= FOTOS_NO_CARTAO) break;
+  }
+  return ids;
+}
+function fotoDoCartao({ href, fotos, alt, eager = false }) {
+  const urls = (fotos || []).map(fotoUrl);
+  const n = urls.length;
+  const img = n ? `<img src="${urls[0]}" alt="${esc(alt)}" width="1280" height="853" loading="${eager ? 'eager' : 'lazy'}" decoding="async">` : '';
+  if (n < 2) return `<a class="p-cartao-img" href="${href}">${img}${n ? `<span class="p-cartao-n">${n === 1 ? '1 foto' : `${n} fotos`}</span>` : ''}</a>`;
+  return `<div class="p-cartao-img" data-fotos="${esc(JSON.stringify(urls))}" data-i="0">
+<a class="p-cartao-img-a" href="${href}">${img}</a>
+<button type="button" class="p-cartao-seta prev" data-foto="-1" aria-label="Foto anterior">‹</button>
+<button type="button" class="p-cartao-seta next" data-foto="1" aria-label="Próxima foto">›</button>
+<span class="p-cartao-n" aria-live="polite">1/${n}</span>
+</div>`;
+}
+
 function cartao(x, { eager = false, negocio = 'venda' } = {}) {
   const { imovel: im, pagina: p } = x;
   const busca = semAcento(`${p.titulo} ${p.resumo} ${im.tipo} ${im.bairro || ''} ${im.cidade || ''} ${im.condominio || ''} ${im.codigo}`);
   return `<article class="p-cartao" data-codigo="${esc(im.codigo)}" data-busca="${esc(busca)}">
-<a class="p-cartao-img" href="/imoveis/${p.slug}"><img src="${fotoUrl(p.capa.foto)}" alt="${esc(p.capa.alt)}" width="1280" height="853" loading="${eager ? 'eager' : 'lazy'}" decoding="async"><span class="p-cartao-n">${im.fotos.length} fotos</span></a>
+${fotoDoCartao({ href: `/imoveis/${p.slug}`, fotos: fotosDoCartao(im, p.capa && p.capa.foto), alt: (p.capa && p.capa.alt) || p.titulo, eager })}
 ${tenant.moduloFavoritosLigado() ? `<button class="p-fav" type="button" data-fav="${esc(im.codigo)}" aria-pressed="false" aria-label="Guardar ${esc(im.codigo)} nos favoritos" title="Guardar nos favoritos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.5 8.1 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.7 3.6 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button>` : ''}
 <div class="p-cartao-t">
 <h3><a href="/imoveis/${p.slug}">${esc(p.titulo)}</a></h3>
