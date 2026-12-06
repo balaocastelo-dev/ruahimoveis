@@ -217,13 +217,49 @@ function carteira({ achados, daPagina, pagina, paginas, filtrado, proprios, q, f
   return '';
 }
 
+/** A abertura em faixas: uma vitrine por tipo (casas, apartamentos, comerciais, terrenos), com os melhores primeiro. */
+const VISIVEIS = 8; // os demais já estão no HTML (para o Google), escondidos até o "Mostrar mais"
+function faixasDaAbertura(faixas, ferramentas) {
+  if (!faixas || !faixas.length) return '';
+  const { cartao } = ferramentas;
+  const nav = faixas.map((f) => `<a href="#faixa-${esc(f.slug)}"><b>${esc(f.nome)}</b><span>${num(f.total)}</span></a>`).join('');
+  const secoes = faixas.map((f, n) => {
+    const cartoes = f.itens.map((x, i) => {
+      const c = cartao(x);
+      return i < VISIVEIS ? c : c.replace('<article class="p-cartao"', '<article class="p-cartao v-extra" hidden');
+    }).join('');
+    const mais = f.itens.length - VISIVEIS;
+    const recorte = f.total > f.itens.length ? `Uma seleção de ${num(f.itens.length)} entre ${num(f.total)}.` : `${num(f.itens.length)} ${f.itens.length === 1 ? 'imóvel' : 'imóveis'}.`;
+    return `<section class="v-faixa" id="faixa-${esc(f.slug)}" aria-labelledby="faixa-${esc(f.slug)}-t">
+      <div class="v-faixa-cab">
+        <div>
+          <p class="v-faixa-ord">${String(n + 1).padStart(2, '0')} · ${esc(f.nome)}</p>
+          <h2 id="faixa-${esc(f.slug)}-t">${esc(f.titulo)}</h2>
+          <p class="v-cab-l">${esc(f.chamada)} ${recorte}</p>
+        </div>
+        <a class="v-mais v-faixa-todos" href="/imoveis?tipo=${esc(f.slug)}#resultado">Ver todos os ${num(f.total)}</a>
+      </div>
+      <div class="p-grade v-faixa-grade">${cartoes}</div>
+      ${mais > 0 ? `<p class="v-faixa-rodape"><button type="button" class="p-botao sec v-faixa-mais" data-faixa-mais="12" data-resto="${mais}">Mostrar mais ${mais > 12 ? 12 : mais}</button>
+        <a class="v-mais" href="/imoveis?tipo=${esc(f.slug)}#resultado">Ver todos os ${num(f.total)}</a></p>` : ''}
+    </section>`;
+  }).join('\n');
+  const total = faixas.reduce((s, f) => s + f.total, 0);
+  return `<section class="v-faixas-intro" id="resultado">
+      <div class="v-cab"><h2>${num(total)} imóveis à venda, em quatro vitrines</h2>
+        <a class="v-mais" href="/imoveis?ordem=menor-valor">Ver a lista completa, do menor valor ao maior</a></div>
+      <nav class="v-faixas-nav" aria-label="Ir para um tipo de imóvel">${nav}</nav>
+    </section>
+    ${secoes}`;
+}
+
 function corpo(d) {
   const { oc = {}, doBlog = [], proprios = 0, achados = [], daPagina = [], paginas = 1, pagina = 1,
     filtrado = false, q = {}, ferramentas = {}, conhece = {}, bairrosGuia = [], alemDaCasa = null,
     negocio = 'venda' } = d;
   return [
     pergunta(ferramentas.filtros, conhece, d.fundo),
-    carteira({ achados, daPagina, pagina, paginas, filtrado, proprios, q, ferramentas, alemDaCasa, negocio }),
+    d.faixas && d.faixas.length ? faixasDaAbertura(d.faixas, ferramentas) : carteira({ achados, daPagina, pagina, paginas, filtrado, proprios, q, ferramentas, alemDaCasa, negocio }),
     filtrado ? '' : faixaBairros(bairrosGuia),
     filtrado ? '' : faixaCaixa(oc),
     filtrado ? '' : faixaBlog(doBlog, ferramentas.cortar),
