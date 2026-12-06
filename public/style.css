@@ -1078,14 +1078,14 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .cd-capta{max-height:560px;overflow:auto}
 .cd-imob .item{padding:6px 8px}
 .cd-imob-mais{margin-top:6px}
-.cd-imob-mais summary{cursor:pointer;color:var(--accent,#a8823c);font-size:.9em;padding:4px 0}
+.cd-imob-mais summary{cursor:pointer;color:var(--gold);font-size:.9em;padding:4px 0}
 .cd-imob-rola{max-height:220px;overflow:auto;margin-top:6px}
 #cd-avenda th.cd-ord{padding:0;white-space:nowrap}
 #cd-avenda th.cd-ord button{all:unset;cursor:pointer;display:block;padding:8px 10px;font:inherit;color:inherit;width:100%;box-sizing:border-box}
-#cd-avenda th.cd-ord button:focus-visible{outline:2px solid var(--accent,#a8823c);outline-offset:-2px}
+#cd-avenda th.cd-ord button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 #cd-avenda th.cd-ord:hover{background:rgba(168,130,60,.08)}
 #cd-avenda .cd-seta{opacity:.35;font-size:.8em;margin-left:2px}
-#cd-avenda th.cd-ord.on .cd-seta{opacity:1;color:var(--accent,#a8823c)}
+#cd-avenda th.cd-ord.on .cd-seta{opacity:1;color:var(--gold)}
 
 /* Fotos internas (do anúncio de origem; nunca vão para o portal) */
 .foto.interna{position:relative}
@@ -1095,10 +1095,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 /* Barra "Ordenar por" (vitrines, condomínios) */
 .ord-barra{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0 12px}
 .ord-r{font-size:12px;color:var(--muted,#888);margin-right:2px}
-.ord-b{border:1px solid var(--line,#ddd);background:var(--card,#fff);color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;gap:5px;align-items:center;min-height:34px}
-.ord-b:hover{border-color:var(--accent,#a8823c)}
-.ord-b.on{border-color:var(--accent,#a8823c);background:rgba(168,130,60,.12);font-weight:600}
-.ord-s{font-size:.8em;opacity:.45}.ord-b.on .ord-s{opacity:1;color:var(--accent,#a8823c)}
+.ord-b{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;gap:5px;align-items:center;min-height:34px;text-decoration:none;white-space:nowrap}
+.ord-b:hover{border-color:var(--gold)}
+.ord-b:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ord-b.on{border-color:var(--gold);background:var(--gold-soft);color:var(--ink);font-weight:600}
+.ord-s{font-size:.8em;opacity:.45}.ord-b.on .ord-s{opacity:1;color:var(--gold)}
 .ord-t{font-size:11px;font-weight:400;opacity:.75}
 @media (max-width:640px){.ord-barra{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.ord-b{flex:none}}
 /* Venda | Locação nas vitrines e na carteira */
@@ -1550,7 +1551,7 @@ body.embutido h1{font-size:26px;margin-top:0}
 
 /* ---------- painel de um lugar do escritório (mural, TV da diretoria, placa do salão) ---------- */
 .j3p-fundo{position:fixed;inset:0;z-index:70;background:rgba(10,12,16,.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:min(3vh,26px)}
-.j3p-quadro{--c:#c9a35a;width:min(1180px,96vw);height:min(860px,94vh);display:flex;flex-direction:column;background:var(--card,#fff);border:1px solid rgba(255,255,255,.14);border-radius:14px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.j3p-quadro{--c:#c9a35a;width:min(1180px,96vw);height:min(860px,94vh);display:flex;flex-direction:column;background:var(--panel,#fff);border:1px solid rgba(255,255,255,.14);border-radius:14px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55)}
 .j3p-topo{display:flex;align-items:center;gap:10px;padding:9px 12px;background:#15181f;color:#eee;border-bottom:3px solid var(--c)}
 .j3p-topo b{font-size:15px}
 .j3p-topo .j3p-i{font-size:19px;line-height:1}
@@ -1629,3 +1630,22 @@ body.embutido h1{font-size:26px;margin-top:0}
   .cx-grade{grid-template-columns:1fr}
   .cx-filtros .f{min-width:calc(50% - 7px);flex:1 1 calc(50% - 7px)}
 }
+/* Imóveis da região: lista direta, agrupada por cidade (bairro e rua são filtros opcionais) */
+.mk-faixas{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.cd-filtros .mk-f{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+.cd-filtros .mk-f input{width:130px}
+.cd-filtros input[name=rua]{min-width:170px}
+.mk-tag{display:inline-flex;gap:5px;align-items:center;margin-left:6px;padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink)!important;font-size:12.5px}
+.mk-tag:hover{border-color:var(--gold)}
+.mk-mapa-bt{gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.mk-mapa-w{margin:0 0 16px}.mk-mapa-w[hidden]{display:none}
+.mk-mapa-w .cd-mapa{height:420px;min-height:0}
+.mk-cid{margin:4px 0 22px}
+.mk-cid-h{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.mk-cid-h h2{margin:0;font-size:22px}
+.mk-mais{display:flex;flex-direction:column;align-items:center;margin:14px 0 4px}
+@media (max-width:640px){.mk-faixas{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.mk-faixas .ord-b{flex:none}.cd-filtros .mk-f input{width:110px}}
+.mk-lead{margin:2px 0 10px}
+.mk-resumo{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:13.5px}
+.mk-resumo b{font-family:var(--f-display);font-size:19px;font-weight:600}
+.mk-mapa-bt .mk-tag{margin-left:0}

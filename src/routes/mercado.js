@@ -63,7 +63,7 @@ function doRadar(q) {
   const tipo = q.tipo ? sem(String(q.tipo).slice(0, 30)) : '';
   return all(`SELECT -o.id AS id, o.id AS oid, 'op' AS origem, o.tipo, NULL AS finalidade, o.titulo, o.logradouro, o.numero, o.unidade AS complemento, o.bairro,
       o.valor, o.quartos, NULL AS suites, o.vagas, o.area AS area_util, NULL AS area_total, c.lat, c.lon, o.anunciante_tipo, o.anunciante_nome, o.status,
-      o.foto AS fotos, o.condominio_id, coalesce(o.publicado_em, substr(o.criado_em,1,10)) AS publicado_em, o.portal
+      o.foto AS fotos, o.condominio_id, coalesce(o.publicado_em, substr(o.criado_em,1,10)) AS publicado_em, o.portal, coalesce(o.cidade,'Campinas') AS cidade
     FROM oportunidades o LEFT JOIN condominios c ON c.id=o.condominio_id
     WHERE o.status <> 'descartada' AND lower(coalesce(o.cidade,'campinas')) LIKE 'campinas%'
       AND NOT EXISTS (SELECT 1 FROM fisguei_anuncios f WHERE f.oportunidade_id=o.id)`)
@@ -143,7 +143,7 @@ function unicos(linhas) {
     for (const x of [...linhas].sort(recente)) {
       const num = G.numero(x.numero);
       if (!num || num === '0' || !x.logradouro) { out.push({ ...x, iguais: [x] }); continue; }
-      const k = `${x._rua !== undefined ? x._rua : ruaChave(x.logradouro)}|${num}|${familia(x.tipo)}`;
+      const k = `${x._cidade !== undefined ? x._cidade : G.chave(x.cidade)}|${x._rua !== undefined ? x._rua : ruaChave(x.logradouro)}|${num}|${familia(x.tipo)}`; // outra cidade nunca é o mesmo imóvel
       if (!baldes.has(k)) baldes.set(k, []);
       const gs = baldes.get(k), g = gs.find((y) => mesmo(y, x));
       if (g) g.iguais.push(x); else { const n = { ...x, iguais: [x] }; gs.push(n); out.push(n); }
@@ -178,7 +178,8 @@ const cartao = (x) => {
 const BASE_MS = Number(process.env.MERCADO_CACHE_S ?? 600) * 1000;
 let BASE = null, RENOVANDO = null;
 // título só serve para os terrenos (terreno em condomínio); trazer de todos deixava a leitura bem mais pesada
-const SQL_BASE = () => { const b0 = base({ min: '0' }); return { sql: `SELECT ${CHAVE_BASE.replace('a.titulo', "CASE WHEN a.tipo LIKE '%erreno%' OR a.tipo LIKE '%ote%' THEN a.titulo END AS titulo")}, a.bairro, a.lat, a.lon FROM fisguei_anuncios a WHERE ${b0.w}`, p: b0.p }; };
+// Todas as cidades da base (a tela agrupa por cidade); anúncio sem cidade conta como Campinas, como sempre foi.
+const SQL_BASE = () => ({ sql: `SELECT ${CHAVE_BASE.replace('a.titulo', "CASE WHEN a.tipo LIKE '%erreno%' OR a.tipo LIKE '%ote%' THEN a.titulo END AS titulo")}, a.bairro, coalesce(a.cidade,'Campinas') AS cidade, a.lat, a.lon FROM fisguei_anuncios a WHERE a.status NOT IN ${FORA}`, p: [] });
 // Calcula uma vez, sobre a base inteira, qual anúncio é o mesmo imóvel de qual (_g) e a ordem de recência (_ord).
 // Com ~80 mil anúncios, juntar as repetições levava ~3 s a cada filtro; assim cada filtro só agrupa pelos números prontos.
 function marcaGrupos(linhas) {
@@ -191,7 +192,7 @@ const paraLocacao = (x) => ({ ...x, valor: x.aluguel, _loc: 1 });
 function montaBase(fisguei, radar) {
   const venda = [...fisguei.filter((x) => x.valor > 0), ...radar];
   const loc = fisguei.filter((x) => x.aluguel > 0).map(paraLocacao);
-  for (const x of [...venda, ...loc]) { x._cat = categoria(x); x._bairro = G.chave(x.bairro); x._rua = ruaChave(x.logradouro); }
+  for (const x of [...venda, ...loc]) { x._cat = categoria(x); x._bairro = G.chave(x.bairro); x._rua = ruaChave(x.logradouro); x._cidade = G.chave(x.cidade) || 'CAMPINAS'; }
   marcaGrupos(venda); marcaGrupos(loc);
   BASE = { em: Date.now(), linhas: venda, loc, memo: new Map() };
   return venda;
@@ -246,8 +247,11 @@ function filtra(linhas, q, cat = catDe(q)) {
   const min = q.min !== undefined && q.min !== '' ? Number(q.min) || 0 : minPadrao(q, cat);
   const max = Number(q.max) || 0, qt = cat === 'terrenos' || cat === 'comerciais' ? 0 : int(q.quartos || 0);
   const tipo = q.tipo ? sem(String(q.tipo).slice(0, 30)) : '', part = q.particular === '1';
+  // cidade, bairro e rua são filtros opcionais (a tela abre com tudo, agrupado por cidade); a rua casa por parte do nome
+  const kc = q.cidade ? G.chave(q.cidade) : '', kb = q.bairro ? G.chave(q.bairro) : '', kr = q.rua ? ruaChave(String(q.rua).slice(0, 80)) : '';
   return linhas.filter((x) => (!cat || x._cat === cat) && (x.valor || 0) >= min && (!max || x.valor <= max) && (!qt || (x.quartos || 0) >= qt)
-    && (!tipo || sem(x.tipo).includes(tipo)) && (!part || x.anunciante_tipo === 'particular'));
+    && (!tipo || sem(x.tipo).includes(tipo)) && (!part || x.anunciante_tipo === 'particular')
+    && (!kc || x._cidade === kc) && (!kb || x._bairro === kb) && (!kr || (x._rua || '').includes(kr)));
 }
 
 r.get('/mercado/resumo', (req, res) => res.json(memo(req, () => resumo(req))));
@@ -255,18 +259,27 @@ function resumo(req) {
   const cat = catDe(req.query);
   const tudo = baseVitrine(req.query);
   const categorias = {};
-  for (const k of Object.keys(CATS)) categorias[k] = { nome: CATS[k].nome, n: unicos(filtra(tudo, { min: req.query.min, particular: req.query.particular, neg: req.query.neg }, k)).length };
-  const brutos = filtra(tudo, { ...req.query, cat: '' }, cat);
+  const qCat = { min: req.query.min, max: req.query.max, particular: req.query.particular, neg: req.query.neg, cidade: req.query.cidade };
+  for (const k of Object.keys(CATS)) categorias[k] = { nome: CATS[k].nome, n: unicos(filtra(tudo, qCat, k)).length };
+  // tipos, cidades e bairros listam as opções com os outros filtros aplicados, sem o próprio filtro (para dar para trocar de escolha)
+  const brutos = filtra(tudo, { ...req.query, cat: '', cidade: '', bairro: '', rua: '' }, cat);
   const daCat = naVitrine(brutos, { ...req.query, sub: '' });
   const subtipos = Object.entries(daCat.reduce((m, x) => { if (x.subtipo) m[x.subtipo] = (m[x.subtipo] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([nome, n]) => ({ nome, n }));
-  const todos = naVitrine(brutos, req.query);
-  const l = unicos(todos);
-  const bairros = capas(agrupa(l, 'bairro').sort((a, b) => b.n - a.n));
+  const semCidade = unicos(naVitrine(brutos, req.query));
+  const cidades = agrupa(semCidade, 'cidade').sort((a, b) => b.n - a.n).map(({ chave, nome, n }) => ({ chave, nome, n }));
+  const kc = req.query.cidade ? G.chave(req.query.cidade) : '';
+  const daCidade = kc ? semCidade.filter((x) => x._cidade === kc) : semCidade;
+  const bairros = agrupa(daCidade, 'bairro').sort((a, b) => b.n - a.n);
+  const kb = req.query.bairro ? G.chave(req.query.bairro) : '', kr = req.query.rua ? ruaChave(String(req.query.rua).slice(0, 80)) : '';
+  const l = daCidade.filter((x) => (!kb || x._bairro === kb) && (!kr || (x._rua || '').includes(kr)));
+  const anuncios = l.reduce((n, x) => n + (x.iguais ? x.iguais.length : 1), 0);
   const total = tudo.length;
   const doRadarN = l.filter((x) => x.origem === 'op').length;
   const m2 = l.filter((x) => x.valor && x.area_util > 20).map((x) => x.valor / x.area_util);
-  return { cat, categorias, subtipos, total: l.length, doRadar: doRadarN, anuncios: todos.length, repetidos: todos.length - l.length, base: total, mediana: med(l.map((x) => x.valor)), m2: med(m2) && Math.round(med(m2)),
-    area: med(l.map((x) => x.area_util || 0)), particulares: l.filter((x) => x.anunciante_tipo === 'particular').length, bairros };
+  return { cat, categorias, subtipos, cidades, total: l.length, doRadar: doRadarN, anuncios, repetidos: anuncios - l.length, base: total, mediana: med(l.map((x) => x.valor)), m2: med(m2) && Math.round(med(m2)),
+    area: med(l.map((x) => x.area_util || 0)), particulares: l.filter((x) => x.anunciante_tipo === 'particular').length,
+    // a foto de capa de cada bairro só é buscada se pedirem (a tela nova não usa)
+    bairros: req.query.sem_capas === '1' ? bairros.map(({ tops, ...g }) => g) : capas(bairros) };
 }
 r.get('/mercado/ruas', (req, res) => res.json(memo(req, () => {
   const k = G.chave(req.query.bairro || '');
@@ -287,6 +300,43 @@ r.get('/mercado/imoveis', (req, res) => {
   const l = unicos(naVitrine(ehLoc(req.query) ? cheios.map(paraLocacao) : cheios, req.query));
   l.sort((a, b) => (parseInt(a.numero, 10) || 0) - (parseInt(b.numero, 10) || 0) || (b.valor || 0) - (a.valor || 0));
   res.json(situacao(l.slice(0, 600).map(cartao)));
+});
+// ---------- lista da tela "Imóveis da região": cartões direto, por cidade, ordenados no servidor e em páginas ----------
+// Sem bairro nem rua: eles são só filtros opcionais. A ordenação roda sobre a base em memória (guardada por filtro);
+// só os cartões da página pedida buscam fotos e dados completos no banco.
+const ORDENS = {
+  recentes: [(x) => x.publicado_em || null, -1, true], menor: [(x) => x.valor || null, 1], maior: [(x) => x.valor || null, -1],
+  area: [(x) => x.area_util || null, -1], m2: [(x) => (x.valor && x.area_util > 20 ? x.valor / x.area_util : null), 1], quartos: [(x) => x.quartos || null, -1],
+};
+function listaOrdenada(q) {
+  baseVitrine(q);
+  const ord = ORDENS[q.ord] ? q.ord : 'recentes';
+  const k = 'L|' + ['cat', 'neg', 'min', 'max', 'sub', 'quartos', 'particular', 'cidade', 'bairro', 'rua', 'tipo'].map((c) => `${c}=${q[c] ?? ''}`).join('&') + '|' + ord;
+  const m = BASE.memo; if (m.has(k)) return m.get(k);
+  const [fn, dir, txt] = ORDENS[ord];
+  const l = unicos(naVitrine(filtra(baseVitrine(q), q), q)).map((x, i) => ({ x, i, v: fn(x) }))
+    .sort((a, b) => {
+      const fa = a.v === null, fb = b.v === null;
+      if (fa || fb) return fa === fb ? a.i - b.i : fa ? 1 : -1; // sem o dado, por último
+      const c = txt ? String(a.v).localeCompare(String(b.v)) : a.v - b.v;
+      return c ? c * dir : (a.x.valor || 0) - (b.x.valor || 0) || a.i - b.i;
+    }).map((o) => o.x);
+  if (BASE_MS > 0) { if (m.size > 300) m.clear(); m.set(k, l); }
+  return l;
+}
+r.get('/mercado/lista', (req, res) => {
+  const off = Math.max(0, int(req.query.off || 0)), lim = Math.min(60, Math.max(1, int(req.query.lim || 24)));
+  const ordenada = listaOrdenada(req.query), pag = ordenada.slice(off, off + lim);
+  const ids = pag.flatMap((g) => (g.iguais || [g]).map((y) => y.id));
+  const pos = new Map(); pag.forEach((g, i) => { for (const y of g.iguais || [g]) pos.set(y.id, i); });
+  const fg = ids.filter((i) => i > 0), op = new Set(ids.filter((i) => i < 0));
+  const cheios = [];
+  for (let i = 0; i < fg.length; i += 400) { const parte = fg.slice(i, i + 400); cheios.push(...all(`SELECT ${COLS}, a.portal, coalesce(a.cidade,'Campinas') AS cidade FROM fisguei_anuncios a WHERE a.id IN (${parte.map(() => '?').join(',')})`, ...parte)); }
+  if (op.size) cheios.push(...doRadar({ min: '0' }).filter((x) => op.has(x.id)));
+  const l = unicos(naVitrine(ehLoc(req.query) ? cheios.map(paraLocacao) : cheios, req.query));
+  const ordem = (g) => Math.min(...(g.iguais || [g]).map((y) => pos.has(y.id) ? pos.get(y.id) : 1e9));
+  l.sort((a, b) => ordem(a) - ordem(b));
+  res.json({ total: ordenada.length, off, itens: situacao(l.map(cartao)) });
 });
 // Em que pé está cada cartão: na carteira, buscando o dono no Fisgar, esperando escolha (prédio), sem resultado ou livre.
 function situacao(cards) {
