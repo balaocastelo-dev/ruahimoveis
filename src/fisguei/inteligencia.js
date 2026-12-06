@@ -193,7 +193,7 @@ function analisa(x, ctx) {
   x.dono = x.pes.conf || x.status === 'confirmado' || x.status === 'captado' ? 'confirmado' : x.pes.cons ? 'consultado' : x.pes.n ? 'lista' : 'nenhum';
   // próximo passo sugerido
   x.passo = x.status === 'descartado' ? null
-    : x.dono === 'confirmado' ? (x.oportunidade_id ? 'Abrir no Radar e marcar a visita de captação' : 'Levar para o Radar: o dono já confirmou')
+    : x.dono === 'confirmado' ? (x.oportunidade_id ? 'Anúncio já captado: marcar a visita de captação' : 'Captar anúncio: o dono já confirmou')
     : x.status === 'respondeu' ? 'Responder a pessoa que falou com o robô'
     : x.dono === 'consultado' ? (x.na_fila ? 'Robô vai chamar no WhatsApp' : 'Ver os telefones e falar com o dono')
     : x.pedido && ['fila', 'buscando'].includes(x.pedido) ? 'Busca do dono na fila do Fisgar'

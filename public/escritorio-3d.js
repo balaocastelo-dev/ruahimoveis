@@ -55,24 +55,24 @@ const t = (k) => (T[LANG] && T[LANG][k]) || T.pt[k] || k;
 
 Object.assign(T.pt, { somLigar: 'Ligar som ambiente', somDesligar: 'Desligar som ambiente', somReduzido: 'Som desativado: movimento reduzido', apres: 'Apresentar', anterior: 'Parada anterior', proxima: 'Próxima parada',
   tour_entrada: 'Bem-vindo ao escritório. Aqui você acompanha os agentes e as ações da equipe ao vivo.',
-  tour_captacao: 'TH-IA-GO procura oportunidades e conversa com proprietários. As captações chegam ao Radar para a equipe acompanhar.',
+  tour_captacao: 'Thiago procura oportunidades e conversa com proprietários. As captações chegam ao Fisguei para a equipe acompanhar.',
   tour_vendas: 'Cada agente atende um setor da carteira pelo WhatsApp. As mesas mostram a atividade e dão acesso ao PC de cada agente.',
   tour_diretoria: 'Augusto e Marta coordenam o escritório. Relatórios, visitas e afazeres ajudam a equipe a organizar o dia.',
-  tour_mural: 'O mural reúne as oportunidades de captação. Clique nele para abrir o Radar dentro do escritório.',
+  tour_mural: 'O mural reúne as oportunidades de captação. Clique nele para abrir o Fisguei dentro do escritório.',
   tour_tv: 'A TV mostra os números do dia e os imóveis que chegaram hoje. Clique para abrir o painel do sistema.' });
 Object.assign(T.en, { somLigar: 'Enable ambient sound', somDesligar: 'Mute ambient sound', somReduzido: 'Sound disabled: reduced motion', apres: 'Present', anterior: 'Previous stop', proxima: 'Next stop',
   tour_entrada: 'Welcome to the office. Follow the agents and your team’s activities as they happen.',
-  tour_captacao: 'TH-IA-GO finds opportunities and talks to property owners. New sourcing opportunities reach Radar for the team to follow up.',
+  tour_captacao: 'Thiago finds opportunities and talks to property owners. New sourcing opportunities reach Fisguei for the team to follow up.',
   tour_vendas: 'Each agent handles a property sector on WhatsApp. The desks show their activity and open each agent’s PC.',
   tour_diretoria: 'Augusto and Marta coordinate the office. Reports, visits and tasks help the team organize the day.',
-  tour_mural: 'The board brings sourcing opportunities together. Click it to open Radar inside the office.',
+  tour_mural: 'The board brings sourcing opportunities together. Click it to open Fisguei inside the office.',
   tour_tv: 'The TV shows today’s numbers and newly added properties. Click to open the system dashboard.' });
 Object.assign(T.ja, { somLigar: '環境音をオン', somDesligar: '環境音をオフ', somReduzido: '動きを減らす設定のため消音', apres: '案内を開始', anterior: '前の場所', proxima: '次の場所',
   tour_entrada: 'オフィスへようこそ。エージェントとチームの活動をリアルタイムで確認できます。',
-  tour_captacao: 'TH-IA-GOは物件を探し、オーナーと会話します。新しい案件はRadarに集まり、チームが対応します。',
+  tour_captacao: 'Thiagoは物件を探し、オーナーと会話します。新しい案件はFisgueiに集まり、チームが対応します。',
   tour_vendas: '各エージェントが担当分野の物件をWhatsAppで案内します。デスクで活動を確認し、各自のPCを開けます。',
   tour_diretoria: 'AugustoとMartaがオフィスをまとめます。報告、内見、タスクでチームの一日を支えます。',
-  tour_mural: '掲示板には新しい物件の案件が集まります。クリックするとオフィス内でRadarを開けます。',
+  tour_mural: '掲示板には新しい物件の案件が集まります。クリックするとオフィス内でFisgueiを開けます。',
   tour_tv: 'テレビには本日の数字と新着物件が表示されます。クリックしてシステムのダッシュボードを開けます。' });
 
 const TOUR = [
@@ -1284,7 +1284,7 @@ function cardAgente(slug) {
 function fechaCard() { const c = $('#j3-card'); if (c) { c.hidden = true; } if (E) E.cardSlug = null; }
 
 // ---------- lugares clicáveis: a tela real do sistema dentro do escritório ----------
-// mural → oportunidades (radar) · TV da diretoria → painel de hoje · placa do salão → CRM (leads)
+// mural → oportunidades (Fisguei) · TV da diretoria → painel de hoje · placa do salão → CRM (leads)
 function abreLugar(k) {
   const l = LUGAR_TELA[k]; if (!l) return;
   if (E?.tour) terminaTour();

@@ -316,7 +316,7 @@ async function atualizaBadge() {
     const alertaRadar = al && al.saude && !al.saude.ok, alertaRobo = f && ['erro', 'desconectado', 'qr'].includes(f.robo && f.robo.estado);
     const n = ((r && r.aprovacoesPendentes) || 0) + ((f && f.precisaCorretor) || 0);
     b.textContent = alertaRadar || alertaRobo ? '!' : n; b.hidden = !alertaRadar && !alertaRobo && !n;
-    b.title = alertaRadar ? 'O radar precisa de atenção' : alertaRobo ? 'O robô TH-IA-GO precisa de atenção' : 'Aprovações e respostas esperando alguém'; topoAtualiza();
+    b.title = alertaRadar ? 'A captação automática precisa de atenção' : alertaRobo ? 'O robô Thiago precisa de atenção' : 'Aprovações e respostas esperando alguém'; topoAtualiza();
   });
   if (typeof rsBadge === 'function') rsBadge();
   api('GET', '/api/condominios/alertas').then((l) => { const b = $('#badge-cond'); if (!b) return; b.textContent = l.length; b.hidden = !l.length; b.title = 'Anúncios novos em prédios-alvo'; topoAtualiza(); }).catch(() => {});
@@ -345,6 +345,7 @@ async function rota() {
   const h = location.hash || '#/painel';
   const [path, qs] = h.split('?');
   const p = path.replace(/^#\//, '').split('/');
+  if (p[0] === 'radar') { location.replace('#/fisguei'); return; }
   if (p[0] === 'chat' && MARCA.mensagens === false) { location.replace('#/painel'); return; }
   marcaNav(path);
   const main = $('#main'); if (!main) return;
@@ -369,16 +370,12 @@ async function rota() {
     else if (p[0] === 'whats' && p[1]) await telaWhats(+p[1]);
     else if (p[0] === 'whats') await telaEscritorio();
     else if (p[0] === 'visitas') await telaVisitas();
-    else if (p[0] === 'radar' && p[1] === 'novo') { location.replace('#/radar'); return; }
-    else if (p[0] === 'radar' && p[1] === 'aprovacoes') await telaAprovacoes();
-    else if (p[0] === 'radar' && p[1] && p[2] === 'editar') await telaOpForm(+p[1]);
-    else if (p[0] === 'radar' && p[1]) { await telaOp(+p[1]); if (typeof fgCartaoOp === 'function') fgCartaoOp(); }
-    else if (p[0] === 'radar') await telaRadar(new URLSearchParams(qs || ''));
     else if (p[0] === 'fisguei' && p[1]) await telaFisgueiAnuncio(+p[1], p[2] || 'dados');
     else if (p[0] === 'fisguei') await telaFisguei(new URLSearchParams(qs || ''));
     else if (p[0] === 'mercado') { location.replace('#/casas' + (qs ? '?' + qs : '')); return; }
     else if (['apartamentos', 'casas', 'terrenos', 'comerciais'].includes(p[0])) await telaMercado(new URLSearchParams(qs || ''), p[0]);
     else if (p[0] === 'captacao') { location.replace('#/apartamentos'); return; } // a captação agora é feita direto nas vitrines da base
+    else if (p[0] === 'robos' && p[1] === 'aprovacoes') await telaAprovacoes();
     else if (p[0] === 'robos') await telaRobos();
     else if (p[0] === 'condominios' && p[1]) await telaCondominio(+p[1]);
     else if (p[0] === 'condominios') await telaCondominios(new URLSearchParams(qs || ''));
@@ -444,7 +441,7 @@ async function telaPainel() {
   if (veTudo() && typeof telaPainelAdm === 'function') return telaPainelAdm();
   const d = await api('GET', '/api/painel');
   api('GET', '/api/condominios/alertas').then((l) => { const el = $('#painel-cond'); if (el && l.length) el.innerHTML = `<div class="banner info"><b>${l.length}</b> anúncio(s) novo(s) em prédios-alvo: ${l.slice(0, 3).map((a) => `<a href="${a.href}">${esc(a.texto)}</a>`).join(' · ')}${l.length > 3 ? ' …' : ''} <a href="#/condominios?alvo=1">ver prédios-alvo</a></div>`; }).catch(() => {});
-  if (veTudo()) api('GET', '/api/radar/resumo').then((r) => { const el = $('#painel-aprov'); if (el && r.aprovacoesPendentes) el.innerHTML = `<div class="banner warn"><b>${r.aprovacoesPendentes}</b> pedido(s) de matrícula/birô esperando sua aprovação. <a href="#/radar/aprovacoes">Revisar</a></div>`; }).catch(() => {});
+  if (veTudo()) api('GET', '/api/radar/resumo').then((r) => { const el = $('#painel-aprov'); if (el && r.aprovacoesPendentes) el.innerHTML = `<div class="banner warn"><b>${r.aprovacoesPendentes}</b> pedido(s) de matrícula/birô esperando sua aprovação. <a href="#/robos/aprovacoes">Revisar</a></div>`; }).catch(() => {});
   if (veTudo()) api('GET', '/api/radar/alertas').then((al) => { const el = $('#painel-radar'); if (el && typeof avisoSaude === 'function') el.innerHTML = avisoSaude(al, false); }).catch(() => {});
   $('#main').innerHTML = `<h1>Painel</h1><div class="eyebrow depois">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</div><p class="lead">${veTudo() ? 'Visão de toda a imobiliária.' : 'Seus imóveis, leads e visitas.'}</p>
   <div id="painel-radar"></div><div id="painel-aprov"></div><div id="painel-cond"></div>

@@ -39,7 +39,7 @@ const capCardFg = (a) => `<div class="imcardw"><a class="imcard" href="#/fisguei
     <div class="muted small">${esc([a.logradouro, a.numero].filter(Boolean).join(', ') || 'Endereço não informado')}</div>
     <div class="imspecs">${[a.quartos && `${a.quartos} quartos`, (a.area_util || a.area_total) && `${Math.round(a.area_util || a.area_total).toLocaleString('pt-BR')} m²`].filter(Boolean).map((s) => `<span>${esc(s)}</span>`).join('')}</div>
     <div class="imvalor">${brl(a.valor)}</div></div></a></div>`;
-const capCardOp = (o) => `<div class="imcardw"><a class="imcard" href="#/radar/${o.id}">
+const capCardOp = (o) => `<div class="imcardw"><a class="imcard" href="${o.fg_id ? `#/fisguei/${o.fg_id}` : `#/fisguei`}">
   <div class="imfoto">${fotoCadeia([o.foto, o.fg_id && MAPAS && MAPAS.fachada ? `/api/fachada?ref=fg${o.fg_id}` : null], o.titulo || o.tipo || 'Oportunidade')}
     <span class="imst">${opPill(o.status)}</span>${o.anunciante_tipo === 'particular' ? '<span class="imbadge"><span class="pill ok">particular</span></span>' : ''}</div>
   <div class="imcorpo"><div class="row" style="justify-content:space-between"><span class="mono small" style="color:var(--gold-ink)">${esc(o.ref)}</span><span class="small muted">${esc(o.portal || '')}</span></div>
@@ -57,9 +57,9 @@ async function telaCaptacao() {
   const k = d.kpis, s = d.serie;
   const nivel = { bad: ['bad', 'Agora'], warn: ['warn', 'Atenção'], ok: ['ok', 'Avançar'], info: ['info', 'Oportunidade'] };
   const hoje30 = (l) => l.reduce((a, b) => a + b, 0);
-  $('#main').innerHTML = `<h1>Painel de captação</h1><div class="eyebrow depois">Captação · Radar + Fisguei</div>
+  $('#main').innerHTML = `<h1>Painel de captação</h1><div class="eyebrow depois">Captação · Fisguei</div>
   ${capAbas('painel')}
-  <p class="lead">Do anúncio que entra na base até o imóvel captado, num lugar só: o Fisguei traz os anúncios e os proprietários do Fisgar e o robô TH-IA-GO faz o primeiro contato; o Radar recebe os portais e cuida da abordagem até a captação.</p>
+  <p class="lead">Do anúncio que entra na base até o imóvel captado, num lugar só: o Fisguei traz os anúncios e os proprietários do Fisgar e o robô Thiago faz o primeiro contato.</p>
   ${al && typeof avisoSaude === 'function' ? avisoSaude(al, false) : ''}
   ${fr ? `<div class="cap-robo">${cartaoRobo(fr)}</div>` : ''}
   ${d.atencao.length ? `<div class="card dk-pend" style="margin-top:14px"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h3 style="margin:0">Precisa de você</h3><span class="small muted">${d.atencao.length} item(ns)</span></div>
@@ -77,22 +77,22 @@ async function telaCaptacao() {
 
   <div class="grid g2" style="margin-top:16px">
     ${caixa('Funil da captação', capFunil(d.funil) + '<p class="small muted" style="margin:10px 0 0">A % mostra quantos passaram da etapa anterior. Clique numa etapa para ver a lista.</p>')}
-    ${caixa('Últimos 30 dias', capColunas(s.dias, [{ nome: 'Anúncios no Fisguei', cor: 'var(--gold)', valores: s.fisguei }, { nome: 'Oportunidades no Radar', cor: '#3b6ea8', valores: s.radar }, { nome: 'Abordagens do robô', cor: '#2e7d4f', valores: s.abordagens }, { nome: 'Respostas', cor: '#c0392b', valores: s.respostas }])
+    ${caixa('Últimos 30 dias', capColunas(s.dias, [{ nome: 'Anúncios no Fisguei', cor: 'var(--gold)', valores: s.fisguei }, { nome: 'Oportunidades', cor: '#3b6ea8', valores: s.radar }, { nome: 'Abordagens do robô', cor: '#2e7d4f', valores: s.abordagens }, { nome: 'Respostas', cor: '#c0392b', valores: s.respostas }])
       + `<p class="small muted" style="margin:8px 0 0">${nBR(hoje30(s.fisguei) + hoje30(s.radar))} entradas no período.</p>`)}
   </div>
   <div class="grid g3" style="margin-top:16px">
-    ${caixa('Bairros com mais anúncios', hbarras(d.bairros.map((b) => ({ rotulo: b.nome, n: b.n, txt: `${nBR(b.n)}${b.radar ? ` · ${b.radar} no Radar` : ''}` })), { vazio: 'Nenhum anúncio ainda.' }))}
+    ${caixa('Bairros com mais anúncios', hbarras(d.bairros.map((b) => ({ rotulo: b.nome, n: b.n, txt: `${nBR(b.n)}${b.radar ? ` · ${b.radar} oportunidade(s)` : ''}` })), { vazio: 'Nenhum anúncio ainda.' }))}
     ${caixa('Na base por vitrine', hbarras(d.vitrines.map((v) => ({ rotulo: v.rotulo, n: v.n }))) + `<div class="row small" style="gap:6px;flex-wrap:wrap;margin-top:10px">${d.vitrines.map((v) => `<a class="btn sm" href="${v.href}">${esc(v.rotulo)}</a>`).join('')}</div>`)}
     ${caixa('De onde vêm', hbarras(d.portais) + `<p class="small muted" style="margin:10px 0 0">${nBR(k.particulares)} anúncio(s) de particular e ${nBR(k.imobiliarias)} de imobiliária.</p>`)}
   </div>
   <div class="grid g2" style="margin-top:16px">
-    ${caixa('Radar por situação', hbarras(d.radarStatus.map((x) => ({ ...x, cor: /Descart/.test(x.rotulo) ? 'cinza' : '' }))), ['#/radar', 'Abrir o Radar'])}
+    ${caixa('Oportunidades por situação', hbarras(d.radarStatus.map((x) => ({ ...x, cor: /Descart/.test(x.rotulo) ? 'cinza' : '' }))))}
     ${caixa('Fisguei por situação', hbarras(d.fisgueiStatus), ['#/fisguei', 'Abrir o Fisguei'])}
   </div>
 
   <h2 class="dk-sec">Anúncios mais novos na base</h2>
   ${d.novosFg.length ? `<div class="imcards mini">${d.novosFg.map(capCardFg).join('')}</div>` : '<div class="empty">Nenhum anúncio ainda. Abra a Base de Anúncios no Fisgar com a extensão ligada.</div>'}
-  <h2 class="dk-sec">Oportunidades mais novas no Radar</h2>
+  <h2 class="dk-sec">Oportunidades mais novas</h2>
   ${d.novasOp.length ? `<div class="imcards mini">${d.novasOp.map(capCardOp).join('')}</div>` : '<div class="empty">Nenhuma oportunidade ainda.</div>'}
   ${fr ? `<h2 class="dk-sec">Ferramentas</h2>${cartaoExtensao(fr)}` : ''}`;
   // o QR code do robô muda a cada 20 s
@@ -108,16 +108,16 @@ async function telaRobos() {
     veTudo() ? api('GET', '/api/radar/resumo').catch(() => null) : null]);
   const al = veTudo() ? await api('GET', '/api/radar/alertas').catch(() => null) : null;
   $('#main').innerHTML = `<h1>Robôs e consultas</h1>
-  <p class="lead">Tudo o que trabalha sozinho para a captação: os créditos do Fisgar, a busca de proprietários (a extensão do Chrome executa no Fisgar o que vocês pedem nas vitrines), o robô TH-IA-GO no WhatsApp e o radar dos portais.</p>
+  <p class="lead">Tudo o que trabalha sozinho para a captação: os créditos do Fisgar, a busca de proprietários (a extensão do Chrome executa no Fisgar o que vocês pedem nas vitrines), o robô Thiago no WhatsApp e os alertas dos portais.</p>
   <div id="rb-radar">${al && typeof avisoSaude === 'function' ? avisoSaude(al, false) : ''}</div>
   ${r.precisaCorretor ? `<div class="banner warn"><b>${r.precisaCorretor}</b> resposta(s) de proprietário esperando o corretor. <a href="#/fisguei?etapa=precisa">Ver agora</a></div>` : ''}
-  ${rr && rr.aprovacoesPendentes ? `<div class="banner warn"><b>${rr.aprovacoesPendentes}</b> pedido(s) de matrícula/birô esperando aprovação. <a href="#/radar/aprovacoes">Revisar</a></div>` : ''}
+  ${rr && rr.aprovacoesPendentes ? `<div class="banner warn"><b>${rr.aprovacoesPendentes}</b> pedido(s) de matrícula/birô esperando aprovação. <a href="#/robos/aprovacoes">Revisar</a></div>` : ''}
   <div class="rb-topo"><div id="fx-cred">${typeof fxCreditos === 'function' ? fxCreditos(cr) : ''}</div>
     <div class="card"><h3>Atalhos</h3><div class="list">
       <a class="item click" href="#/apartamentos"><div class="t">Vitrines da base</div><span class="muted small">escolher imóveis e localizar o proprietário</span></a>
       <a class="item click" href="#/fisguei"><div class="t">Leitura da IA</div><span class="muted small">quedas de preço, particulares, abaixo do bairro</span></a>
       <a class="item click" href="#/imoveis"><div class="t">Carteira de imóveis</div><span class="muted small">os que já têm dono localizado</span></a>
-      ${veTudo() ? '<a class="item click" href="#/radar/aprovacoes"><div class="t">Aprovações</div><span class="muted small">consultas pagas (matrícula e birô)</span></a>' : ''}</div></div></div>
+      ${veTudo() ? '<a class="item click" href="#/robos/aprovacoes"><div class="t">Aprovações</div><span class="muted small">consultas pagas (matrícula e birô)</span></a>' : ''}</div></div></div>
   ${cartaoBusca(pd)}${cartaoRobo(r)}${cartaoExtensao(r)}`;
   FX = Object.assign(FX || {}, { cred: cr, resumo: r, pedidos: pd }); // "Corrigir saldo" usa o mesmo estado da Leitura da IA
   poll = setInterval(async () => {

@@ -222,7 +222,7 @@ export function ligaAndar(ctx) {
       return;
     }
     if (typeof window.jg3dAbreLugar === 'function') return window.jg3dAbreLugar(a.lugar);
-    const rotas = { mural: '#/radar', tv: '#/painel', placa: '#/leads', recepcao: '#/visitas', impressora: '#/imoveis', cafe: '#/whats', reuniao: '#/chat' };
+    const rotas = { mural: '#/fisguei', tv: '#/painel', placa: '#/leads', recepcao: '#/visitas', impressora: '#/imoveis', cafe: '#/whats', reuniao: '#/chat' };
     location.hash = rotaSemChat(rotas[a.lugar] || '#/painel');
   }
 

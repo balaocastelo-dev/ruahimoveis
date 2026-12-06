@@ -31,7 +31,7 @@ function relatorioDoDia() {
   L.push(`• Visitas hoje: ${d.visitasHoje.length} · amanhã: ${d.visitasAmanha} · marcadas hoje: ${d.visitasMarcadas}`);
   L.push(`• Em proposta: ${d.propostas}`);
   L.push('', '*Captação*');
-  L.push(`• TH-IA-GO abordou ${d.fg.abordados} dono(s), ${d.fg.respostas} responderam, ${d.fg.confirmados} confirmaram`);
+  L.push(`• Thiago abordou ${d.fg.abordados} dono(s), ${d.fg.respostas} responderam, ${d.fg.confirmados} confirmaram`);
   L.push(`• Fotos originais recebidas: ${d.fotos} · oportunidades novas: ${d.opNovas} · captados: ${d.captados.length}`);
   if (d.porAgente.length) { L.push('', '*Escritório virtual*'); d.porAgente.forEach((x) => L.push(`• ${nomeAg(x.agente)}: ${x.pessoas} conversa(s), ${x.enviadas} mensagem(ns) enviadas`)); }
   if (d.chamados.length) { L.push('', '*Chamaram um corretor*'); d.chamados.slice(0, 5).forEach((c) => L.push(`• ${nomeAg(c.agente)}: ${c.texto}`)); }
@@ -102,11 +102,11 @@ function rodar() {
     const conversa = l.agente ? `\nQuem atende no WhatsApp: ${nomeAg(l.agente)} (robô).` : '';
     avisaCorretor(l.corretor_id, `🆕 Lead novo para você: ${l.nome} (${X.fimTel(l.telefone)})\nOrigem: ${l.origem || '—'}${l.busca ? `\nProcura: ${l.busca}` : ''}${conversa}\nFicha: ${urlBase()}/#/leads/${l.id}`, `aviso:lead:${l.id}`);
   }
-  // proprietário confirmou com o TH-IA-GO
+  // proprietário confirmou com o Thiago
   for (const o of all(`SELECT id,titulo,bairro,valor,titular_nome,corretor_id FROM oportunidades WHERE portal='Fisgar' AND criado_em >= ? AND criado_em > datetime('now','localtime','-6 hour')`, desde)) {
     const quem = o.corretor_id || (one("SELECT id FROM usuarios WHERE ativo=1 AND perfil IN ('gestor','adm') AND telefone IS NOT NULL AND telefone!='' ORDER BY perfil='gestor' DESC, id LIMIT 1") || {}).id;
-    avisaCorretor(quem, `🏠 Proprietário confirmou com o TH-IA-GO: ${o.titular_nome || 'dono'}\n${o.titulo || ''}${o.valor ? ' · ' + X.brl(o.valor) : ''}\nVer no Radar: ${urlBase()}/#/radar/${o.id}`, `aviso:op:${o.id}`);
-    avisaDono(`🏠 Proprietário confirmou com o TH-IA-GO: ${o.titulo || ''}${o.valor ? ' · ' + X.brl(o.valor) : ''}.`, `dono:op:${o.id}`);
+    avisaCorretor(quem, `🏠 Proprietário confirmou com o Thiago: ${o.titular_nome || 'dono'}\n${o.titulo || ''}${o.valor ? ' · ' + X.brl(o.valor) : ''}\nVer no Fisguei: ${urlBase()}/#/fisguei`, `aviso:op:${o.id}`);
+    avisaDono(`🏠 Proprietário confirmou com o Thiago: ${o.titulo || ''}${o.valor ? ' · ' + X.brl(o.valor) : ''}.`, `dono:op:${o.id}`);
   }
   // afazer com hora chegando
   for (const f of all(`SELECT id,corretor_id,texto,quando FROM agente_afazeres WHERE feito=0 AND lembrado_em IS NULL AND quando IS NOT NULL AND quando <= ?`, somaMin(agora.texto, 30))) {

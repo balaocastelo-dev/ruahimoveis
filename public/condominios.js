@@ -181,7 +181,7 @@ async function telaCondominio(id) {
       ${s.imobiliarias.length ? `<h3 style="margin-top:14px">Imobiliárias anunciando aqui <span class="muted small">(${s.imobiliarias.length})</span></h3><div class="list cd-imob">${s.imobiliarias.slice(0, CD_IMOB_TOPO).map(cdImobItem).join('')}</div>${s.imobiliarias.length > CD_IMOB_TOPO ? `<details class="cd-imob-mais"><summary>Ver todas as ${s.imobiliarias.length}</summary><div class="list cd-imob cd-imob-rola">${s.imobiliarias.slice(CD_IMOB_TOPO).map(cdImobItem).join('')}</div></details>` : ''}` : '<p class="muted small" style="margin-top:12px">Nenhuma imobiliária concorrente anunciando neste prédio agora.</p>'}
       <div class="row" style="gap:6px;margin-top:14px;flex-wrap:wrap">
         ${c.fisguei.length ? `<a class="btn sm" href="#/fisguei?q=${encodeURIComponent(c.logradouro || c.nome)}">Ver no Fisguei (${c.fisguei.length})</a>` : ''}
-        ${c.radar.length ? `<a class="btn sm" href="#/radar">Ver no Radar (${c.radar.length})</a>` : ''}
+        
         <button class="btn sm" data-act="cd-vizinhos" data-id="${c.id}">Mensagem para os vizinhos</button>
       </div></div>
   </div>

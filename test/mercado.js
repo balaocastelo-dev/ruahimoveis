@@ -118,8 +118,8 @@ global.fetch = async (url, op) => {
   run("INSERT INTO oportunidades(portal,link,titulo,tipo,bairro,logradouro,numero,area,valor,status,foto,anunciante_tipo) VALUES('Chaves na Mão','https://x/ap','Apto no Cambuí','Apartamento','Cambuí','Rua W','10',120,900000,'nova','https://exemplo.com/apto.jpg','particular')");
   const ap2 = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos'), 'vitrine com o Radar'); assert.equal(ap2.total, 6); assert.equal(ap2.doRadar, 1);
   const imR = ok(await req('GET', '/api/mercado/imoveis?cat=apartamentos&bairro=CAMBUI&rua=RUA%20W'), 'apto do Radar na rua');
-  assert.equal(imR.length, 1); assert.equal(imR[0].origem, 'op'); assert.match(imR[0].href, /^#\/radar\/\d+$/); assert.match(imR[0].ref, /^OP-/); assert.equal(imR[0].foto, 'https://exemplo.com/apto.jpg');
-  const opId = +imR[0].href.split('/').pop();
+  assert.equal(imR.length, 1); assert.equal(imR[0].origem, 'op'); assert.equal(imR[0].href, '#/fisguei'); assert.match(imR[0].ref, /^OP-/); assert.equal(imR[0].foto, 'https://exemplo.com/apto.jpg');
+  const opId = imR[0].oid;
   run("INSERT INTO fisguei_anuncios(fisgar_id,tipo,logradouro,numero,bairro,cidade,valor,area_util,status,oportunidade_id) VALUES('w1','Apartamento','Rua W','10','Cambuí','Campinas',900000,120,'captado',?)", opId);
   assert.equal((await req('GET', '/api/mercado/resumo?cat=apartamentos')).j.doRadar, 0, 'já no Fisguei: não repete');
 

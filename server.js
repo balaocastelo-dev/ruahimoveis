@@ -290,7 +290,7 @@ if (require.main === module) {
     // com o banco online, o que ele encontra aparece também no link da Vercel.
     require('./src/services/alertas').iniciar();
     require('./src/services/portais').iniciar();
-    // Robô TH-IA-GO CORRETOR (WhatsApp pelo QR code) roda só no PC.
+    // Robô Thiago (WhatsApp pelo QR code) roda só no PC.
     // Sai junto com o Fisgar quando FISGAR=0: sem isso ele subia e pedia QR code
     // mesmo com a tela fora do menu e o escritorio desligado.
     if (cfg.FISGAR !== '0') require('./src/fisguei/robo').iniciar();

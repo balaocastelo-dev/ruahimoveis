@@ -2,7 +2,7 @@
 // Por padrão existe UMA linha para todo o sistema (config.linha_sistema, ver src/agentes/base.js): todos os
 // agentes atendem pelo mesmo número e ninguém pede QR novo. Quem escolher "número próprio" na mesa ganha a
 // sessão dele. Só são abertas as linhas realmente em uso (B.linhasEmUso()).
-// O TH-IA-GO (captador) usa a linha do robô do Fisguei (src/fisguei/robo.js), que é só da captação.
+// O Thiago (captador) usa a linha do robô do Fisguei (src/fisguei/robo.js), que é só da captação.
 // Cada linha só liga depois que alguém clica em "Conectar" na mesa do agente (ou se já tem sessão salva).
 const fs = require('fs');
 const path = require('path');

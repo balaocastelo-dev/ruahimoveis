@@ -33,5 +33,7 @@ function cpfValido(cpf) {
 }
 const fmtCpf = (c) => String(c).replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
 const brl = (v) => (v || v === 0 ? 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—');
+// O robô de captação se chama Thiago (antes o nome visível era TH-IA-GO).
+const nomeRobo = (s) => String(s ?? '').replace(/TH-IA-GO(?:\s+CORRETOR)?/gi, 'Thiago');
 
-module.exports = { Erro, falha, num, int, txt, imovelPermitido, leadPermitido, cpfValido, fmtCpf, brl };
+module.exports = { Erro, falha, num, int, txt, imovelPermitido, leadPermitido, cpfValido, fmtCpf, brl, nomeRobo };

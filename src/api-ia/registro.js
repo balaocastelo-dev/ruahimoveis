@@ -98,7 +98,7 @@ const L = [
   ['fisguei.statusPessoa', 'POST', '/api/fisguei/pessoas/:pid/status', 'captacao', 'Marca a situação da pessoa (confirmou, não é dono, parar…).', 'status*'],
   ['fisguei.pedidos', 'GET', '/api/fisguei/pedidos', 'captacao', 'Fila de buscas no Fisgar e o que cada uma devolveu.'],
   ['fisguei.limites', 'POST', '/api/fisguei/pedidos/limites', 'captacao', 'Muda os limites de crédito por dia e de consultas por endereço.', 'por_dia:n,por_endereco:n'],
-  ['fisguei.robo', 'GET', '/api/fisguei/robo', 'captacao', 'Robô TH-IA-GO: situação, QR code e limites.'],
+  ['fisguei.robo', 'GET', '/api/fisguei/robo', 'captacao', 'Robô Thiago: situação, QR code e limites.'],
   ['fisguei.roboAjustes', 'POST', '/api/fisguei/robo', 'captacao', 'Muda os ajustes do robô (intervalo, limite por dia, horário, mensagem).', 'intervalo:n,por_dia:n,hora_de:n,hora_ate:n,modelo,modelo_locacao,ligado:b'],
   ['fisguei.roboComando', 'POST', '/api/fisguei/robo/comando', 'captacao', 'Liga, desliga, reinicia ou desconecta a linha do robô.', 'acao*'],
   ['fisguei.chave', 'POST', '/api/fisguei/chave', 'captacao', 'Gera a chave da extensão do Chrome (o banco guarda só o hash).'],

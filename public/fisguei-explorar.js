@@ -10,7 +10,7 @@ const FX_ORDEM_SINAIS = ['queda', 'queda_forte', 'particular', 'abaixo', 'novo',
 const FX_DONO = [['', 'Todos'], ['sem', 'Sem proprietário'], ['com', 'Com proprietário'], ['confirmado', 'Dono confirmou']];
 const FX_CATS = [['', 'Tudo'], ['casas', 'Casas'], ['apartamentos', 'Apartamentos'], ['terrenos', 'Terrenos'], ['comerciais', 'Comerciais']];
 const FX_ORDENS = [['nota', 'Melhores oportunidades'], ['recentes', 'Mais recentes'], ['queda', 'Maior queda de preço'], ['m2', 'Menor m² comparado ao bairro'], ['menor', 'Menor preço'], ['maior', 'Maior preço'], ['antigos', 'Há mais tempo anunciados']];
-const FX_ETAPAS = [['', 'Em andamento'], ['precisa', 'Precisa do corretor'], ['abordando', 'Robô abordando'], ['confirmado', 'Dono confirmou'], ['captado', 'No Radar'], ['sem_interesse', 'Sem interesse'], ['sem_dono', 'Ninguém confirmou'], ['descartado', 'Descartados']];
+const FX_ETAPAS = [['', 'Em andamento'], ['precisa', 'Precisa do corretor'], ['abordando', 'Robô abordando'], ['confirmado', 'Dono confirmou'], ['captado', 'Captados'], ['sem_interesse', 'Sem interesse'], ['sem_dono', 'Ninguém confirmou'], ['descartado', 'Descartados']];
 const FX_CAMPOS = ['q', 'dono', 'sinais', 'cat', 'bairro', 'anunciante', 'vmin', 'vmax', 'quartos', 'amin', 'foto', 'numero', 'etapa', 'ordem', 'vista'];
 const FX_DONO_TXT = { nenhum: ['Sem proprietário', 'fx-d0'], lista: ['Possíveis donos, sem consulta', 'fx-d1'], consultado: ['Proprietário consultado', 'fx-d2'], confirmado: ['Dono confirmou', 'fx-d3'] };
 
@@ -371,7 +371,7 @@ function fxGavetaHTML(a, d, i) {
       <div class="fx-g-nota"><span class="fx-g-n">${a.nota}</span><div><b>Por que este imóvel aparece aqui</b>${a.sinais.length ? `<ul>${a.sinais.map((s) => `<li class="s-${s.id}">${esc(s.texto)}</li>`).join('')}</ul>` : '<p class="small muted">Nenhum sinal forte: preço dentro do bairro e anunciado por imobiliária.</p>'}</div></div>
       <div class="fx-g-acoes">
         ${a.logradouro && a.numero && a.dono === 'nenhum' && !busca ? `<button type="button" class="btn pri" data-act="fx-buscar" data-id="${a.id}">Localizar proprietário no Fisgar</button>` : busca ? '<span class="pill warn">Buscando o dono no Fisgar…</span>' : ''}
-        ${a.oportunidade_id ? `<a class="btn" href="#/radar/${a.oportunidade_id}">Abrir no Radar</a>` : `<button type="button" class="btn ${a.dono === 'confirmado' ? 'pri' : ''}" data-act="fx-captar" data-id="${a.id}">Levar para o Radar</button>`}
+        ${a.oportunidade_id ? `<span class="pill ok">Captado</span>` : `<button type="button" class="btn ${a.dono === 'confirmado' ? 'pri' : ''}" data-act="fx-captar" data-id="${a.id}">Captar anúncio</button>`}
         ${a.imovel_id ? `<a class="btn" href="#/imoveis/${a.imovel_id}">Na carteira</a>` : ''}
         <a class="btn" href="#/fisguei/${a.id}">Ficha completa</a>
         ${a.lat ? `<a class="btn" href="/condominio-3d.html?fg=${a.id}" target="_blank" rel="noopener">Ver a rua em 3D</a>` : ''}
@@ -381,7 +381,7 @@ function fxGavetaHTML(a, d, i) {
       <div class="fx-g-donos">${!pessoas ? '<span class="fx-sk-l"></span><span class="fx-sk-l"></span>' : pessoas.length ? pessoas.map((p) => `<div class="fx-g-p"><div><b>${esc(p.nome)}</b> ${fgPill(p.status, PES_ST)}<div class="small muted">${esc([p.relacao, p.unidade, p.idade ? p.idade + ' anos' : ''].filter(Boolean).join(' · '))}</div>
           <div class="small">${p.contatos.filter((c) => c.tipo === 'tel').map((c) => `<span class="mono">${esc(tel(c.valor))}</span> ${fgPill(c.envio, ENV_ST)}`).join(' &nbsp; ') || (p.consultado ? '<span class="muted">sem telefone</span>' : '<span class="muted">ainda não consultado</span>')}</div></div>
           ${!p.consultado ? `<button type="button" class="btn sm" data-act="fx-consultar" data-id="${p.id}" data-a="${a.id}">Consultar · 1 crédito</button>` : ''}</div>`).join('')
-        : `<p class="small muted">${a.logradouro && a.numero ? 'Ninguém buscado ainda. “Localizar proprietário” traz os possíveis donos pelo IPTU e os telefones; o imóvel entra na carteira e o robô TH-IA-GO faz o primeiro contato.' : 'O anúncio não traz o número do imóvel: confirme o endereço no portal antes de buscar o dono.'}</p>`}</div>
+        : `<p class="small muted">${a.logradouro && a.numero ? 'Ninguém buscado ainda. “Localizar proprietário” traz os possíveis donos pelo IPTU e os telefones; o imóvel entra na carteira e o robô Thiago faz o primeiro contato.' : 'O anúncio não traz o número do imóvel: confirme o endereço no portal antes de buscar o dono.'}</p>`}</div>
       <h3>Ficha</h3>
       <dl class="fx-g-ficha">${[['Quartos', a.quartos], ['Suítes', a.suites], ['Vagas', a.vagas], ['Área', a.area ? fxN(Math.round(a.area)) + ' m²' : null], ['Condomínio', d && d.anuncio.valor_condominio ? brl(d.anuncio.valor_condominio) : null], ['IPTU', d && d.anuncio.iptu ? brl(d.anuncio.iptu) : null], ['Anunciante', a.anunciante_nome], ['Tipo de anunciante', { particular: 'Particular', imobiliaria: 'Imobiliária' }[a.anunciante_tipo]]].filter(([, v]) => v || v === 0).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${a.repetido ? `<h3>Outros anúncios do mesmo imóvel</h3><div class="fx-g-rep">${a.repetido.ids.map((x) => `<a href="#/fisguei/${x}">${esc('FG-' + String(x).padStart(5, '0'))}</a>`).join('')}<span class="small muted">de ${fxMi(a.repetido.min)} a ${fxMi(a.repetido.max)}</span></div>` : ''}
@@ -396,7 +396,7 @@ function fxHistorico(h) {
 }
 ACT['fx-viz'] = (el) => fxVizinho(+el.dataset.d);
 ACT['fx-consultar'] = (el) => comBotao(el, async () => { await api('POST', `/api/fisguei/pessoas/${el.dataset.id}/consultar`); toast('Na fila do robô (1 crédito)'); fxGaveta(+el.dataset.a); });
-ACT['fx-captar'] = (el) => comBotao(el, async () => { const r = await api('POST', `/api/fisguei/${el.dataset.id}/captar`); toast('Levado para o Radar'); navega('#/radar/' + r.oportunidade_id); });
+ACT['fx-captar'] = (el) => comBotao(el, async () => { await api('POST', `/api/fisguei/${el.dataset.id}/captar`); toast('Anúncio captado'); rota(); });
 ACT['fx-descartar'] = (el) => comBotao(el, async () => {
   if (!confirm('Descartar este imóvel? Ele sai da lista e o robô para de chamar as pessoas dele.')) return;
   const id = +el.dataset.id;

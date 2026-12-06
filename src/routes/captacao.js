@@ -72,9 +72,9 @@ r.get('/captacao/painel', (req, res) => {
     { rotulo: 'Proprietários abordados pelo robô', n: enviados, href: '#/fisguei?filtro=abordando' },
     { rotulo: 'Responderam', n: respondeuEnvio, href: '#/fisguei?filtro=precisa' },
     { rotulo: 'Donos confirmados', n: confirmados, href: '#/fisguei?filtro=confirmado' },
-    { rotulo: 'Oportunidades no Radar', n: ops.filter((o) => o.status !== 'descartada').length, href: '#/radar' },
-    { rotulo: 'Em contato ou carta enviada', n: (stOp.em_contato || 0) + (stOp.carta_enviada || 0) + (stOp.aguardando_aprovacao || 0), href: '#/radar?status=em_contato' },
-    { rotulo: 'Captadas', n: captadas, href: '#/radar?status=captada' },
+    { rotulo: 'Oportunidades', n: ops.filter((o) => o.status !== 'descartada').length, href: '#/fisguei' },
+    { rotulo: 'Em contato ou carta enviada', n: (stOp.em_contato || 0) + (stOp.carta_enviada || 0) + (stOp.aguardando_aprovacao || 0), href: '#/fisguei' },
+    { rotulo: 'Captadas', n: captadas, href: '#/fisguei?filtro=captado' },
   ];
 
   // ---------- precisa de atenção ----------
@@ -84,9 +84,9 @@ r.get('/captacao/painel', (req, res) => {
   const pedidosFila = (pedidosSt.fila || 0) + (pedidosSt.buscando || 0);
   const atencao = [
     { n: stFg.respondeu || 0, txt: 'resposta(s) de proprietário esperando o corretor', href: '#/fisguei?filtro=precisa', nivel: 'bad' },
-    { n: stFg.confirmado || 0, txt: 'dono(s) confirmado(s) para levar ao Radar', href: '#/fisguei?filtro=confirmado', nivel: 'ok' },
-    tudo && { n: aprov, txt: 'consulta(s) paga(s) esperando aprovação', href: '#/radar/aprovacoes', nivel: 'warn' },
-    { n: semContato, txt: 'oportunidade(s) nova(s) sem contato há mais de 2 dias', href: '#/radar?status=nova', nivel: 'warn' },
+    { n: stFg.confirmado || 0, txt: 'dono(s) confirmado(s) prontos para captar', href: '#/fisguei?filtro=confirmado', nivel: 'ok' },
+    tudo && { n: aprov, txt: 'consulta(s) paga(s) esperando aprovação', href: '#/robos/aprovacoes', nivel: 'warn' },
+    { n: semContato, txt: 'oportunidade(s) nova(s) sem contato há mais de 2 dias', href: '#/fisguei', nivel: 'warn' },
     { n: particularesSemDono, txt: 'anúncio(s) de particular sem proprietário consultado', href: '#/fisguei?filtro=particular', nivel: 'info' },
     { n: pedidosFila, txt: 'busca(s) no Fisgar na fila (precisa de uma aba do Fisgar aberta)', href: '#/fisguei', nivel: 'info' },
     { n: pedidosErro, txt: 'busca(s) no Fisgar com erro', href: '#/fisguei', nivel: 'bad' },
@@ -141,8 +141,8 @@ r.get('/captacao/painel', (req, res) => {
     funil, atencao, serie, bairros: topBairros, vitrines,
     portais: Object.entries(portais).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([rotulo, n]) => ({ rotulo, n })),
     radarStatus: Object.entries({ nova: 'Novas', em_contato: 'Em contato', carta_enviada: 'Carta enviada', aguardando_aprovacao: 'Aguardando aprovação', captada: 'Captadas', descartada: 'Descartadas' })
-      .map(([k, rotulo]) => ({ rotulo, n: stOp[k] || 0, href: '#/radar?status=' + k })),
-    fisgueiStatus: Object.entries({ novo: 'Sem proprietário', abordando: 'Robô abordando', respondeu: 'Respondeu', confirmado: 'Dono confirmou', captado: 'No Radar', sem_interesse: 'Sem interesse', sem_dono: 'Ninguém confirmou' })
+      .map(([k, rotulo]) => ({ rotulo, n: stOp[k] || 0, href: '#/fisguei' })),
+    fisgueiStatus: Object.entries({ novo: 'Sem proprietário', abordando: 'Robô abordando', respondeu: 'Respondeu', confirmado: 'Dono confirmou', captado: 'Captado', sem_interesse: 'Sem interesse', sem_dono: 'Ninguém confirmou' })
       .map(([k, rotulo]) => ({ rotulo, n: stFg[k] || 0 })),
     novosFg, novasOp,
   });

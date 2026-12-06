@@ -80,7 +80,7 @@ function textoNumeros(d) {
   L.push(`Leads novos hoje: ${d.leads.reduce((s, x) => s + x.n, 0)}${d.leads.length ? ' (' + d.leads.map((x) => `${x.origem}: ${x.n}`).join('; ') + ')' : ''}.`);
   L.push(`Visitas hoje: ${d.visitasHoje.length}${d.visitasHoje.length ? ' — ' + d.visitasHoje.map((v) => `${v.data_hora.slice(11, 16)} ${v.codigo} com ${v.cliente} (${v.corretor || 'sem corretor'}, ${v.status})`).join('; ') : ''}. Amanhã: ${d.visitasAmanha}. Marcadas hoje: ${d.visitasMarcadas}.`);
   L.push(`Conversas dos agentes hoje: ${d.porAgente.length ? d.porAgente.map((x) => `${nome(x.agente)} ${x.pessoas} pessoa(s), ${x.recebidas} recebidas, ${x.enviadas} enviadas`).join('; ') : 'nenhuma'}.`);
-  L.push(`Captação (TH-IA-GO): ${d.fg.abordados} donos abordados, ${d.fg.respostas} respostas, ${d.fg.confirmados} confirmaram e foram para o Radar; ${d.fotos} foto(s) recebida(s). Oportunidades novas no Radar: ${d.opNovas}.`);
+  L.push(`Captação (Thiago): ${d.fg.abordados} donos abordados, ${d.fg.respostas} respostas, ${d.fg.confirmados} confirmaram; ${d.fotos} foto(s) recebida(s). Oportunidades novas: ${d.opNovas}.`);
   L.push(`Captados hoje: ${d.captados.length}${d.captados.length ? ' — ' + d.captados.map((c) => c.codigo || c.titulo).join(', ') : ''}. Leads em proposta: ${d.propostas}.`);
   L.push(`Pendências: ${d.aprovar} resposta(s) dos robôs esperando aprovação; ${d.semResposta} cliente(s) sem resposta há mais de 2 h; ${d.afazeresAbertos} afazer(es) abertos.`);
   if (d.chamados.length) L.push(`Agentes que chamaram um corretor hoje: ${d.chamados.map((c) => `${nome(c.agente)}: ${c.texto}`).join(' | ')}.`);

@@ -7,7 +7,7 @@ const servidor = require('../docs/wip/servidor-teste.cjs');
 let browser;
 const erros = [];
 const rotas = {
-  mural: '#/radar', tv: '#/painel', placa: '#/leads', recepcao: '#/visitas',
+  mural: '#/fisguei', tv: '#/painel', placa: '#/leads', recepcao: '#/visitas',
   impressora: '#/imoveis?autorizacoes=1', sofa: '#/leads?aguardando=1', cafe: '#/avisos', reuniao: '#/chat',
 };
 (async () => {

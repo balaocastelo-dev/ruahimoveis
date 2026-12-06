@@ -1,6 +1,6 @@
 // O painel embutido original do 3D, compartilhado com o 2D sem carregar three.js.
 export const LUGAR_TELA = {
-  mural: { rota: '#/radar', titulo: 'mural', nome: 'Mural de oportunidades', icone: '📌', cam: [-10.3, -6.7] },
+  mural: { rota: '#/fisguei', titulo: 'mural', nome: 'Mural de oportunidades', icone: '📌', cam: [-10.3, -6.7] },
   tv: { rota: '#/painel', titulo: 'painel', nome: 'TV da diretoria', icone: '📺', cam: [10.3, -6.7] },
   placa: { rota: '#/leads', titulo: 'crm', nome: 'CRM e funil', icone: '📈', cam: [0, -6.7] },
   recepcao: { rota: '#/visitas', titulo: 'recepcao', nome: 'Recepção', icone: '🔔', cam: [-2.2, 5.4] },

@@ -236,7 +236,7 @@ est.post('/wa-entrada', async (req, res) => {
   if (!B.POR_SLUG[linha] || !/^\d{10,15}$/.test(tel) || !texto) falha(400, 'Mensagem inválida.');
   const E = require('../agentes/escritorio');
   if (linha === 'captador') {
-    // TH-IA-GO: resposta de proprietário (liga à pessoa do Fisguei pelo número)
+    // Thiago: resposta de proprietário (liga à pessoa do Fisguei pelo número)
     const c = all(`SELECT pessoa_id, valor FROM fisguei_contatos WHERE valor LIKE ?`, '%' + tel.slice(-8)).find((x) => B.mesmoTel(x.valor, tel));
     B.registraEntrada({ agente: 'captador', linha: 'captador', telefone: tel, nome: b.nome || null, texto, wa_id: b.wa_id ? 'web:' + b.wa_id : null, pessoa_id: c ? c.pessoa_id : null });
   } else await E.entrada({ linha, telefone: tel, nome: txt(b.nome, 80) || null, texto, wa_id: b.wa_id ? 'web:' + b.wa_id : null });
