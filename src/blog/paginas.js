@@ -306,7 +306,7 @@ function llms(req, { imoveis = [], bairros = [], artigos = [] }) {
   for (const x of imoveis) { const c = x.imovel && x.imovel.cidade; if (c) cont.set(c, (cont.get(c) || 0) + 1); }
   const cidades = [...cont.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([c]) => c);
   if (r.modo === 'configurado') {
-    fatos.push(`- Razão de atuação: ${r.nome}, imobiliária de venda de imóveis em Campinas (SP) e região.`);
+    fatos.push(`- Nome: ${r.nome}, imobiliária de venda de imóveis em Campinas (SP) e região.`);
     if (r.creci) fatos.push(`- CRECI: ${r.creci}`);
     if (r.cnpj) fatos.push(`- CNPJ: ${r.cnpj}`);
     if (r.telefone) fatos.push(`- WhatsApp comercial: ${String(r.telefone).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3')}`);
