@@ -53,3 +53,172 @@ button,.btn,.p-btn,input[type=submit],a.p-btn,.p-cta{border-radius:4px!important
   .p-botao:not(.sec),.botao:not(.sec),.p-form button[type=submit],form button[type=submit]{background:#FB7C35!important;border-color:#FB7C35!important;color:#1A1C1E!important}
   .p-botao:not(.sec):hover,.botao:not(.sec):hover{background:#F4682B!important;border-color:#F4682B!important}
 }
+
+/* Rodapé HOUSE: colunas equilibradas, texto centralizado, endereço em linhas
+   próprias, faixa com CRECI/CNPJ/copyright. Espaçamento na escala de 4px.
+   Ícones no laranja da marca (#FB7C35); o texto fica no grafite para contraste AA. */
+.p-rodape.casa-rodape,
+.rodape.casa-rodape{
+  display:block;
+  max-width:none;
+  width:100%;
+  margin:96px 0 0;
+  padding:0;
+  border-top:1px solid var(--linha);
+  text-align:center;
+  color:var(--pedra);
+  font-size:15px;
+  line-height:1.55;
+}
+.casa-rodape-caixa{max-width:var(--largura);margin:0 auto;padding:64px 24px 48px}
+.casa-rodape-grade{
+  display:grid;
+  grid-template-columns:1.05fr 1.25fr 1.35fr .95fr .8fr;
+  gap:48px 24px;
+  align-items:start;
+}
+.casa-rodape-col{min-width:0}
+.casa-rodape-k{
+  margin:0 0 16px;
+  font-family:var(--texto);
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.16em;
+  text-transform:uppercase;
+  color:var(--pedra);
+  text-wrap:balance;
+}
+.casa-rodape-logo{
+  height:48px;width:auto;max-width:none;
+  display:block;margin:0 auto 16px;
+}
+.casa-rodape-n{
+  margin:0 0 8px;
+  font-family:var(--serifa);
+  font-size:15px;
+  font-weight:800;
+  letter-spacing:-.02em;
+  color:var(--grafite);
+  text-wrap:balance;
+}
+.casa-rodape-desc{
+  margin:0 auto;
+  max-width:28ch;
+  font-size:14px;
+  line-height:1.5;
+  color:var(--pedra);
+  text-wrap:balance;
+}
+.casa-rodape-end{
+  margin:0 auto;
+  font-style:normal;
+  color:var(--grafite);
+  font-size:14px;
+  line-height:1.55;
+  width:max-content;
+  max-width:100%;
+}
+.casa-rodape-l{
+  display:block;
+  color:var(--grafite);
+  text-wrap:balance;
+}
+.casa-rodape-lista{
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  width:max-content;
+  max-width:100%;
+  margin:0 auto;
+  text-align:left;
+}
+.casa-rodape-item{
+  display:flex;
+  align-items:flex-start;
+  justify-content:flex-start;
+  gap:8px;
+  margin:8px 0 0;
+  color:var(--grafite);
+  text-decoration:none;
+  font-weight:500;
+  line-height:1.4;
+  text-align:left;
+}
+.casa-rodape-end .casa-rodape-item{justify-content:center;margin-top:12px}
+a.casa-rodape-item{min-height:36px;align-items:center}
+a.casa-rodape-item:hover{color:#D4551F;text-decoration:underline}
+@media (prefers-color-scheme:dark){
+  a.casa-rodape-item:hover{color:#FB7C35}
+}
+.casa-rodape-solido{font-weight:600;margin:0;color:var(--grafite)}
+.casa-ico{flex:none;color:#FB7C35;display:block;margin-top:1px}
+.casa-rodape-nav,
+.casa-rodape-redes{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:0;
+}
+.casa-rodape-nav a{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:32px;
+  padding:2px 8px;
+  color:var(--grafite);
+  text-decoration:none;
+  text-wrap:balance;
+}
+.casa-rodape-nav a:hover{color:#D4551F;text-decoration:underline}
+@media (prefers-color-scheme:dark){
+  .casa-rodape-nav a:hover{color:#FB7C35}
+}
+.casa-rodape-p{
+  grid-column:auto;
+  max-width:66ch;
+  margin:48px auto 0;
+  font-size:13px;
+  line-height:1.55;
+  color:var(--pedra);
+  text-wrap:pretty;
+}
+.casa-rodape-faixa{
+  margin:0;
+  padding:20px 24px;
+  border-top:1px solid var(--linha);
+  background:color-mix(in srgb,var(--grafite) 4%,var(--cal));
+  color:var(--grafite);
+}
+.casa-rodape-faixa p{
+  margin:0 auto;
+  max-width:var(--largura);
+  font-size:13px;
+  font-weight:600;
+  letter-spacing:.01em;
+  text-wrap:balance;
+  color:var(--grafite);
+}
+.casa-rodape-legal{
+  margin:8px auto 0!important;
+  font-weight:500!important;
+  font-size:12.5px!important;
+}
+.casa-rodape-legal a{color:var(--grafite);text-decoration:none;font-weight:500}
+.casa-rodape-legal a:hover{color:#D4551F;text-decoration:underline}
+@media (prefers-color-scheme:dark){
+  .casa-rodape-legal a:hover{color:#FB7C35}
+}
+@media (max-width:1079px){
+  .casa-rodape-caixa{padding:48px 24px 40px}
+  .casa-rodape-grade{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 24px}
+  .casa-rodape-marca{grid-column:1/-1}
+}
+@media (max-width:640px){
+  .casa-rodape-caixa{padding:40px 20px 32px}
+  .casa-rodape-grade{grid-template-columns:1fr;gap:32px}
+  .casa-rodape-marca{grid-column:auto}
+  .casa-rodape-l{white-space:normal}
+}
+@media print{
+  .casa-rodape-nav,.casa-rodape-redes,.casa-rodape-p{display:none!important}
+}

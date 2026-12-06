@@ -65,19 +65,25 @@ assert.equal(agS.address.postalCode, '13049-900');
 console.log('ok · /sobre com escritório e, à parte, o aviso dos imóveis');
 
 const htmlVitrine = paginas.casca(req, { titulo: 'T', descricao: 'D', caminho: '/imoveis', corpo: '<p>ok</p>' });
-assert.ok(htmlVitrine.includes('p-rodape-end') && htmlVitrine.includes('Edifício Santis') && htmlVitrine.includes('13049-900'));
+assert.ok(htmlVitrine.includes('casa-rodape') && htmlVitrine.includes('Edifício Santis') && htmlVitrine.includes('13049-900'));
+assert.ok(htmlVitrine.includes('Edifício Santis – Sala 220') && htmlVitrine.includes('Swiss Park Office') && htmlVitrine.includes('Av. Antônio Artioli, 570 – Swiss Park'));
 assert.ok(htmlVitrine.includes('Como chegar'));
-assert.ok(htmlVitrine.includes('Atendimento 24 horas, todos os dias'));
+assert.ok(htmlVitrine.includes('Atendimento') && htmlVitrine.includes('24 horas, todos os dias'));
 assert.ok(htmlVitrine.includes('data-atendimento-24h'));
+assert.ok(htmlVitrine.includes('casa-rodape-faixa') && htmlVitrine.includes('CRECI 47917-J') && htmlVitrine.includes('CNPJ 57.637.658/0001-26') && /© 2026.+House/i.test(htmlVitrine));
+assert.ok(htmlVitrine.includes('casa-rodape-legal') && htmlVitrine.includes('/privacidade') && htmlVitrine.includes('/termos'));
 assert.ok(htmlVitrine.includes('O endereço exato dos imóveis é informado pelo corretor.'));
+assert.ok(htmlVitrine.includes('housegestaoimobiliaria@gmail.com') && htmlVitrine.includes('WhatsApp'));
+assert.ok(htmlVitrine.includes('instagram.com/house.gestaoimobiliaria') && htmlVitrine.includes('facebook.com'));
 console.log('ok · rodapé do portal com o endereço da sede');
 
 const ll = blog.llms({ protocol: 'https', get: () => 'house.corretordofuturo.app', path: '/llms.txt' }, { imoveis: [], bairros: [], artigos: [] });
 assert.ok(ll.includes('Endereço do escritório') && ll.includes('13049-900') && ll.includes('Sala 220'));
 assert.ok(ll.includes('Atendimento 24 horas, todos os dias'));
 const htmlBlog = blog.paginaInicial({ protocol: 'https', get: () => 'house.corretordofuturo.app', path: '/blog' }, []);
-assert.ok(htmlBlog.includes('rodape-end') && htmlBlog.includes('Edifício Santis') && htmlBlog.includes('13049-900'));
-assert.ok(htmlBlog.includes('Atendimento 24 horas, todos os dias'));
+assert.ok(htmlBlog.includes('casa-rodape') && htmlBlog.includes('Edifício Santis') && htmlBlog.includes('13049-900'));
+assert.ok(htmlBlog.includes('Edifício Santis – Sala 220') && htmlBlog.includes('casa-rodape-faixa'));
+assert.ok(htmlBlog.includes('24 horas, todos os dias'));
 console.log('ok · llms.txt e rodapé do blog com a sede');
 
 const contato = contatoOficial();

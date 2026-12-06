@@ -9,6 +9,7 @@ const cfg = require('../config');
 const tenant = require('../tenant');
 const marcaOc = require('./marca-oportunidades');
 const { htmlRodape, atendimentoHouse, ehHouse } = require('./endereco-escritorio');
+const { footerCasa } = require('./rodape-casa');
 const { empresaVisivel, somenteApartamentos } = require('../catalogo-publico');
 // Portal de demonstração (PORTAL_DEMONSTRACAO=1): fora do Google e com aviso de imagens ilustrativas.
 const DEMONSTRACAO = /^(1|sim|true)$/i.test(String(process.env.PORTAL_DEMONSTRACAO || '').trim());
@@ -198,13 +199,35 @@ ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('
   </nav>
 </header>
 <main id="conteudo">${corpo}</main>
-<footer class="p-rodape">
+${ehHouse() ? footerCasa({
+    logo: require('../tema').logo(CLIENTE, 'casa-rodape-logo'),
+    nome: CLIENTE,
+    nav: [
+      { href: '/imoveis', rotulo: 'Imóveis à venda' },
+      { href: '/imoveis/signature', rotulo: 'Signature' },
+      ...(tenant.moduloFavoritosLigado() ? [{ href: '/imoveis/favoritos', rotulo: 'Favoritos' }] : []),
+      ...(tenant.moduloCaixaLigado() ? [{ href: '/oportunidades', rotulo: 'Oportunidades Caixa' }] : []),
+      { href: '/bairros', rotulo: 'Bairros de Campinas' },
+      { href: '/condominios', rotulo: 'Condomínios' },
+      { href: '/blog', rotulo: 'Blog' },
+      { href: '/sobre', rotulo: `Sobre a ${CLIENTE}` },
+      { href: '/fale-conosco', rotulo: 'Fale Conosco' },
+    ],
+    legal: [
+      { href: '/privacidade', rotulo: 'Privacidade e seus dados' },
+      { href: '/termos', rotulo: 'Termos de uso' },
+      { href: '/entrar', rotulo: 'Área da equipe', nofollow: true },
+    ],
+    disclaimer: 'Valores, áreas e condições conferidos na ficha do imóvel e sujeitos a alteração sem aviso; confirme com o corretor antes de qualquer decisão. Os textos das páginas foram escritos a partir das fotos e da ficha de cada imóvel. O endereço exato dos imóveis é informado pelo corretor.',
+    demo: DEMONSTRACAO ? '<p class="casa-rodape-p"><strong>Portal de demonstração.</strong> As fotos são imagens ilustrativas, criadas para esta demonstração: não mostram os imóveis reais.</p>' : '',
+    aviso: marcaOc.avisoRodape(),
+  }) : `<footer class="p-rodape">
   <div><p class="p-rodape-n">${require('../tema').logo(CLIENTE, 'p-rodape-logo')}${esc(empresaVisivel())}</p><p class="p-rodape-tel">${linhaRodape(rodape)}</p><p>Imobiliária de venda em Campinas, SP.${creciCidade}</p>${htmlRodape(esc)}</div>
   <nav aria-label="${esc(CLIENTE)}"><a href="/imoveis">Imóveis à venda</a><a href="/bairros">Bairros de Campinas</a><a href="/condominios">Condomínios</a><a href="/blog">${esc(cfg.BLOG_NOME)}</a><a href="/sobre">Sobre a ${esc(CLIENTE)}</a><a href="/fale-conosco">Fale Conosco</a>${INSTAGRAM_CLIENTE ? `<a href="${esc(INSTAGRAM_CLIENTE)}" target="_blank" rel="noopener">Instagram</a>` : ''}${SITE_CLIENTE ? `<a href="${esc(SITE_CLIENTE)}" target="_blank" rel="noopener">Site da ${esc(CLIENTE)}</a>` : ''}<a href="/privacidade">Privacidade e seus dados</a><a href="/termos">Termos de uso</a><a href="/entrar" rel="nofollow">Área da equipe</a></nav>
   <p class="p-rodape-p">Valores, áreas e condições conferidos na ficha do imóvel e sujeitos a alteração sem aviso; confirme com o corretor antes de qualquer decisão. Os textos das páginas foram escritos a partir das fotos e da ficha de cada imóvel. O endereço exato dos imóveis é informado pelo corretor.</p>${DEMONSTRACAO ? `
   <p class="p-rodape-p"><strong>Portal de demonstração.</strong> As fotos são imagens ilustrativas, criadas para esta demonstração: não mostram os imóveis reais.</p>` : ''}
   ${marcaOc.avisoRodape()}
-</footer>
+</footer>`}
 <script src="/portal-assets/portal.js?v=${VERSAO_ASSETS}" defer></script>
 </body></html>`;
 }

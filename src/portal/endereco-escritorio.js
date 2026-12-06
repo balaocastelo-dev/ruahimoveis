@@ -39,6 +39,12 @@ function enderecoEscritorio() {
     linha1,
     linha2,
     linha3,
+    linhasRodape: [
+      'Edifício Santis – Sala 220',
+      'Swiss Park Office',
+      'Av. Antônio Artioli, 570 – Swiss Park',
+      'Campinas - SP, CEP 13049-900',
+    ],
     texto,
     mapsUrl,
     embedUrl,
