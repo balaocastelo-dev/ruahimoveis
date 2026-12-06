@@ -482,6 +482,8 @@ r.get('/mapas/config', (req, res) => { const f = require('../condominios/fachada
 module.exports = r;
 module.exports.unicos = unicos;
 module.exports.esqueceBase = esqueceBase;
+// deixa a base das vitrines pronta (aquecimento agendado): lê se ainda não tem e espera a releitura por trás terminar
+module.exports.aquece = async () => { baseVitrine({}); if (RENOVANDO) await RENOVANDO; };
 module.exports.marcaGrupos = marcaGrupos;
 module.exports.categoria = categoria;
 module.exports.subtipo = subtipo;

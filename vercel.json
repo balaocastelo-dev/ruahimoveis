@@ -39,6 +39,10 @@
     {
       "path": "/cron/fisgar-sync",
       "schedule": "30 22 * * *"
+    },
+    {
+      "path": "/cron/aquece",
+      "schedule": "*/5 * * * *"
     }
   ]
 }
