@@ -178,6 +178,15 @@ legend{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--
 .imfoto{position:relative;aspect-ratio:4/3;background:var(--line);flex:none;overflow:hidden;min-height:0}
 .imfoto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .imfoto .noimg{height:100%;border-radius:0}
+/* Galeria no cartão das vitrines: setas ‹ ›, indicador 1/8. No PC aparecem no hover; no celular ficam visíveis. */
+.imfoto[data-fotos]{touch-action:pan-y}
+.imfoto-btn{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:36px;height:36px;border:0;border-radius:50%;padding:0;cursor:pointer;background:rgba(20,18,15,.58);color:#fff;font-size:22px;line-height:1;display:grid;place-items:center;opacity:0;transition:opacity .15s,background .15s}
+.imfoto-btn.prev{left:8px}.imfoto-btn.next{right:8px}
+.imfoto-btn:hover,.imfoto-btn:focus-visible{background:rgba(20,18,15,.82);opacity:1;outline:2px solid #fff;outline-offset:1px}
+.imcardw:hover .imfoto-btn,.imfoto:focus-within .imfoto-btn{opacity:1}
+@media (hover:none){.imfoto-btn{opacity:1}}
+.imfoto-n{position:absolute;bottom:8px;right:8px;z-index:3;background:rgba(20,18,15,.62);color:#fff;font-size:11px;font-variant-numeric:tabular-nums;font-weight:600;padding:2px 8px;border-radius:999px;pointer-events:none;letter-spacing:.02em}
+.imcardw:hover .imfoto[data-fotos] img{transform:none}
 .imst{position:absolute;top:8px;left:8px;display:flex;gap:4px}
 .imst .pill{box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .imnf{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.6);color:#fff;font-size:11.5px;padding:2px 8px;border-radius:999px}

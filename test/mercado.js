@@ -235,6 +235,25 @@ global.fetch = async (url, op) => {
   assert.ok(!(busc.imoveis || []).some((x) => [435000000, 2147483647, 639, 20000, 22000000, 930000, 270000, 999999999].includes(x.valor)));
   assert.ok((busc.imoveis || []).some((x) => x.valor === 15500000), 'a cobertura real aparece na busca');
 
+  // ---------- fotos do anúncio no cartão (até 10, sem deixar a lista mais pesada no caso de uma foto) ----------
+  assert.ok(l0.itens.every((x) => !x.fotos), 'uma foto só: o array fotos não vai no payload');
+  const f3 = ['https://exemplo.com/a.jpg', 'https://exemplo.com/b.jpg', 'https://exemplo.com/c.jpg'];
+  const f12 = Array.from({ length: 12 }, (_, i) => `https://exemplo.com/gal${i}.jpg`);
+  run(`INSERT INTO fisguei_anuncios(fisgar_id,tipo,logradouro,numero,bairro,cidade,valor,area_util,anunciante_tipo,status,fotos)
+    VALUES('gal1','Apartamento','Rua Galeria','10','Cambuí','Campinas',1600000,90,'imobiliaria','novo',?)`, JSON.stringify(f3));
+  run(`INSERT INTO fisguei_anuncios(fisgar_id,tipo,logradouro,numero,bairro,cidade,valor,area_util,anunciante_tipo,status,fotos)
+    VALUES('gal2','Apartamento','Rua Galeria','20','Cambuí','Campinas',1700000,100,'imobiliaria','novo',?)`, JSON.stringify(f12));
+  // o mesmo imóvel em outro anúncio traz uma foto a mais: a lista junta, sem repetir
+  run(`INSERT INTO fisguei_anuncios(fisgar_id,tipo,logradouro,numero,bairro,cidade,valor,area_util,anunciante_tipo,status,fotos)
+    VALUES('gal1b','Apartamento','Rua Galeria','10','Cambuí','Campinas',1600000,90,'imobiliaria','novo',?)`, JSON.stringify(['https://exemplo.com/a.jpg', 'https://exemplo.com/extra.jpg']));
+  const gal = ok(await req('GET', '/api/mercado/lista?cat=apartamentos&min=0&rua=galeria&ord=menor'), 'lista com álbum de fotos');
+  const g10 = gal.itens.find((x) => x.numero === '10'), g20 = gal.itens.find((x) => x.numero === '20');
+  assert.equal(g10.foto, f3[0]); assert.deepEqual(g10.fotos, [...f3, 'https://exemplo.com/extra.jpg'], 'junta as fotos dos anúncios iguais, sem repetir');
+  assert.equal(g20.fotos.length, 10, 'no máximo 10 fotos por cartão'); assert.equal(g20.foto, f12[0]); assert.equal(g20.fotos[9], f12[9]);
+  const galR = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos&min=0&rua=galeria&sem_capas=1'), 'resumo da rua da galeria');
+  assert.equal(galR.total, gal.total, 'resumo e lista batem na rua da galeria');
+
+
 
   srv.close();
   console.log('\nMercado: tudo certo.');
