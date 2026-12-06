@@ -10,6 +10,7 @@ const NOME = cfg.BLOG_NOME;
 // Lidos a cada página: uma legenda gravada que não cita a marca (ex.: "pela imobiliária inteligência") não entra.
 const pub = require('../catalogo-publico');
 const { enderecoEscritorio, htmlRodape, atendimentoHouse, ehHouse } = require('../portal/endereco-escritorio');
+const { footerCasa } = require('../portal/rodape-casa');
 const { urlPublica, semFoto } = require('./capas');
 const clienteDe = () => pub.clienteVisivel();
 const empresaDe = () => pub.empresaVisivel();
@@ -134,12 +135,28 @@ ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('
 </header>
 <main id="conteudo">${corpo}</main>
 ${formularioDeContato(req)}
-<footer class="rodape">
+${ehHouse() ? footerCasa({
+    logo: require('../tema').logo(clienteDe(), 'casa-rodape-logo'),
+    nome: empresaDe(),
+    nav: [
+      { href: '/imoveis', rotulo: 'Imóveis à venda' },
+      { href: '/fale-conosco', rotulo: 'Fale Conosco' },
+      { href: '/sobre', rotulo: `Sobre a ${clienteDe()}` },
+      { href: '#contato', rotulo: `Fale com a ${clienteDe()}` },
+      { href: '/blog/rss.xml', rotulo: 'RSS' },
+    ],
+    legal: [
+      { href: '/privacidade', rotulo: 'Privacidade e seus dados' },
+      { href: '/termos', rotulo: 'Termos de uso' },
+    ],
+    disclaimer: 'Os textos deste blog são informativos e não substituem a orientação de arquiteto, engenheiro, advogado ou contador. Salvo indicação na legenda da capa, as capas são imagens ilustrativas geradas por IA.',
+    aviso: require('../portal/marca-oportunidades').avisoRodape(),
+  }) : `<footer class="rodape">
   <div><p class="rodape-n">${require('../tema').logo(clienteDe(), 'rodape-logo')}${esc(empresaDe())}</p><p>Imobiliária de venda em Campinas, SP.${process.env.BLOG_CRECI ? ` CRECI ${esc(process.env.BLOG_CRECI)}.` : ''}</p>${htmlRodape(esc, 'rodape-end')}</div>
   <nav aria-label="${esc(clienteDe())}"><a href="/imoveis">Imóveis à venda</a><a href="/fale-conosco">Fale Conosco</a><a href="#contato" data-motivo="duvida">Fale com a ${esc(clienteDe())}</a><a href="/blog/rss.xml">RSS</a><a href="/privacidade">Privacidade e seus dados</a><a href="/termos">Termos de uso</a></nav>
   <p class="rodape-p">Os textos deste blog são informativos e não substituem a orientação de arquiteto, engenheiro, advogado ou contador. Salvo indicação na legenda da capa, as capas são imagens ilustrativas geradas por IA.</p>
   ${require('../portal/marca-oportunidades').avisoRodape()}
-</footer>
+</footer>`}
 <script src="/blog-assets/blog.js" defer></script>
 </body></html>`;
 }
