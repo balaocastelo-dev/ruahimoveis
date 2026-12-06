@@ -63,6 +63,7 @@ router.get('/imoveis/revista', async (req, res) => {
   const artigos = tenant.semCaixa(await require('../blog/diario').listar().catch(() => []));
   html(res, versoes.paginaRevista(req, await fonte.noAr(), artigos), 200, { csp: CSP_REVISTA });
 });
+router.get('/imoveis/revista.pdf', (req, res) => require('../portal/revista-pdf').servir(req, res));
 router.get('/imoveis/signature', (req, res) => html(res, versoes.paginaSignature(req, dados.imoveisAVenda(), clube.membro(req)), 200, { privado: true }));
 router.get('/imoveis/signature/:codigo', (req, res, next) => {
   const cod = String(req.params.codigo).toUpperCase();
