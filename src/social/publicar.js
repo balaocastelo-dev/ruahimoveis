@@ -23,7 +23,7 @@ const confereAssinatura = (id, versao, s) => { const e = assinatura(id, versao);
 /** Endereço público da arte (a Meta e o Google buscam a imagem nele). */
 const arteUrl = (post, n, formato = 'feed', completo = true) => `${completo ? base() : ''}/social/arte/${post.id}/${n}.jpg?f=${formato}&v=${post.versao}&s=${assinatura(post.id, post.versao)}`;
 /** Link rastreado (conta o clique e marca a origem do cliente): /r/<id><letra da rede>. */
-const LETRA = { instagram: 'i', facebook: 'f', google: 'g', threads: 'h', linkedin: 'n', telegram: 't' };
+const LETRA = { instagram: 'i', facebook: 'f', google: 'g', threads: 'h', linkedin: 'n', telegram: 't' , pinterest: 'p' };
 const linkRastreado = (post, rede) => `${base()}/r/${post.id}${LETRA[rede] || ''}`;
 
 const semTelefone = (t) => String(t || '').replace(/(\+?55\s*)?\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4}/g, '').replace(/[ \t]+\n/g, '\n');
@@ -104,9 +104,10 @@ async function publicar(post, { forcar = false } = {}) {
         else if (rede === 'threads') r = await R.publicarThreads(conta, { imagens: imagensFacebook, texto: R.textoThreads(L.google, linkRastreado(post, 'threads')) });
         else if (rede === 'linkedin') r = await LI.publicar(conta, { imagens: imagensFacebook, texto: LI.texto({ resumo: L.google, link: linkRastreado(post, 'linkedin'), tags }), alt: post.titulo });
         else if (rede === 'google') r = await R.publicarGoogle(conta, { imagem: arteUrl(post, 0, 'google'), resumo: L.google, link: linkRastreado(post, 'google') });
+        else if (rede === 'pinterest') r = await R.pinterest.publicar(conta, { post, v, imagem: imagensFacebook[0], legenda: L.google, tags: String(tags || '').split(' ').filter(Boolean).slice(0, 6).join(' '), link: linkRastreado(post, 'pinterest'), alt: (slidesDe(post)[0] || {}).alt || null });
         else if (rede === 'telegram') r = await R.publicarTelegram(conta, { imagens: imagensFeed, legenda: L.telegram });
         else throw new Error(`Rede não suportada: ${rede}`);
-        res[rede] = { ok: true, id: r.id, url: r.url, em: tempo.local(), conta: conta.nome };
+        res[rede] = { ok: true, id: r.id, url: r.url, em: tempo.local(), conta: conta.nome, ...(r.pulado ? { pulado: r.pulado } : {}) };
         run('UPDATE social_contas SET ultimo_erro=NULL WHERE id=?', conta.id);
       } catch (e) {
         res[rede] = { ok: false, erro: e.message, em: tempo.local(), tentativas: tent };

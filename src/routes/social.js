@@ -95,7 +95,7 @@ api.get('/social/posts/:id', async (req, res) => {
     story: P.arteUrl(p, 0, 'story', false),
     textos: P.textosDe(p),
     alt: (P.slidesDe(p)[0] || {}).alt || null,
-    previas: ((L) => ({ ...L, threads: R.textoThreads(L.google, P.linkRastreado(p, 'threads')) }))(P.legendas(p, legenda, tags, v)),
+    previas: ((L) => ({ ...L, threads: R.textoThreads(L.google, P.linkRastreado(p, 'threads')) , pinterest: L.google }))(P.legendas(p, legenda, tags, v)),
     existe: !!v,
     cliques: all('SELECT rede, count(*) n FROM social_cliques WHERE post_id=? GROUP BY rede', p.id),
   });
@@ -253,7 +253,9 @@ api.put('/social/ajustes', gestor, (req, res) => {
 // LinkedIn (Página da empresa): rotas próprias em routes/social-linkedin.js (antes das rotas genéricas de conta)
 const LIN = require('./social-linkedin');
 LIN.api(api);
-api.get('/social/contas', (req, res) => res.json({ contas: R.contas({ todas: true }), disponivel: R.disponivel(), retorno: { meta: R.retorno('meta'), google: R.retorno('google') } }));
+const PIN = require('../social/redes/pinterest'); // Pinterest: src/social/redes/pinterest.js
+PIN.rotasApi(api, { gestor, audit, falha });
+api.get('/social/contas', (req, res) => res.json({ contas: R.contas({ todas: true }), disponivel: R.disponivel(), retorno: { meta: R.retorno('meta'), google: R.retorno('google'), pinterest: R.retorno('pinterest') } }));
 require('../social/redes/threads').montarApi({ api, gestor }); // Threads (src/social/redes/threads.js)
 api.get('/social/conectar/:rede', gestor, (req, res) => {
   const d = R.disponivel();
@@ -295,6 +297,7 @@ api.delete('/social/contas/:id', gestor, (req, res) => {
 // =================================================================== público
 const publico = express.Router();
 LIN.publico(publico);
+PIN.rotasPublico(publico, { A, audit });
 
 // a arte (endereço assinado: só abre com a assinatura certa, para não dar para varrer as publicações)
 publico.get('/social/arte/:id/:n.jpg', async (req, res) => {
@@ -317,9 +320,9 @@ publico.get('/social/arte/:id/:n.jpg', async (req, res) => {
 });
 
 // link rastreado: /r/123i (Instagram), /r/123f (Facebook), /r/123g (Google), /r/123h (Threads), /r/123n (LinkedIn), /r/123t (Telegram)
-const REDE = { i: 'instagram', f: 'facebook', g: 'google', h: 'threads', n: 'linkedin', l: 'links', t: 'telegram' };
+const REDE = { i: 'instagram', f: 'facebook', g: 'google', h: 'threads', n: 'linkedin', l: 'links', t: 'telegram' , p: 'pinterest' };
 publico.get('/r/:cod', (req, res) => {
-  const m = String(req.params.cod).match(/^(\d{1,9})([ifglhnt]?)$/);
+  const m = String(req.params.cod).match(/^(\d{1,9})([ifglhntp]?)$/);
   const p = m && one('SELECT id, tipo, link FROM social_posts WHERE id=?', Number(m[1]));
   if (!p || !p.link || !p.link.startsWith('/')) return res.redirect(302, '/imoveis');
   const rede = REDE[m[2]] || 'redes';

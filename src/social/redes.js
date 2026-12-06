@@ -38,6 +38,7 @@ function disponivel() {
     google: !!(cfg.GOOGLE_CLIENT_ID && cfg.GOOGLE_CLIENT_SECRET),
     threads: require('./redes/threads').disponivel(),
     telegram: true,
+    pinterest: require('./redes/pinterest').disponivel(),
     demonstracao: demonstracao(),
   };
 }
@@ -219,4 +220,5 @@ module.exports = {
   testarTelegram: telegram.testar, conectarTelegram: telegram.conectar, publicarTelegram: telegram.publicar,
   prepararTelegram: telegram.prepararCalendario,
 };
+module.exports.pinterest = new Proxy({}, { get: (_, k) => require('./redes/pinterest')[k] }); // Pinterest: src/social/redes/pinterest.js
 module.exports.estado = estado; // state assinado do OAuth (usado pelo LinkedIn)

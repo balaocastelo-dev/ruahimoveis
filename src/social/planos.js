@@ -52,9 +52,9 @@ function plano() {
   return p;
 }
 
-const REDES = ['instagram', 'facebook', 'google', 'threads', 'linkedin', 'telegram'];
+const REDES = ['instagram', 'facebook', 'google', 'threads', 'linkedin', 'telegram', 'pinterest'];
 // redes novas entram desligadas até a conta conectar; o LinkedIn liga sozinho ao conectar a Página
-const PADRAO = { modo: 'automatico', pausado: false, redes: { instagram: true, facebook: true, google: true, threads: false, linkedin: false, telegram: false }, tipos: { imovel: true, blog: true, revista: true, bairro: true } };
+const PADRAO = { modo: 'automatico', pausado: false, redes: { instagram: true, facebook: true, google: true, threads: false, linkedin: false, telegram: false , pinterest: false }, tipos: { imovel: true, blog: true, revista: true, bairro: true } };
 
 /** Ajustes da tela (modo de aprovação, pausa, redes e tipos ligados). */
 function ajustes() {
