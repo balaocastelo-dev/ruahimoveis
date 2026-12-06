@@ -44,8 +44,9 @@ function chave(q = {}) {
 function fotoDoHero(fundo) {
   if (!fundo || !fundo.src || !String(fundo.src).startsWith('/temas/')) return '';
   const webp = fundo.webp || '';
+  const media = fundo.webpSempre ? '' : ' media="(min-width: 1400px) and (min-resolution: 1.25dppx), (min-width: 2000px)"';
   return `<div class="v-abrir-foto" aria-hidden="true"><picture>
-    ${webp ? `<source type="image/webp" srcset="${esc(webp)}" media="(min-width: 1400px) and (min-resolution: 1.25dppx), (min-width: 2000px)">` : ''}
+    ${webp ? `<source type="image/webp" srcset="${esc(webp)}"${media}>` : ''}
     <img src="${esc(fundo.src)}"${fundo.srcsetJpeg || fundo.srcset ? ` srcset="${esc(fundo.srcsetJpeg || fundo.srcset)}"` : ''} sizes="100vw" alt="" width="${fundo.largura || 3840}" height="${fundo.altura || 2160}" fetchpriority="high" decoding="async">
   </picture></div>`;
 }

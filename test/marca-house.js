@@ -41,12 +41,14 @@ assert.ok(logo.includes('aria-label="House Gestão Imobiliária"'), logo.slice(0
   assert.equal(og.height, 630);
   console.log('ok · arquivos do tema, Archivo, cores, SVG com PNG embutido, og 1200×630');
 
-  const { FUNDOS, SEQUENCIA, fundoAgora } = require('../src/portal/fundos');
+  const { FUNDOS, SEQUENCIA, fundoAgora, indiceCapaHouse } = require('../src/portal/fundos');
   assert.equal(SEQUENCIA.includes('house'), false, 'o hero da House não entra na rotação');
   const fundo = fundoAgora('', 'House');
   assert.equal(fundo.id, 'house');
-  assert.ok(fundo.src.includes('/temas/house/hero-1920.jpg'));
+  const nn = String(indiceCapaHouse() + 1).padStart(2, '0');
+  assert.ok(fundo.src.includes(`/temas/house/capa/capa-${nn}.jpg`), fundo.src);
   assert.ok(FUNDOS.house.propria);
+  assert.ok(FUNDOS.house.src.includes('hero-1920.jpg'), 'laranja segue como fallback do tema');
 
   const paginas = require('../src/portal/paginas');
   const req = { path: '/imoveis', query: {}, protocol: 'https', get: () => 'house.corretordofuturo.app', hostname: 'localhost' };
@@ -59,12 +61,13 @@ assert.ok(logo.includes('aria-label="House Gestão Imobiliária"'), logo.slice(0
 
   const vitrine = paginas.paginaVitrine(req, []);
   assert.ok(vitrine.includes('class="v-abrir-foto"'), 'falta o hero da House');
-  assert.ok(vitrine.includes('hero-1920.jpg'));
+  assert.ok(vitrine.includes(`/temas/house/capa/capa-${nn}.jpg`));
+  assert.ok(vitrine.includes(`capa-${nn}-2560.jpg`));
   assert.ok(vitrine.includes('rel="preload"'));
   assert.ok(vitrine.includes('fetchpriority="high"'));
   assert.ok(!vitrine.includes('hero-3840'));
   assert.ok(!vitrine.includes('[object Object]'));
-  console.log('ok · home traz logo e og; vitrine usa o hero laranja da House');
+  console.log('ok · home traz logo e og; vitrine usa a capa do dia da House');
 
   const { execFileSync } = require('child_process');
   const raiz = path.join(__dirname, '..');
@@ -77,7 +80,7 @@ process.env.TEMA = 'lumen';
 process.env.CLIENTE_NOME = 'Lumen';
 const paginas = require(${JSON.stringify(path.join(raiz, 'src/portal/paginas.js'))});
 const html = paginas.paginaVitrine({ path: '/imoveis', query: {}, protocol: 'https', get: () => 'lumen.corretordofuturo.app' }, []);
-if (html.includes('/temas/house/') || html.includes('hero-1920.jpg')) process.exit(2);
+if (html.includes('/temas/house/')) process.exit(2);
 `], { cwd: raiz, encoding: 'utf8' });
   console.log('ok · outro tema não recebe o hero nem o og da House');
 })().catch((e) => { console.error(e); process.exit(1); });

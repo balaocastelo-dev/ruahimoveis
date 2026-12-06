@@ -28,7 +28,8 @@ const FUNDOS = {
     posicao: 'right center',
     propria: true,
   },
-  // Gradiente da marca House. Não entra na rotação: só o tema house usa.
+  // Laranja da marca, só como fallback visual (CSS) se a foto do dia falhar.
+  // O hero da vitrine HOUSE é o rodízio diário em fundoHouse(), não esta entrada.
   house: {
     lugar: 'House Gestão Imobiliária',
     src: '/temas/house/hero-1920.jpg?v=1',
@@ -39,6 +40,59 @@ const FUNDOS = {
     propria: true,
   },
 };
+
+// Capa do dia na vitrine HOUSE. 6/12/2026 = foto 1, e assim por diante, em America/Sao_Paulo.
+// Arquivos em public/temas/house/capa/ (1920 e 2560, JPEG e WebP). Altura é a da versão 2560.
+const CAPA_HOUSE_INICIO = '2026-12-06';
+const CAPAS_HOUSE = [
+  { codigo: 'CA000241', altura: 1539 },
+  { codigo: 'TE000278', altura: 1920 },
+  { codigo: 'CA000162', altura: 1920 },
+  { codigo: 'AP000127', altura: 1149 },
+  { codigo: 'CA000217', altura: 1889 },
+  { codigo: 'CA000355', altura: 1920 },
+  { codigo: 'CA000474', altura: 1439 },
+  { codigo: 'AP000094', altura: 1979 },
+  { codigo: 'CA000123', altura: 1920 },
+  { codigo: 'CA000063', altura: 1920 },
+];
+
+function dataEmSaoPaulo(agora) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(agora));
+}
+
+/** Índice 0–9 da capa do dia (0 = foto 1, CA000241). */
+function indiceCapaHouse(agora = Date.now()) {
+  const hoje = dataEmSaoPaulo(agora);
+  const dias = (Date.parse(`${hoje}T00:00:00Z`) - Date.parse(`${CAPA_HOUSE_INICIO}T00:00:00Z`)) / 86400000;
+  return ((Math.trunc(dias) % CAPAS_HOUSE.length) + CAPAS_HOUSE.length) % CAPAS_HOUSE.length;
+}
+
+/** Papel de parede do dia da vitrine HOUSE. `agora` entra nos testes. */
+function fundoHouse(agora = Date.now()) {
+  const i = indiceCapaHouse(agora);
+  const capa = CAPAS_HOUSE[i];
+  const n = String(i + 1).padStart(2, '0');
+  const v = '1';
+  const base = `/temas/house/capa/capa-${n}`;
+  return {
+    id: 'house',
+    lugar: 'House Gestão Imobiliária',
+    src: `${base}.jpg?v=${v}`,
+    srcset: `${base}.webp?v=${v} 1920w, ${base}-2560.webp?v=${v} 2560w`,
+    srcsetJpeg: `${base}.jpg?v=${v} 1920w, ${base}-2560.jpg?v=${v} 2560w`,
+    webp: `${base}.webp?v=${v} 1920w, ${base}-2560.webp?v=${v} 2560w`,
+    webpSempre: true,
+    largura: 2560,
+    altura: capa.altura,
+    posicao: 'center center',
+    propria: true,
+    indice: i + 1,
+    codigo: capa.codigo,
+  };
+}
 // ordem em que as novas imobiliárias recebem uma foto (o Castelo entra só se PORTAL_FUNDO=castelo)
 const SEQUENCIA = ['taquaral', 'skyline', 'jequitibas', 'noite', 'catedral', 'estacao', 'cambui', 'carlosgomes', 'convivencia', 'bentoquirino'];
 
@@ -82,7 +136,7 @@ const MINUTOS = Number.isFinite(Number(process.env.PORTAL_FUNDO_MINUTOS)) ? Numb
 function fundoAgora(id, cliente, agora = Date.now()) {
   // A L7 tem foto própria no hero. A rotação de Campinas não troca essa escolha.
   if (require('../config').TEMA === 'l7inteligencia') return fundoDe('l7', cliente);
-  if (require('../config').TEMA === 'house') return fundoDe('house', cliente);
+  if (require('../config').TEMA === 'house') return fundoHouse(agora);
   if (id && FUNDOS[id]) return fundoDe(id, cliente);
   if (!(MINUTOS > 0)) return fundoDe(null, cliente);
   let h = 0; for (const c of String(cliente || '')) h = (h * 31 + c.codePointAt(0)) >>> 0;
@@ -90,4 +144,4 @@ function fundoAgora(id, cliente, agora = Date.now()) {
   return fundoDe(SEQUENCIA[(h + passo) % SEQUENCIA.length], cliente);
 }
 
-module.exports = { FUNDOS, SEQUENCIA, MINUTOS, fundoDe, fundoAgora, proximoFundo };
+module.exports = { FUNDOS, SEQUENCIA, MINUTOS, CAPAS_HOUSE, CAPA_HOUSE_INICIO, indiceCapaHouse, fundoHouse, fundoDe, fundoAgora, proximoFundo };
