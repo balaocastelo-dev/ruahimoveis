@@ -1669,7 +1669,7 @@ body.embutido h1{font-size:26px;margin-top:0}
 /* Google Ads · "Anunciar no Google" (public/ads.js) */
 .modal.ads-modal{max-width:1040px}
 .ads-grade{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px}
-@media (max-width:820px){.ads-grade{grid-template-columns:1fr}}
+@media (max-width:820px){.ads-grade{grid-template-columns:1fr}.ads-grade>div:last-child{order:-1}}
 .ads-lista{display:grid;gap:6px}
 .ads-campo{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center}
 .ads-campo textarea{resize:vertical;min-height:44px}

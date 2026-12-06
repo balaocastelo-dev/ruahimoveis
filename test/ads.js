@@ -63,6 +63,10 @@ for (const im of casos) {
   assert.ok(l.negativas.includes('comprar') && !l.negativas.includes('aluguel'), 'aluguel nega compra');
   assert.ok(l.palavras.every((p) => /alug/.test(p.texto)), 'aluguel: palavras de aluguel');
   assert.ok(l.titulos.includes('Aluguel R$ 3.500/mês'), 'preço do aluguel exato');
+  // a pesquisa (CSV) só entra no nível da cidade se não trouxer o nome de outro bairro
+  const pr = G.gerar({ codigo: 'AP000446', tipo: 'Apartamento', bairro: 'Jardim Proença', cidade: 'Campinas', quartos: 2, valor: 1150000 }, { slug: 'x' }, BASE);
+  assert.ok(!pr.palavras.some((p) => /cambu|nova europa|centro|bonfim/.test(p.texto)), pr.palavras.map((p) => p.texto).join(' | '));
+  assert.ok(!pr.negativas.includes('vaga'), '"vaga" nunca é negativa (2 vagas de garagem)');
   // venda_locacao sem pedido = venda; locação sem valor de aluguel cai para venda
   assert.equal(G.gerar(ap, { slug: 'x' }, BASE).negocio, 'venda');
   assert.equal(G.gerar({ ...ap, valor_locacao: null }, { slug: 'x' }, BASE, { negocio: 'locacao' }).negocio, 'venda');

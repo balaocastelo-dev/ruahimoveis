@@ -159,7 +159,9 @@ function palavrasChave(im, negocio) {
     const casaTipo = k.includes(kt);
     const casaLugar = (bairro && k.includes(chave(bairro))) || (cond && k.includes(chave(cond)));
     const casaNegocio = venda ? !/alug|locac/.test(k) : /alug|locac/.test(k);
-    const casaCidade = cidade && k.includes(chave(cidade));
+    // nível da cidade: só se não sobrar o nome de OUTRO bairro ("apartamento cambuí campinas" não serve para o Proença)
+    const conhecidas = new Set([...chave(`${tipo} ${tipos} ${cidade} ${bairro} ${cond || ''}`).split(' '), ...GENERICAS]);
+    const casaCidade = cidade && k.includes(chave(cidade)) && k.split(' ').every((w) => conhecidas.has(w) || /^\d+$/.test(w));
     const corresp = /exata/i.test(linha.correspondencia || '') ? 'EXACT' : 'PHRASE';
     if (casaTipo && casaNegocio && casaLugar) add(termo, corresp);
     else if (casaTipo && casaNegocio && casaCidade && daCidade < 4) { const n = lista.length; add(termo, corresp); if (lista.length > n) daCidade++; } // da pesquisa, no nível da cidade
@@ -168,6 +170,8 @@ function palavrasChave(im, negocio) {
   return lista.slice(0, 20);
 }
 
+const GENERICAS = ['a', 'as', 'o', 'os', 'em', 'no', 'na', 'de', 'do', 'da', 'para', 'com', 'venda', 'vendas', 'comprar', 'compra', 'alugar', 'aluguel', 'locacao',
+  'alto', 'padrao', 'luxo', 'condominio', 'condominios', 'fechado', 'fechados', 'novo', 'novos', 'pronto', 'morar', 'quartos', 'quarto', 'suite', 'suites', 'imovel', 'imoveis', 'sp'];
 const NEGATIVAS_BASE = [
   'grátis', 'gratis', 'emprego', 'vagas de emprego', 'trabalhe conosco', 'curso', 'concurso', 'creci curso', 'estágio',
   'planta baixa', 'desenho', 'maquete', 'decoração', 'reforma', 'pintura', 'móveis', 'material de construção',
