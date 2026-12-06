@@ -32,6 +32,25 @@ function logoDoTema(base) {
   return fs.existsSync(arq) ? `${base}/temas/${tema}/logo.svg` : null;
 }
 
+/** A imobiliária em dados estruturados (RealEstateAgent): só o que já é público no rodapé. */
+function agenteJson(base, cidades = []) {
+  const nome = empresaVisivel();
+  const r = tenant.rodape();
+  const configurado = r.modo === 'configurado';
+  const tel = configurado ? soDigitos(r.telefone) : '';
+  const logo = logoDoTema(base);
+  return {
+    '@type': 'RealEstateAgent', '@id': `${base}/sobre#imobiliaria`, name: nome, url: base,
+    ...(logo ? { logo, image: logo } : {}),
+    ...(tel ? { telephone: `+55${tel}` } : {}),
+    ...(configurado && r.creci ? { identifier: { '@type': 'PropertyValue', propertyID: 'CRECI', value: r.creci } } : {}),
+    ...(configurado && r.cnpj ? { taxID: r.cnpj } : {}),
+    areaServed: (cidades.length ? cidades.slice(0, 8) : ['Campinas']).map((c) => ({ '@type': 'City', name: c })),
+    address: { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' },
+    knowsLanguage: 'pt-BR',
+  };
+}
+
 function paginaSobre(req, { imoveis = [], bairros = [], artigos = [] } = {}) {
   const base = paginas.urlBase(req);
   const nome = empresaVisivel();
@@ -54,17 +73,7 @@ function paginaSobre(req, { imoveis = [], bairros = [], artigos = [] } = {}) {
   if (cidades.length) dados.push(['Cidades com imóveis no portal', esc(cidades.slice(0, 8).join(', '))]);
   dados.push(['Endereço dos imóveis', 'O endereço exato é informado pelo corretor no atendimento.']);
 
-  const logo = logoDoTema(base);
-  const agente = {
-    '@type': 'RealEstateAgent', '@id': `${base}/sobre#imobiliaria`, name: nome, url: base,
-    ...(logo ? { logo, image: logo } : {}),
-    ...(tel ? { telephone: `+55${tel}` } : {}),
-    ...(configurado && r.creci ? { identifier: { '@type': 'PropertyValue', propertyID: 'CRECI', value: r.creci } } : {}),
-    ...(configurado && r.cnpj ? { taxID: r.cnpj } : {}),
-    areaServed: (cidades.length ? cidades.slice(0, 8) : ['Campinas']).map((c) => ({ '@type': 'City', name: c })),
-    address: { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' },
-    knowsLanguage: 'pt-BR',
-  };
+  const agente = agenteJson(base, cidades);
   const ld = [
     { '@context': 'https://schema.org', '@type': 'AboutPage', name: `Sobre a ${nome}`, url: `${base}/sobre`, inLanguage: 'pt-BR', description: descricao, mainEntity: { '@id': `${base}/sobre#imobiliaria` } },
     { '@context': 'https://schema.org', ...agente },
@@ -97,4 +106,4 @@ ${artigos.length ? '<li><a href="/blog">Blog</a>: casa, arquitetura, bem-estar e
   return paginas.casca(req, { titulo: `Sobre a ${nome} · imobiliária em Campinas`, descricao, caminho: '/sobre', ld, corpo, classe: 'p-pagina-legal' });
 }
 
-module.exports = { paginaSobre };
+module.exports = { paginaSobre, agenteJson, cidadesDe };

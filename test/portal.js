@@ -149,6 +149,8 @@ const ramo = http.createServer((req, res) => {
     const rb = await get('/robots.txt'); assert.ok(/Allow: \/imoveis/.test(rb.t));
     const sm = await get('/sitemap.xml'); assert.ok(sm.t.includes(`/imoveis/${modelo.slug}`)); console.log('ok · robots e sitemap incluem o portal');
     const sb = await get('/sobre'); assert.ok(sb.s === 200 && /<h1>Sobre a /.test(sb.t) && /"@type":"RealEstateAgent"/.test(sb.t) && sm.t.includes('/sobre<'), '/sobre responde com dados estruturados'); console.log('ok · /sobre no ar e no sitemap');
+    const vitSeo = await get('/imoveis'); assert.ok(/"@type":"RealEstateAgent"/.test(vitSeo.t) && /"@type":"WebSite"/.test(vitSeo.t) && /hreflang="pt-BR"/.test(vitSeo.t) && !/"url":""/.test(vitSeo.t), 'abertura com imobiliária e site em JSON-LD, hreflang e sem url vazia'); console.log('ok · abertura com RealEstateAgent, WebSite e hreflang');
+    const fch = await get('/imoveis/' + modelo.slug); assert.ok(/<title>[^<]*\(CA9001\)[^<]*<\/title>/.test(fch.t) && !/"url":""/.test(fch.t), 'título da ficha leva o código e o vendedor tem url'); console.log('ok · título único na ficha (com o código)');
     console.log('\nPortal OK');
     fs.rmSync(PASTA_FOTOS, { recursive: true, force: true });
     process.exit(0);
