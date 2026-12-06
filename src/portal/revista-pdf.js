@@ -1,10 +1,8 @@
-// PDF da revista do portal (/imoveis/revista.pdf).
+// PDF da revista do portal (/imoveis/revista.pdf) — 50 páginas A4.
 //
-// Prefere um PDF já gerado (Vercel Blob, depois cache em memória e /tmp) e
-// regenera no máximo uma vez por dia no cron, ou na hora se o arquivo ainda
-// não existir. As fotos vêm da origem pública (Blob da PR #47), nunca do ProLiant.
-// Só entra o contato oficial da imobiliária (rodapé do site). Sem telefone de
-// proprietário, sem rua, número ou CEP.
+// Prefere o PDF pré-gerado no Vercel Blob (cron diário). Se ainda não existir,
+// gera na hora e guarda em cache. Fotos vêm do Blob (PR #47), nunca do ProLiant.
+// Só o contato oficial da imobiliária. Sem telefone de proprietário e sem endereço.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,12 +16,12 @@ const tenant = require('../tenant');
 const dados = require('./dados');
 const fonte = require('./fonte');
 const { urlFotoExterna } = require('./fotos-origem');
-const { montarEdicao } = require('./revista');
+const { montarEdicao, idsFotos, N_DESTAQUES, N_SIMPLES, FOTOS_MIN, FOTOS_DESTAQUE, PAGINAS_EDICAO } = require('./revista');
 const { empresaVisivel } = require('../catalogo-publico');
 
 const A4 = [595.28, 841.89];
-const M = 32; // margem pequena (~11 mm)
-const CAB = 26; // cabeçalho de tamanho padrão
+const M = 38;
+const CAB = 24;
 const CAL = '#FBFAF8';
 const GRAFITE = '#23272B';
 const PEDRA = '#6E6C67';
@@ -31,61 +29,32 @@ const LINHA = '#E7E3DC';
 const OURO = '#A8823C';
 const OURO_ESC = '#86672C';
 const FONTS = path.join(__dirname, 'fonts');
-const PASTA_TMP = path.join(os.tmpdir(), 'revista-pdf');
+const PASTA_TMP = path.join(os.tmpdir(), 'revista-pdf-v2');
+const VERSAO_BLOB = 'v2';
 
 function urlPublica() {
   return String(process.env.PORTAL_URL || process.env.BLOG_URL || cfg.PUBLIC_URL || cfg.BASE_URL || '').replace(/\/+$/, '');
 }
-
 function fmtTel(v) {
   const n = String(v || '').replace(/\D/g, '').replace(/^55/, '');
   if (n.length === 11) return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
   if (n.length === 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
   return n;
 }
-
-function reais(v) {
-  return v ? `R$ ${Math.round(v).toLocaleString('pt-BR')}` : 'Valor sob consulta';
-}
-
-function metros(v) {
-  return v ? `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} m²` : null;
-}
-
-function plural(n, um, varios) {
-  return `${n} ${n === 1 ? um : varios}`;
-}
-
-function specs(im) {
-  const s = [];
-  const area = im.area_util || im.area_total;
-  if (area) s.push(metros(area));
-  if (im.quartos) s.push(plural(im.quartos, 'quarto', 'quartos'));
-  if (im.suites) s.push(plural(im.suites, 'suíte', 'suítes'));
-  if (im.vagas) s.push(plural(im.vagas, 'vaga', 'vagas'));
-  return s;
-}
-
-function lugar(im) {
-  return [im.bairro, im.cidade].filter(Boolean).join(', ');
-}
-
 function contatoOficial() {
   const r = tenant.rodape() || {};
   const tel = r.telefone || cfg.WHATSAPP_CLIENTE || '';
   const dig = String(tel).replace(/\D/g, '').replace(/^55/, '');
-  const wa = dig ? `https://wa.me/55${dig}` : null;
   return {
     nome: r.modo === 'configurado' ? (r.nome || empresaVisivel()) : empresaVisivel(),
     creci: r.creci || process.env.BLOG_CRECI || '',
     cnpj: r.cnpj || '',
     telefone: tel,
     telefoneFmt: tel ? fmtTel(tel) : '',
-    whatsapp: wa,
+    whatsapp: dig ? `https://wa.me/55${dig}` : null,
     site: urlPublica(),
   };
 }
-
 function registrarFontes(doc) {
   const par = [
     ['Serifa', 'cormorant-regular.ttf'],
@@ -99,28 +68,24 @@ function registrarFontes(doc) {
     if (fs.existsSync(p)) doc.registerFont(nome, p);
   }
 }
-
 function temFonte(doc, nome) {
   try { doc.font(nome); return true; } catch { return false; }
 }
-
 function fonteOu(doc, preferida, reserva) {
   return temFonte(doc, preferida) ? preferida : reserva;
 }
-
-async function jpegDaFoto(buf, { largura = 1600, altura = 1200, qualidade = 72 } = {}) {
+async function jpegDaFoto(buf, { largura = 1400, altura = 1100, qualidade = 68 } = {}) {
   if (!buf || !buf.length) return null;
   try {
-    return await sharp(buf, { failOn: 'none' })
+    const out = await sharp(buf, { failOn: 'none' })
       .rotate()
       .resize({ width: largura, height: altura, fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: qualidade, mozjpeg: true, chromaSubsampling: '4:2:0' })
       .toBuffer();
-  } catch {
-    return null;
-  }
+    if (!out || out.length < 32) return null;
+    return out;
+  } catch { return null; }
 }
-
 async function bufferDaFoto(id) {
   if (id == null || id === '') return null;
   const f = dados.fotoPublica(id);
@@ -129,17 +94,14 @@ async function bufferDaFoto(id) {
     const url = urlFotoExterna(f.url_externa);
     if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) return null;
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
       const tipo = r.headers.get('content-type') || '';
       if (!r.ok || !/^image\//.test(tipo)) return null;
       return Buffer.from(await r.arrayBuffer());
-    } catch {
-      return null;
-    }
+    } catch { return null; }
   }
   try { return require('../services/conteudo').ler(f); } catch { return null; }
 }
-
 async function emLote(itens, n, fn) {
   const out = new Array(itens.length);
   let i = 0;
@@ -149,25 +111,9 @@ async function emLote(itens, n, fn) {
       out[k] = await fn(itens[k], k);
     }
   }
-  await Promise.all(Array.from({ length: Math.min(n, itens.length) || 1 }, () => worker()));
+  await Promise.all(Array.from({ length: Math.min(n, Math.max(itens.length, 1)) }, () => worker()));
   return out;
 }
-
-function idsFotosDoImovel(x, max = 2) {
-  const ids = [];
-  const visto = new Set();
-  const capa = x.pagina && x.pagina.capa && x.pagina.capa.foto;
-  for (const id of [capa, ...((x.imovel && x.imovel.fotos) || [])]) {
-    if (id == null || id === '') continue;
-    const k = String(id);
-    if (visto.has(k)) continue;
-    visto.add(k);
-    ids.push(id);
-    if (ids.length >= max) break;
-  }
-  return ids;
-}
-
 async function logoPng() {
   try {
     const url = cfg.LOGO_URL || '';
@@ -177,16 +123,19 @@ async function logoPng() {
     return await sharp(fs.readFileSync(arq), { density: 240 }).resize({ height: 72 }).png().toBuffer();
   } catch { return null; }
 }
-
 async function qrPng(url, tamanho = 220) {
   return QRCode.toBuffer(url, { type: 'png', margin: 0, width: tamanho, errorCorrectionLevel: 'M', color: { dark: GRAFITE, light: '#FFFFFF' } });
 }
-
 function blobPublico(caminho) {
   const base = String(process.env.FOTOS_BASE || require('./fotos-origem').PADRAO).replace(/\/+$/, '');
   return `${base}/${caminho.replace(/^\/+/, '')}`;
 }
-
+function caminhoBlob(chave) {
+  return `revista/${VERSAO_BLOB}/house-${chave}.pdf`;
+}
+function arquivoTmp(chave) {
+  return path.join(PASTA_TMP, `house-${chave}.pdf`);
+}
 async function lerBlob(caminho) {
   const url = blobPublico(caminho);
   try {
@@ -199,7 +148,6 @@ async function lerBlob(caminho) {
     return { buf, url };
   } catch { return null; }
 }
-
 async function enviarBlob(caminho, buf) {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (!token) return null;
@@ -228,88 +176,463 @@ async function enviarBlob(caminho, buf) {
   }
 }
 
-function caminhoBlob(chave) {
-  return `revista/house-${chave}.pdf`;
-}
-
-function arquivoTmp(chave) {
-  return path.join(PASTA_TMP, `house-${chave}.pdf`);
-}
-
-// ------------------------------------------------------------------ desenho
-function cabecalho(doc, edicao, pagina, fontes) {
-  const y = 14;
-  const L = M;
-  const R = doc.page.width - M;
-  doc.save();
-  doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
-    .text(`Revista ${edicao.cliente}`, L, y, { width: 280, lineBreak: false });
-  doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
-    .text(edicao.edicao, L, y, { width: R - L, align: 'right', lineBreak: false });
-  doc.moveTo(L, y + CAB - 8).lineTo(R, y + CAB - 8).strokeColor(LINHA).lineWidth(0.6).stroke();
-  doc.restore();
-  doc.x = L;
-  doc.y = y + CAB;
-}
-
-function rodapePagina(doc, n, total, fontes) {
-  const y = doc.page.height - 22;
-  const L = M;
-  const R = doc.page.width - M;
-  doc.save();
-  doc.moveTo(L, y - 6).lineTo(R, y - 6).strokeColor(LINHA).lineWidth(0.6).stroke();
-  doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
-    .text(String(n), L, y - 2, { width: R - L, align: 'center', lineBreak: false });
-  doc.restore();
+function fontesDe(doc) {
+  registrarFontes(doc);
+  return {
+    serifa: fonteOu(doc, 'Serifa', 'Times-Roman'),
+    serifaI: fonteOu(doc, 'Serifa-I', 'Times-Italic'),
+    serifaB: fonteOu(doc, 'Serifa-B', 'Times-Bold'),
+    texto: fonteOu(doc, 'Texto', 'Helvetica'),
+    textoM: fonteOu(doc, 'Texto-M', 'Helvetica-Bold'),
+  };
 }
 
 function desenharImagem(doc, buf, x, y, w, h) {
-  if (!buf) {
-    doc.save();
-    doc.rect(x, y, w, h).fill(LINHA);
-    doc.restore();
-    return;
-  }
+  if (!buf || !buf.length) return false;
   try {
-    doc.image(buf, x, y, { cover: [w, h], align: 'center', valign: 'center' });
-  } catch {
     doc.save();
-    doc.rect(x, y, w, h).fill(LINHA);
+    doc.rect(x, y, w, h).clip();
+    doc.image(buf, x, y, { cover: [w, h], align: 'center', valign: 'center' });
     doc.restore();
+    return true;
+  } catch {
+    try { doc.restore(); } catch { /* */ }
+    return false;
   }
 }
 
-async function gerarPdf(edicao, opts = {}) {
+function cabecalho(doc, edicao, fontes) {
+  const y = 16;
+  const L = M, R = A4[0] - M;
+  doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
+    .text(`Revista ${edicao.cliente}`, L, y, { width: 300, lineBreak: false });
+  doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
+    .text(edicao.edicao, L, y, { width: R - L, align: 'right', lineBreak: false });
+  doc.moveTo(L, y + CAB - 8).lineTo(R, y + CAB - 8).strokeColor(LINHA).lineWidth(0.6).stroke();
+}
+function rodape(doc, n, fontes) {
+  const y = A4[1] - 20;
+  const L = M, R = A4[0] - M;
+  doc.moveTo(L, y - 6).lineTo(R, y - 6).strokeColor(LINHA).lineWidth(0.6).stroke();
+  doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
+    .text(String(n), L, y - 2, { width: R - L, align: 'center', lineBreak: false });
+}
+function novaPagina(doc, estado, fontes, { capa = false, bleed = false } = {}) {
+  doc.addPage({ size: 'A4', margins: { top: 0, bottom: 0, left: 0, right: 0 } });
+  estado.pagina += 1;
+  doc.rect(0, 0, A4[0], A4[1]).fill(CAL);
+  if (!capa && !bleed) {
+    cabecalho(doc, estado.edicao, fontes);
+    rodape(doc, estado.pagina, fontes);
+  } else if (!capa) {
+    rodape(doc, estado.pagina, fontes);
+  }
+  return estado.pagina;
+}
+
+function textoCabe(doc, str, x, y, opts) {
+  const w = opts.width;
+  const h = opts.height;
+  const font = opts.font;
+  let size = opts.fontSize;
+  const min = opts.minSize || Math.max(8, size - 3);
+  doc.font(font);
+  while (size > min) {
+    doc.fontSize(size);
+    if (doc.heightOfString(str, { width: w, lineGap: opts.lineGap || 2, align: opts.align || 'left' }) <= h) break;
+    size -= 0.5;
+  }
+  let t = str;
+  doc.fontSize(size);
+  if (doc.heightOfString(t, { width: w, lineGap: opts.lineGap || 2, align: opts.align || 'left' }) > h) {
+    const words = t.split(/\s+/);
+    while (words.length > 8 && doc.heightOfString(words.join(' ') + '…', { width: w, lineGap: opts.lineGap || 2 }) > h) words.pop();
+    t = words.join(' ').replace(/[.,;:]*$/, '') + '…';
+  }
+  doc.fillColor(opts.color || GRAFITE).font(font).fontSize(size)
+    .text(t, x, y, { width: w, height: h, lineGap: opts.lineGap || 2, align: opts.align || 'left', ellipsis: true });
+}
+
+function blocoFicha(doc, item, x, y, w, fontes) {
+  const linhas = item.ficha || [];
+  let yy = y;
+  doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(7.5)
+    .text('FICHA TÉCNICA', x, yy, { width: w, characterSpacing: 0.8 });
+  yy += 14;
+  doc.moveTo(x, yy - 4).lineTo(x + Math.min(w, 90), yy - 4).strokeColor(OURO).lineWidth(0.8).stroke();
+  for (const it of linhas) {
+    doc.fillColor(PEDRA).font(fontes.texto).fontSize(8).text(it.rotulo, x, yy, { width: w * 0.42, lineBreak: false });
+    doc.fillColor(GRAFITE).font(fontes.textoM).fontSize(8).text(it.valor, x + w * 0.42, yy, { width: w * 0.58, lineBreak: false });
+    yy += 13;
+  }
+  return yy;
+}
+
+function blocoQr(doc, item, qr, x, y, fontes) {
+  if (qr) {
+    try { doc.image(qr, x, y, { fit: [72, 72] }); } catch { /* */ }
+  }
+  const tx = x + (qr ? 82 : 0);
+  doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
+    .text('Ver a ficha completa', tx, y + 16, { width: 200, link: item.href });
+  doc.fillColor(PEDRA).font(fontes.texto).fontSize(7.5)
+    .text(String(item.href || '').replace(/^https:\/\//, ''), tx, y + 30, { width: 200, link: item.href });
+}
+
+function kicker(doc, item, x, y, w, fontes) {
+  const lado = `${item.locacao ? 'Locação' : (item.signature ? 'Signature' : item.imovel.tipo)}  ·  ${item.lugar}`.toUpperCase();
+  doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
+    .text(lado, x, y, { width: w * 0.72, characterSpacing: 0.4 });
+  doc.fillColor(PEDRA).font(fontes.textoM).fontSize(8)
+    .text(item.codigo, x, y, { width: w, align: 'right' });
+}
+
+function precoETitulo(doc, item, x, y, w, fontes, { tituloSize = 22 } = {}) {
+  kicker(doc, item, x, y, w, fontes);
+  const yy = y + 16;
+  const tw = w * 0.68;
+  textoCabe(doc, item.titulo, x, yy, { width: tw, height: 52, font: fontes.serifaB, fontSize: tituloSize, lineGap: 1, color: GRAFITE });
+  doc.fillColor(OURO_ESC).font(fontes.serifaB).fontSize(15)
+    .text(item.preco.texto, x + tw, yy, { width: w - tw, align: 'right' });
+  return yy + 54;
+}
+
+async function carregarFotos(edicao, buffers) {
+  const ids = [];
+  const todos = [...(edicao.imoveis || []), ...(edicao.reserva || [])];
+  if (edicao.capa) todos.unshift(edicao.capa);
+  for (const it of todos) {
+    for (const id of (it.fotos || idsFotos({ imovel: it.imovel, pagina: it.pagina }))) ids.push(id);
+  }
+  const unicos = [...new Set(ids.map(String))];
+  await emLote(unicos, 8, async (id) => {
+    if (buffers.has(id)) return;
+    const bruto = await bufferDaFoto(id);
+    const jpg = await jpegDaFoto(bruto, { largura: 1400, altura: 1100, qualidade: 68 });
+    if (jpg) buffers.set(id, jpg);
+  });
+  const validas = (it) => (it.fotos || []).filter((id) => buffers.has(String(id)));
+  const ok = (it, min) => validas(it).length >= min;
+  const reserva = [...(edicao.reserva || [])];
+  let destaques = (edicao.destaques || []).filter((it) => ok(it, FOTOS_DESTAQUE));
+  let simples = (edicao.simples || []).filter((it) => ok(it, FOTOS_MIN));
+  const usados = new Set([...destaques, ...simples].map((i) => i.codigo));
+  const pega = (min) => {
+    const i = reserva.findIndex((it) => !usados.has(it.codigo) && ok(it, min));
+    if (i < 0) return null;
+    const it = reserva.splice(i, 1)[0];
+    usados.add(it.codigo);
+    return it;
+  };
+  while (destaques.length < N_DESTAQUES) {
+    const it = pega(FOTOS_DESTAQUE) || pega(FOTOS_MIN) || simples.shift();
+    if (!it) break;
+    it.destaque = true;
+    it.layout = 'destaque';
+    destaques.push(it);
+  }
+  while (simples.length < N_SIMPLES) {
+    const it = pega(FOTOS_MIN);
+    if (!it) break;
+    it.destaque = false;
+    it.layout = ['a', 'b', 'c', 'd'][simples.length % 4];
+    simples.push(it);
+  }
+  destaques = destaques.slice(0, N_DESTAQUES);
+  simples = simples.slice(0, N_SIMPLES);
+  for (const it of [...destaques, ...simples]) it.fotos = validas(it);
+  const imoveis = [...destaques, ...simples];
+  const capa = destaques[0] || imoveis[0] || edicao.capa;
+  return { ...edicao, destaques, simples, imoveis, capa, reserva };
+}
+
+function paginaCapa(doc, estado, fontes, foto, capa) {
+  novaPagina(doc, estado, fontes, { capa: true });
+  const W = A4[0], H = A4[1];
+  const fotoH = 470;
+  doc.save();
+  doc.rect(0, 0, W, fotoH).clip();
+  desenharImagem(doc, foto, 0, 0, W, fotoH);
+  doc.restore();
+  let y = fotoH + 18;
+  doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(9)
+    .text(estado.edicao.edicao.toUpperCase(), M, y, { width: W - 2 * M, align: 'center', characterSpacing: 1.2, lineBreak: false });
+  y += 18;
+  doc.fillColor(GRAFITE).font(fontes.serifaI).fontSize(42)
+    .text('Revista', M, y, { width: W - 2 * M, align: 'center' });
+  y = doc.y - 2;
+  doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(20)
+    .text(estado.edicao.cliente, M, y, { width: W - 2 * M, align: 'center' });
+  y = doc.y + 6;
+  doc.fillColor(PEDRA).font(fontes.serifaI).fontSize(11)
+    .text('Uma seleção da carteira, em Campinas e região.', M, y, { width: W - 2 * M, align: 'center' });
+  y = doc.y + 12;
+  doc.moveTo(M + 90, y).lineTo(W - M - 90, y).strokeColor(OURO).lineWidth(0.8).stroke();
+  y += 14;
+  doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
+    .text('NESTA EDIÇÃO', M, y, { width: W - 2 * M, align: 'center', characterSpacing: 1.0 });
+  y = doc.y + 8;
+  const dest = (estado.edicao.destaques || []).map((d, i) => `${String(i + 1).padStart(2, '0')}    ${d.titulo}`).join('\n');
+  const iw = 340;
+  doc.fillColor(GRAFITE).font(fontes.serifa).fontSize(12)
+    .text(dest || 'Seleção da carteira', (W - iw) / 2, y, { width: iw, align: 'left', lineGap: 5 });
+  if (capa) {
+    doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
+      .text(`Na capa: ${capa.titulo}`, M, H - 42, { width: W - 2 * M, align: 'center' });
+  }
+}
+
+function paginaEditorial(doc, estado, fontes) {
+  novaPagina(doc, estado, fontes);
+  const ed = estado.edicao;
+  const inner = A4[0] - 2 * M;
+  let y = 16 + CAB + 18;
+  doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
+    .text('CARTA DA EDIÇÃO', M, y, { width: inner, characterSpacing: 0.8 });
+  y += 18;
+  doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(28)
+    .text((ed.editorial && ed.editorial.titulo) || 'Carta da edição', M, y, { width: inner });
+  y = doc.y + 16;
+  for (const p of (ed.editorial && ed.editorial.paragrafos) || []) {
+    textoCabe(doc, p, M, y, { width: inner, height: 110, font: fontes.serifa, fontSize: 12, lineGap: 4, color: GRAFITE });
+    y += Math.min(110, doc.heightOfString(p, { width: inner, lineGap: 4 }) + 14);
+  }
+  y += 10;
+  doc.moveTo(M, y).lineTo(M + 50, y).strokeColor(OURO).lineWidth(1).stroke();
+  y += 16;
+  doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
+    .text('DESTAQUES', M, y, { width: inner, characterSpacing: 0.8 });
+  y += 16;
+  (ed.destaques || []).forEach((d, i) => {
+    doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(13)
+      .text(`${String(i + 1).padStart(2, '0')}    ${d.titulo}`, M, y, { width: inner * 0.72 });
+    doc.fillColor(PEDRA).font(fontes.texto).fontSize(9)
+      .text(`${d.lugar}  ·  ${d.codigo}`, M, y + 16, { width: inner * 0.72 });
+    doc.fillColor(OURO_ESC).font(fontes.serifaI).fontSize(11)
+      .text(d.preco.texto, M + inner * 0.72, y, { width: inner * 0.28, align: 'right' });
+    y += 40;
+  });
+  y += 8;
+  doc.fillColor(PEDRA).font(fontes.serifaI).fontSize(11)
+    .text(`E mais ${(ed.simples || []).length} imóveis, cada um em sua página, à venda e para locação.`, M, y, { width: inner });
+  doc.fillColor(PEDRA).font(fontes.serifaI).fontSize(12)
+    .text(`Equipe ${ed.cliente}`, M, A4[1] - 70, { width: inner });
+}
+
+function paginaDestaqueEsq(doc, estado, fontes, item, foto) {
+  novaPagina(doc, estado, fontes, { bleed: true });
+  const W = A4[0], H = A4[1];
+  desenharImagem(doc, foto, 0, 0, W, H - 28);
+  const faixa = 130;
+  doc.save();
+  doc.fillColor('#000000').fillOpacity(0.38).rect(0, H - faixa - 28, W, faixa).fill();
+  doc.restore();
+  const y = H - faixa - 10;
+  const selo = item.signature ? 'SIGNATURE' : (item.locacao ? 'LOCAÇÃO' : 'DESTAQUE');
+  doc.fillColor('#F3E6C5').font(fontes.textoM).fontSize(8)
+    .text(selo, M, y, { width: W - 2 * M, characterSpacing: 1.2 });
+  doc.fillColor('#FBFAF8').font(fontes.serifaB).fontSize(24)
+    .text(item.titulo, M, y + 16, { width: W - 2 * M - 40, lineGap: 2 });
+  doc.fillColor('#E7E3DC').font(fontes.texto).fontSize(9)
+    .text(`${item.lugar}  ·  ${item.codigo}`, M, y + 78, { width: W - 2 * M });
+  rodape(doc, estado.pagina, fontes);
+}
+
+function paginaDestaqueDir(doc, estado, fontes, item, fotos, qr) {
+  novaPagina(doc, estado, fontes);
+  const inner = A4[0] - 2 * M;
+  let y = 16 + CAB + 8;
+  const thumbs = fotos.slice(0, 5);
+  if (thumbs.length >= 3) {
+    const h1 = 168;
+    const gap = 6;
+    const w1 = Math.round(inner * 0.62);
+    const w2 = inner - w1 - gap;
+    const h2 = (h1 - gap) / 2;
+    desenharImagem(doc, thumbs[0], M, y, w1, h1);
+    desenharImagem(doc, thumbs[1], M + w1 + gap, y, w2, h2);
+    desenharImagem(doc, thumbs[2], M + w1 + gap, y + h2 + gap, w2, h2);
+    y += h1 + 8;
+    if (thumbs[3] || thumbs[4]) {
+      const ht = 86;
+      const n = [thumbs[3], thumbs[4]].filter(Boolean).length;
+      const wt = (inner - gap * (n - 1)) / n;
+      [thumbs[3], thumbs[4]].filter(Boolean).forEach((b, i) => desenharImagem(doc, b, M + i * (wt + gap), y, wt, ht));
+      y += ht + 14;
+    } else y += 8;
+  } else {
+    thumbs.forEach((b, i) => desenharImagem(doc, b, M, y + i * 120, inner, 112));
+    y += thumbs.length * 120 + 10;
+  }
+  y = precoETitulo(doc, item, M, y, inner, fontes, { tituloSize: 22 });
+  const textoW = inner * 0.62;
+  textoCabe(doc, item.texto, M, y, { width: textoW, height: 210, font: fontes.serifa, fontSize: 10.5, lineGap: 3, color: GRAFITE });
+  blocoFicha(doc, item, M + textoW + 16, y, inner - textoW - 16, fontes);
+  blocoQr(doc, item, qr, M, A4[1] - 110, fontes);
+}
+
+function paginaLayoutA(doc, estado, fontes, item, fotos, qr) {
+  novaPagina(doc, estado, fontes);
+  const inner = A4[0] - 2 * M;
+  let y = 16 + CAB + 10;
+  const heroH = 268;
+  desenharImagem(doc, fotos[0], M, y, inner, heroH);
+  y += heroH + 6;
+  const minis = fotos.slice(1, 5);
+  if (minis.length) {
+    const gap = 6, ht = 86;
+    const wt = (inner - gap * (minis.length - 1)) / minis.length;
+    minis.forEach((b, i) => desenharImagem(doc, b, M + i * (wt + gap), y, wt, ht));
+    y += ht + 14;
+  } else y += 10;
+  y = precoETitulo(doc, item, M, y, inner, fontes);
+  const tw = inner * 0.62;
+  textoCabe(doc, item.texto, M, y, { width: tw, height: 200, font: fontes.serifa, fontSize: 10.5, lineGap: 3 });
+  blocoFicha(doc, item, M + tw + 16, y, inner - tw - 16, fontes);
+  blocoQr(doc, item, qr, M, A4[1] - 110, fontes);
+}
+
+function paginaLayoutB(doc, estado, fontes, item, fotos, qr) {
+  novaPagina(doc, estado, fontes);
+  const inner = A4[0] - 2 * M;
+  let y = 16 + CAB + 10;
+  const gap = 6;
+  const w1 = Math.round(inner * 0.66);
+  const w2 = inner - w1 - gap;
+  const heroH = 340;
+  desenharImagem(doc, fotos[0], M, y, w1, heroH);
+  const laterais = fotos.slice(1, 4);
+  if (laterais.length) {
+    const ht = (heroH - gap * (laterais.length - 1)) / laterais.length;
+    laterais.forEach((b, i) => desenharImagem(doc, b, M + w1 + gap, y + i * (ht + gap), w2, ht));
+  }
+  y += heroH + 14;
+  y = precoETitulo(doc, item, M, y, inner, fontes, { tituloSize: 20 });
+  const tw = inner * 0.62;
+  textoCabe(doc, item.texto, M, y, { width: tw, height: 170, font: fontes.serifa, fontSize: 10.5, lineGap: 3 });
+  blocoFicha(doc, item, M + tw + 16, y, inner - tw - 16, fontes);
+  blocoQr(doc, item, qr, M, A4[1] - 110, fontes);
+}
+
+function paginaLayoutC(doc, estado, fontes, item, fotos, qr) {
+  novaPagina(doc, estado, fontes);
+  const inner = A4[0] - 2 * M;
+  let y = 16 + CAB + 12;
+  y = precoETitulo(doc, item, M, y, inner, fontes, { tituloSize: 22 });
+  const gap = 8;
+  const col = Math.round(inner * 0.42);
+  textoCabe(doc, item.texto, M, y, { width: col - 6, height: 260, font: fontes.serifa, fontSize: 10.5, lineGap: 3 });
+  const heroW = inner - col - gap;
+  const heroH = 260;
+  desenharImagem(doc, fotos[0], M + col + gap, y, heroW, heroH);
+  y += heroH + 8;
+  const minis = fotos.slice(1, 5);
+  if (minis.length) {
+    const ht = 80;
+    const wt = (inner - 6 * (minis.length - 1)) / minis.length;
+    minis.forEach((b, i) => desenharImagem(doc, b, M + i * (wt + 6), y, wt, ht));
+    y += ht + 12;
+  }
+  blocoFicha(doc, item, M, y, inner * 0.5, fontes);
+  blocoQr(doc, item, qr, M + inner * 0.5 + 10, y, fontes);
+}
+
+function paginaLayoutD(doc, estado, fontes, item, fotos, qr) {
+  novaPagina(doc, estado, fontes);
+  const inner = A4[0] - 2 * M;
+  let y = 16 + CAB + 10;
+  const gap = 6;
+  const w1 = Math.round(inner * 0.68);
+  const w2 = inner - w1 - gap;
+  const heroH = 250;
+  desenharImagem(doc, fotos[0], M, y, w1, heroH);
+  const lado = fotos.slice(1, 3);
+  if (lado.length) {
+    const ht = (heroH - gap * (lado.length - 1)) / lado.length;
+    lado.forEach((b, i) => desenharImagem(doc, b, M + w1 + gap, y + i * (ht + gap), w2, ht));
+  }
+  y += heroH + 6;
+  const baixo = fotos.slice(3, 5);
+  if (baixo.length) {
+    const ht = 92;
+    const wt = (inner - gap * (baixo.length - 1)) / baixo.length;
+    baixo.forEach((b, i) => desenharImagem(doc, b, M + i * (wt + gap), y, wt, ht));
+    y += ht + 12;
+  } else y += 10;
+  y = precoETitulo(doc, item, M, y, inner, fontes, { tituloSize: 20 });
+  const tw = inner * 0.6;
+  textoCabe(doc, item.texto, M, y, { width: tw, height: 160, font: fontes.serifa, fontSize: 10.5, lineGap: 3 });
+  blocoFicha(doc, item, M + tw + 14, y, inner - tw - 14, fontes);
+  blocoQr(doc, item, qr, M, A4[1] - 110, fontes);
+}
+
+function paginaContracapa(doc, estado, fontes, logo, qrSite, qrZap, contato) {
+  novaPagina(doc, estado, fontes);
+  const inner = A4[0] - 2 * M;
+  let y = 16 + CAB + 30;
+  if (logo) {
+    try { doc.image(logo, M, y, { fit: [150, 44] }); y += 56; } catch { y += 10; }
+  }
+  doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(26)
+    .text(contato.nome || estado.edicao.cliente, M, y, { width: inner });
+  y = doc.y + 16;
+  doc.moveTo(M, y).lineTo(M + 60, y).strokeColor(OURO).lineWidth(1).stroke();
+  y += 18;
+  const linhas = [];
+  if (contato.creci) linhas.push(`CRECI ${contato.creci}`);
+  if (contato.cnpj) linhas.push(`CNPJ ${contato.cnpj}`);
+  if (contato.telefoneFmt) linhas.push(contato.telefoneFmt);
+  if (contato.site) linhas.push(contato.site.replace(/^https:\/\//, ''));
+  doc.fillColor(GRAFITE).font(fontes.texto).fontSize(11)
+    .text(linhas.join('\n'), M, y, { width: inner * 0.58, lineGap: 4 });
+  y = doc.y + 24;
+  doc.fillColor(PEDRA).font(fontes.serifaI).fontSize(12)
+    .text('Imobiliária de venda e locação em Campinas e região.', M, y, { width: inner * 0.7 });
+  y = doc.y + 16;
+  doc.fillColor(PEDRA).font(fontes.texto).fontSize(8.5)
+    .text('Valores, áreas e condições conferidos na ficha do imóvel e sujeitos a alteração; confirme com o corretor antes de qualquer decisão. O endereço exato é informado pelo corretor. Esta revista não publica telefone de proprietário.', M, y, { width: inner * 0.7, lineGap: 2 });
+  const qx = A4[0] - M - 86;
+  if (qrSite) {
+    try { doc.image(qrSite, qx, 16 + CAB + 80, { fit: [80, 80] }); } catch { /* */ }
+    doc.fillColor(PEDRA).font(fontes.texto).fontSize(7)
+      .text('Abra a revista no celular', qx - 8, 16 + CAB + 166, { width: 96, align: 'center' });
+  }
+  if (qrZap) {
+    try { doc.image(qrZap, qx, 16 + CAB + 200, { fit: [80, 80] }); } catch { /* */ }
+    doc.fillColor(PEDRA).font(fontes.texto).fontSize(7)
+      .text('WhatsApp da HOUSE', qx - 8, 16 + CAB + 286, { width: 96, align: 'center' });
+  }
+  doc.fillColor(PEDRA).font(fontes.serifaI).fontSize(12)
+    .text(`Equipe ${estado.edicao.cliente}`, M, A4[1] - 70, { width: inner });
+}
+
+function completar50(doc, estado, fontes) {
+  while (estado.pagina < PAGINAS_EDICAO - 1) {
+    novaPagina(doc, estado, fontes);
+    const inner = A4[0] - 2 * M;
+    doc.fillColor(PEDRA).font(fontes.serifaI).fontSize(12)
+      .text(estado.edicao.cliente, M, A4[1] / 2 - 10, { width: inner, align: 'center' });
+  }
+}
+
+async function gerarPdf(edicaoEntrada, opts = {}) {
   const base = String(opts.base || urlPublica()).replace(/\/+$/, '');
   const contato = opts.contato || contatoOficial();
   const buffers = opts.buffersFotos || new Map();
   const logo = opts.logo !== undefined ? opts.logo : await logoPng();
-
-  const ids = [];
-  if (edicao.capa) ids.push(...idsFotosDoImovel(edicao.capa, 1));
-  for (const k of edicao.caps) {
-    for (const x of k.ims) ids.push(...idsFotosDoImovel(x, 2));
-  }
-  const unicos = [...new Set(ids.map(String))].map((s) => (ids.find((id) => String(id) === s)));
-  await emLote(unicos, 6, async (id) => {
-    if (buffers.has(String(id)) || buffers.has(id)) return;
-    const bruto = await bufferDaFoto(id);
-    const jpg = await jpegDaFoto(bruto);
-    if (jpg) buffers.set(String(id), jpg);
-  });
-  const foto = (id) => buffers.get(String(id)) || buffers.get(id) || null;
+  const edicao = await carregarFotos(edicaoEntrada, buffers);
+  const fotoDe = (id) => buffers.get(String(id)) || null;
 
   const qrs = new Map();
   const urls = [];
-  for (const x of edicao.destaques) {
-    const slug = x.pagina && x.pagina.slug;
-    if (!slug) continue;
-    urls.push(`${base}/imoveis/${slug}`);
+  for (const it of edicao.imoveis || []) {
+    it.href = `${base}/imoveis/${it.slug}`;
+    urls.push(it.href);
   }
   urls.push(`${base}/imoveis/revista`);
   if (contato.whatsapp) urls.push(contato.whatsapp);
-  await emLote(urls, 4, async (u) => {
-    try { qrs.set(u, await qrPng(u)); } catch { /* segue sem QR */ }
+  await emLote([...new Set(urls)], 6, async (u) => {
+    try { qrs.set(u, await qrPng(u)); } catch { /* */ }
   });
 
   return new Promise((resolve, reject) => {
@@ -317,11 +640,11 @@ async function gerarPdf(edicao, opts = {}) {
       size: 'A4',
       autoFirstPage: false,
       compress: true,
-      margins: { top: M, bottom: 28, left: M, right: M },
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
       info: {
         Title: `Revista ${edicao.cliente} · ${edicao.edicao}`,
         Author: edicao.cliente,
-        Subject: `Imóveis à venda em Campinas e região · ${edicao.edicao}`,
+        Subject: `Seleção de imóveis · ${edicao.edicao}`,
         Keywords: 'imóveis, revista, Campinas, HOUSE',
       },
     });
@@ -329,238 +652,31 @@ async function gerarPdf(edicao, opts = {}) {
     doc.on('data', (c) => partes.push(c));
     doc.on('end', () => resolve(Buffer.concat(partes)));
     doc.on('error', reject);
-    registrarFontes(doc);
-    const fontes = {
-      serifa: fonteOu(doc, 'Serifa', 'Times-Roman'),
-      serifaI: fonteOu(doc, 'Serifa-I', 'Times-Italic'),
-      serifaB: fonteOu(doc, 'Serifa-B', 'Times-Bold'),
-      texto: fonteOu(doc, 'Texto', 'Helvetica'),
-      textoM: fonteOu(doc, 'Texto-M', 'Helvetica-Bold'),
-    };
+    const fontes = fontesDe(doc);
+    const estado = { pagina: 0, edicao };
 
-    const estado = { pagina: 0, edicao, paraRodape: [] };
-    const W = A4[0];
-    const H = A4[1];
-    const inner = W - 2 * M;
+    const capaFoto = edicao.capa && edicao.capa.fotos && fotoDe(edicao.capa.fotos[0]);
+    paginaCapa(doc, estado, fontes, capaFoto, edicao.capa);
+    paginaEditorial(doc, estado, fontes);
 
-    // ---------------- capa
-    doc.addPage({ size: 'A4', margins: { top: 0, bottom: 0, left: 0, right: 0 } });
-    estado.pagina = 1;
-    doc.rect(0, 0, W, H).fill(CAL);
-    const capaFoto = edicao.capa && edicao.capa.pagina && edicao.capa.pagina.capa ? foto(edicao.capa.pagina.capa.foto) : null;
-    const fotoH = 470;
-    doc.save();
-    doc.rect(0, 0, W, fotoH).clip();
-    desenharImagem(doc, capaFoto, 0, 0, W, fotoH);
-    doc.restore();
-    let y = fotoH + 18;
-    doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(9)
-      .text(edicao.edicao.toUpperCase(), M, y, { width: inner, align: 'center', characterSpacing: 1.2, lineBreak: false });
-    y = doc.y + 6;
-    doc.fillColor(GRAFITE).font(fontes.serifaI).fontSize(42)
-      .text('Revista', M, y, { width: inner, align: 'center' });
-    y = doc.y - 4;
-    doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(22)
-      .text(edicao.cliente, M, y, { width: inner, align: 'center' });
-    y = doc.y + 8;
-    doc.fillColor(PEDRA).font(fontes.serifaI).fontSize(11)
-      .text('Casa, arquitetura e bem-estar em Campinas e região.', M, y, { width: inner, align: 'center' });
-    y = doc.y + 14;
-    doc.moveTo(M + 80, y).lineTo(W - M - 80, y).strokeColor(OURO).lineWidth(0.8).stroke();
-    y += 14;
-    doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
-      .text('NESTA EDIÇÃO', M, y, { width: inner, align: 'center', characterSpacing: 1.0 });
-    y = doc.y + 8;
-    const indice = edicao.caps.map((k, i) => `${String(i + 1).padStart(2, '0')}    ${k.c.titulo}`).join('\n');
-    const iw = 320;
-    doc.fillColor(GRAFITE).font(fontes.serifa).fontSize(12)
-      .text(indice, (W - iw) / 2, y, { width: iw, align: 'left', lineGap: 5 });
-    y = doc.y;
-    if (edicao.capa && edicao.capa.pagina) {
-      y = Math.max(y + 8, H - 58);
-      doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
-        .text(`Na capa: ${edicao.capa.pagina.titulo}`, M, y, { width: inner, align: 'center' });
+    for (const item of edicao.destaques || []) {
+      const fotos = (item.fotos || []).map(fotoDe).filter(Boolean);
+      paginaDestaqueEsq(doc, estado, fontes, item, fotos[0] || null);
+      paginaDestaqueDir(doc, estado, fontes, item, fotos.slice(1), qrs.get(item.href));
     }
-
-    const adicionar = () => {
-      doc.addPage({ size: 'A4', margins: { top: 0, bottom: 0, left: 0, right: 0 } });
-      estado.pagina += 1;
-      cabecalho(doc, edicao, estado.pagina, fontes);
-      rodapePagina(doc, estado.pagina, 0, fontes);
-      doc.x = M;
-      doc.y = 14 + CAB + 8;
-    };
-
-    // ---------------- capítulos e imóveis
-    edicao.caps.forEach((k, iCap) => {
-      adicionar();
-      const c = k.c;
-      doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
-        .text(`${String(iCap + 1).padStart(2, '0')}  ·  ${c.chapeu}`.toUpperCase(), M, doc.y, { width: inner, characterSpacing: 0.7 });
-      doc.moveDown(0.4);
-      doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(28)
-        .text(c.titulo, M, doc.y, { width: inner, lineGap: 2 });
-      doc.moveDown(0.25);
-      doc.fillColor(PEDRA).font(fontes.serifaI).fontSize(13)
-        .text(c.linhaFina, M, doc.y, { width: inner, lineGap: 3 });
-      doc.moveDown(0.7);
-      (c.paragrafos || []).forEach((p) => {
-        doc.fillColor(GRAFITE).font(fontes.serifa).fontSize(11)
-          .text(p, M, doc.y, { width: inner, align: 'justify', lineGap: 3 });
-        doc.moveDown(0.45);
-      });
-      if (c.citacao) {
-        doc.moveDown(0.3);
-        doc.moveTo(M, doc.y).lineTo(M + 36, doc.y).strokeColor(OURO).lineWidth(1).stroke();
-        doc.moveDown(0.35);
-        doc.fillColor(OURO_ESC).font(fontes.serifaI).fontSize(14)
-          .text(c.citacao, M, doc.y, { width: inner, lineGap: 3 });
-      }
-
-      k.ims.forEach((x) => paginaImovel(doc, { adicionar, x, foto, qrs, base, fontes, inner, contato }));
-    });
-
-    if (edicao.blog && edicao.blog.length) {
-      adicionar();
-      doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
-        .text('DO BLOG'.toUpperCase(), M, doc.y, { width: inner, characterSpacing: 0.8 });
-      doc.moveDown(0.3);
-      doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(26)
-        .text('Leituras para a casa', M, doc.y, { width: inner });
-      doc.moveDown(0.8);
-      edicao.blog.forEach((a) => {
-        doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(14).text(a.titulo || '', M, doc.y, { width: inner });
-        if (a.resumo) {
-          doc.fillColor(PEDRA).font(fontes.texto).fontSize(9.5)
-            .text(String(a.resumo).slice(0, 220), M, doc.y + 2, { width: inner, lineGap: 2 });
-        }
-        if (a.slug) {
-          doc.fillColor(OURO_ESC).font(fontes.texto).fontSize(8)
-            .text(`${base}/blog/${a.slug}`, M, doc.y + 2, { width: inner, link: `${base}/blog/${a.slug}` });
-        }
-        doc.moveDown(0.9);
-      });
+    const layouts = { a: paginaLayoutA, b: paginaLayoutB, c: paginaLayoutC, d: paginaLayoutD };
+    for (const item of edicao.simples || []) {
+      const fotos = (item.fotos || []).map(fotoDe).filter(Boolean);
+      const fn = layouts[item.layout] || paginaLayoutA;
+      fn(doc, estado, fontes, item, fotos, qrs.get(item.href));
     }
-
-    // chamada Signature
-    adicionar();
-    doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
-      .text('SELEÇÃO'.toUpperCase(), M, doc.y, { width: inner, characterSpacing: 0.8 });
-    doc.moveDown(0.3);
-    doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(26)
-      .text('Para o que não se anuncia', M, doc.y, { width: inner });
-    doc.moveDown(0.3);
-    doc.fillColor(GRAFITE).font(fontes.serifaI).fontSize(14)
-      .text(`${edicao.cliente} Signature`, M, doc.y, { width: inner });
-    doc.moveDown(0.6);
-    doc.fillColor(GRAFITE).font(fontes.serifa).fontSize(11)
-      .text(`Uma seleção de imóveis de alto padrão, apresentadas com poucas fotos e muita intenção. Conheça em ${base}/imoveis/signature.`, M, doc.y, { width: inner, align: 'justify', lineGap: 3 });
-
-    // carta + contato
-    adicionar();
-    doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
-      .text('CARTA DA EDIÇÃO'.toUpperCase(), M, doc.y, { width: inner, characterSpacing: 0.8 });
-    doc.moveDown(0.3);
-    doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(26)
-      .text((edicao.carta && edicao.carta.titulo) || 'Carta da edição', M, doc.y, { width: inner });
-    doc.moveDown(0.6);
-    ((edicao.carta && edicao.carta.paragrafos) || []).forEach((p) => {
-      doc.fillColor(GRAFITE).font(fontes.serifa).fontSize(11)
-        .text(p, M, doc.y, { width: inner, align: 'justify', lineGap: 3 });
-      doc.moveDown(0.45);
-    });
-    doc.fillColor(PEDRA).font(fontes.serifaI).fontSize(12)
-      .text(`Equipe ${edicao.cliente}`, M, doc.y, { width: inner });
-
-    doc.moveDown(1.2);
-    doc.moveTo(M, doc.y).lineTo(M + inner, doc.y).strokeColor(LINHA).lineWidth(0.8).stroke();
-    doc.moveDown(0.8);
-    if (logo) {
-      try { doc.image(logo, M, doc.y, { fit: [130, 36] }); } catch { /* sem logo */ }
-    }
-    const yCont = logo ? doc.y + 44 : doc.y;
-    doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(16)
-      .text(contato.nome || edicao.cliente, M, yCont, { width: inner * 0.62 });
-    const linhas = [];
-    if (contato.creci) linhas.push(`CRECI ${contato.creci}`);
-    if (contato.cnpj) linhas.push(`CNPJ ${contato.cnpj}`);
-    if (contato.telefoneFmt) linhas.push(contato.telefoneFmt);
-    if (contato.site) linhas.push(contato.site.replace(/^https:\/\//, ''));
-    doc.fillColor(PEDRA).font(fontes.texto).fontSize(9.5)
-      .text(linhas.join('\n'), M, doc.y + 4, { width: inner * 0.62, lineGap: 2 });
-    doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
-      .text('Imobiliária de venda em Campinas, SP. Valores, áreas e condições conferidos na ficha do imóvel e sujeitos a alteração; confirme com o corretor antes de qualquer decisão. O endereço exato é informado pelo corretor.', M, doc.y + 10, { width: inner * 0.62, lineGap: 2 });
-
-    const qrSite = qrs.get(`${base}/imoveis/revista`) || qrs.get(contato.whatsapp);
-    if (qrSite) {
-      const qx = W - M - 86;
-      const qy = yCont;
-      try { doc.image(qrSite, qx, qy, { fit: [80, 80] }); } catch { /* */ }
-      doc.fillColor(PEDRA).font(fontes.texto).fontSize(7)
-        .text('Abra a revista no celular', qx - 10, qy + 84, { width: 100, align: 'center' });
-    }
-
+    completar50(doc, estado, fontes);
+    paginaContracapa(doc, estado, fontes, logo, qrs.get(`${base}/imoveis/revista`), contato.whatsapp && qrs.get(contato.whatsapp), contato);
     doc.end();
   });
 }
 
-function paginaImovel(doc, { adicionar, x, foto, qrs, base, fontes, inner }) {
-  const im = x.imovel;
-  const p = x.pagina;
-  adicionar();
-  const ids = idsFotosDoImovel(x, 2);
-  const principal = foto(ids[0]);
-  const secundaria = ids[1] ? foto(ids[1]) : null;
-  const w = inner;
-  const fotoH = secundaria ? 250 : 320;
-  const x0 = M;
-  let y = doc.y;
-  if (secundaria) {
-    const w1 = Math.round(w * 0.68);
-    const gap = 8;
-    const w2 = w - w1 - gap;
-    desenharImagem(doc, principal, x0, y, w1, fotoH);
-    desenharImagem(doc, secundaria, x0 + w1 + gap, y, w2, fotoH);
-  } else {
-    desenharImagem(doc, principal, x0, y, w, fotoH);
-  }
-  y += fotoH + 14;
-  doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
-    .text(`${im.tipo}  ·  ${lugar(im)}`.toUpperCase(), x0, y, { width: w * 0.7, characterSpacing: 0.5 });
-  doc.fillColor(PEDRA).font(fontes.textoM).fontSize(8)
-    .text(im.codigo, x0, y, { width: w, align: 'right' });
-  y = doc.y + 4;
-  doc.fillColor(GRAFITE).font(fontes.serifaB).fontSize(22)
-    .text(p.titulo, x0, y, { width: w * 0.72, lineGap: 1 });
-  const yPreco = y;
-  doc.fillColor(OURO_ESC).font(fontes.serifaB).fontSize(16)
-    .text(im.valor ? reais(im.valor) : 'Valor sob consulta', x0 + w * 0.72, yPreco, { width: w * 0.28, align: 'right' });
-  y = Math.max(doc.y, yPreco + 22) + 6;
-  const sp = specs(im);
-  if (sp.length) {
-    doc.fillColor(PEDRA).font(fontes.texto).fontSize(9.5)
-      .text(sp.join('   ·   '), x0, y, { width: w * 0.72 });
-    y = doc.y + 8;
-  }
-  if (p.resumo) {
-    doc.fillColor(GRAFITE).font(fontes.serifa).fontSize(11)
-      .text(p.resumo, x0, y, { width: w * 0.72, lineGap: 3 });
-    y = doc.y + 10;
-  }
-  const href = `${base}/imoveis/${p.slug}`;
-  const qr = qrs.get(href);
-  const qy = Math.min(y, A4[1] - 120);
-  if (qr) {
-    try { doc.image(qr, x0 + w - 78, qy, { fit: [72, 72] }); } catch { /* */ }
-  }
-  doc.fillColor(OURO_ESC).font(fontes.textoM).fontSize(8)
-    .text('Ver a ficha completa', x0, qy + 16, { width: w * 0.7, link: href });
-  doc.fillColor(PEDRA).font(fontes.texto).fontSize(8)
-    .text(href.replace(/^https:\/\//, ''), x0, qy + 28, { width: w * 0.7, link: href });
-}
-
-// ------------------------------------------------------------------ cache e rotas
-const memoria = new Map(); // chave -> { buf, em, origem }
+const memoria = new Map();
 let gerando = null;
 
 function lerTmp(chave) {
@@ -574,19 +690,16 @@ function lerTmp(chave) {
     return buf;
   } catch { return null; }
 }
-
 function gravarTmp(chave, buf) {
   try {
     fs.mkdirSync(PASTA_TMP, { recursive: true });
     fs.writeFileSync(arquivoTmp(chave), buf);
-  } catch { /* /tmp cheio ou só leitura */ }
+  } catch { /* */ }
 }
-
 async function montarAgora(agora) {
   const artigos = tenant.semCaixa(await require('../blog/diario').listar().catch(() => []));
   return montarEdicao(await fonte.noAr(), artigos, agora);
 }
-
 async function gerarEGuardar(edicao, { base } = {}) {
   const t0 = Date.now();
   const buf = await gerarPdf(edicao, { base: base || urlPublica() });
@@ -596,7 +709,6 @@ async function gerarEGuardar(edicao, { base } = {}) {
   const url = await enviarBlob(caminhoBlob(edicao.chave), buf);
   return { buf, ms, origem: 'gerado', blob: url || null, bytes: buf.length };
 }
-
 async function obterPdf({ forcar = false, base } = {}) {
   const edicao = await montarAgora();
   if (!forcar) {
@@ -621,7 +733,6 @@ async function obterPdf({ forcar = false, base } = {}) {
   })();
   try { return await gerando; } finally { gerando = null; }
 }
-
 function enviarPdf(res, buf, edicao, origem) {
   const nome = `${edicao.arquivo}.pdf`;
   res.setHeader('Content-Type', 'application/pdf');
@@ -632,7 +743,6 @@ function enviarPdf(res, buf, edicao, origem) {
   if (origem) res.setHeader('X-Revista-Origem', origem);
   return res.end(buf);
 }
-
 async function servir(req, res) {
   try {
     const out = await obterPdf({ base: require('./paginas').urlBase(req) });
@@ -645,14 +755,12 @@ async function servir(req, res) {
     }
   }
 }
-
 function cronAutorizado(req) {
   const seg = process.env.CRON_SECRET;
   const veio = String(req.headers.authorization || '');
   const esperado = seg ? `Bearer ${seg}` : '';
   return !!seg && veio.length === esperado.length && crypto.timingSafeEqual(Buffer.from(veio), Buffer.from(esperado));
 }
-
 const cron = express.Router();
 cron.get('/revista-pdf', async (req, res) => {
   if (!cronAutorizado(req)) return res.status(401).json({ erro: 'não autorizado' });
@@ -664,7 +772,6 @@ cron.get('/revista-pdf', async (req, res) => {
     res.status(502).json({ ok: false, erro: String(e && e.message || e).slice(0, 160) });
   }
 });
-
 function contarPaginas(buf) {
   const t = buf.toString('latin1');
   const m = t.match(/\/Type\s*\/Pages[^>]*\/Count\s+(\d+)/);
@@ -674,5 +781,5 @@ function contarPaginas(buf) {
 }
 
 module.exports = {
-  gerarPdf, obterPdf, servir, cron, contatoOficial, contarPaginas, idsFotosDoImovel, jpegDaFoto,
+  gerarPdf, obterPdf, servir, cron, contatoOficial, contarPaginas, carregarFotos,
 };
