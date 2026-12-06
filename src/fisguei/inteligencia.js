@@ -130,8 +130,14 @@ function renova() {
 }
 // Deixa a base pronta (usado pelo aquecimento agendado): lê se ainda não tem, renova se está velha e espera terminar.
 async function aquece() {
+  await pronta();
   if (!CACHE.base) { carregaBase(); return; }
   if (bancoOnline() && (CACHE.forca || Date.now() - CACHE.em >= FRESCO_MS)) await renova();
+}
+// Primeira leitura (servidor recém-ligado): no banco online lê sem travar o servidor enquanto espera. Quem chama espera aqui
+// e depois usa explorar()/pontos() normalmente; se a leitura por trás falhar, elas leem no caminho de sempre.
+async function pronta() {
+  if (!CACHE.base && bancoOnline()) await renova();
 }
 
 function monta(d, chave) {
@@ -303,23 +309,33 @@ function cartao(x) {
 }
 
 const POR_PAG = 36;
-// A mesma pergunta (filtro + ordem + página) sobre a mesma base devolve a mesma resposta: guarda até 60 respostas por base.
+// A mesma pergunta (filtro + ordem) sobre a mesma base devolve as mesmas contas, em qualquer página: guarda até 60 por base.
 // Quando a base é relida, o objeto muda e a guarda zera sozinha.
 function explorar(q) {
   const b = carregaBase();
-  const k = JSON.stringify(q);
+  const { pagina, ...resto } = q;
+  const k = JSON.stringify(resto);
   const m = b.respostas || (b.respostas = new Map());
-  if (m.has(k)) return m.get(k);
-  const r = explorarCalcula(q, b);
-  if (m.size >= 60) m.clear();
-  m.set(k, r);
-  return r;
+  let g = m.get(k);
+  if (!g) {
+    g = explorarCalcula(resto, b);
+    if (m.size >= 60) m.clear();
+    m.set(k, g);
+  }
+  const pag = Math.max(parseInt(pagina, 10) || 1, 1);
+  if (pag === 1 && !g.leitura) g.leitura = leituraIA(b, g.filtrados, resto);
+  return {
+    total: g.filtrados.length, pagina: pag, paginas: Math.max(1, Math.ceil(g.filtrados.length / POR_PAG)), ordem: g.ordem,
+    itens: g.filtrados.slice((pag - 1) * POR_PAG, pag * POR_PAG).map(cartao),
+    contagem: g.contagem, resumo: g.resumo,
+    leitura: pag === 1 ? g.leitura : null,
+    gerado_em: b.geradoEm,
+  };
 }
 function explorarCalcula(q, b) {
   const filtrados = b.itens.filter((x) => passa(x, q));
   const ordem = ORDENS[q.ordem] ? q.ordem : 'nota';
   filtrados.sort(ORDENS[ordem]);
-  const pag = Math.max(parseInt(q.pagina, 10) || 1, 1);
   // contagens para os filtros (cada grupo conta ignorando a própria escolha, como numa loja on-line)
   const semSinais = b.itens.filter((x) => passa(x, q, 'sinais'));
   const sinais = Object.fromEntries([...Object.keys(SINAIS), 'queda_forte'].map((id) => [id, semSinais.filter((x) => (id === 'queda_forte' ? x.sinais.some((s) => s.id === 'queda' && s.brusca) : x.sinais.some((s) => s.id === id))).length]));
@@ -332,12 +348,9 @@ function explorarCalcula(q, b) {
   const bm = new Map(); for (const x of semBairro) { if (!x.bairro_k) continue; const o = bm.get(x.bairro_k) || { k: x.bairro_k, nome: x.bairro_nome, n: 0 }; o.n++; bm.set(x.bairro_k, o); }
   const vals = filtrados.map((x) => x.valor).filter(Boolean), m2s = filtrados.map((x) => x.m2).filter(Boolean);
   return {
-    total: filtrados.length, pagina: pag, paginas: Math.max(1, Math.ceil(filtrados.length / POR_PAG)), ordem,
-    itens: filtrados.slice((pag - 1) * POR_PAG, pag * POR_PAG).map(cartao),
+    filtrados, ordem, leitura: null,
     contagem: { sinais, donos, cats, bairros: [...bm.values()].sort((a, c) => c.n - a.n).slice(0, 80) },
     resumo: { mediana_valor: mediana(vals), mediana_m2: m2s.length ? Math.round(mediana(m2s)) : null, particulares: filtrados.filter((x) => x.anunciante_tipo === 'particular').length },
-    leitura: pag === 1 ? leituraIA(b, filtrados, q) : null,
-    gerado_em: b.geradoEm,
   };
 }
 
@@ -403,4 +416,4 @@ function invalida() {
 }
 // Chegou anúncio novo (extensão ou sincronização): relê por trás na próxima consulta.
 function desatualiza() { GEN++; if (CACHE.base) CACHE.forca = true; }
-module.exports = { pontos, creditos, gravaSaldo, gravaPlano, explorar, carregaBase, aquece, porStatus, esperandoCorretor, analisa, invalida, desatualiza, SINAIS };
+module.exports = { pontos, creditos, gravaSaldo, gravaPlano, explorar, carregaBase, aquece, pronta, porStatus, esperandoCorretor, analisa, invalida, desatualiza, SINAIS };
