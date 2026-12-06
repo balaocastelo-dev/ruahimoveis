@@ -1,10 +1,10 @@
 // Portal do cliente (a imobiliária) · as outras duas formas de ver os imóveis, além da vitrine:
-//   /imoveis/revista              a vitrine em forma de revista (ensaios + imóveis entre os textos)
+//   /imoveis/revista              a revista mensal (50 páginas, um imóvel por página) e /imoveis/revista.pdf
 //   /imoveis/signature            <cliente> Signature: a seleção acima de R$ 10 milhões, discreta
 //   /imoveis/signature/<código>   uma residência da seleção
-// Os textos ficam em ./edicoes.js; os números e o valor vêm do banco, ao vivo.
+// A edição da revista é montada em ./revista.js; a curadoria Signature fica em ./edicoes.js.
 
-const { CAPITULOS, CARTA, SIGNATURE } = require('./edicoes');
+const { SIGNATURE } = require('./edicoes');
 const { montarEdicao } = require('./revista');
 const { casca, cartao, fotoUrl, urlBase } = require('./paginas');
 const { cortar, dataPorExtenso } = require('../blog/texto');
@@ -120,52 +120,88 @@ function chamadaSignature() {
 </section>`;
 }
 
+function fotosRev(item, max = 6) {
+  const ids = [];
+  const visto = new Set();
+  for (const id of (item.fotos || [])) {
+    if (id == null || visto.has(String(id))) continue;
+    visto.add(String(id));
+    ids.push(id);
+    if (ids.length >= max) break;
+  }
+  return ids;
+}
+function gradeFotos(item, { eager = false, max = 6 } = {}) {
+  const ids = fotosRev(item, max);
+  const alt = esc(item.titulo);
+  const imgs = ids.map((id, i) => `<img src="${fotoUrl(id)}" alt="${alt}" width="1280" height="853" loading="${eager && i === 0 ? 'eager' : 'lazy'}" decoding="async"${eager && i === 0 ? ' fetchpriority="high"' : ''}>`);
+  if (!imgs.length) return '';
+  return `<div class="r2-fotos r2-fotos-${esc(item.layout || 'a')}"><a class="r2-hero" href="/imoveis/${esc(item.slug)}">${imgs[0]}</a>${imgs.slice(1).length ? `<div class="r2-minis">${imgs.slice(1).map((im, i) => `<a href="/imoveis/${esc(item.slug)}">${im}</a>`).join('')}</div>` : ''}</div>`;
+}
+function fichaRev(item) {
+  const itens = (item.ficha || []).map((f) => `<li><span>${esc(f.rotulo)}</span><b>${esc(f.valor)}</b></li>`).join('');
+  return itens ? `<ul class="r2-ficha">${itens}</ul>` : '';
+}
+function blocoImovel(item, { eager = false } = {}) {
+  const selo = item.signature ? 'Signature' : (item.locacao ? 'Locação' : item.imovel.tipo);
+  return `<article class="r2-im r2-im-${esc(item.layout || 'a')}${item.destaque ? ' r2-im-dest' : ''}" id="im-${esc(item.codigo.toLowerCase())}" data-revelar>
+${gradeFotos(item, { eager, max: item.destaque ? 6 : 5 })}
+<div class="r2-im-t">
+<p class="r-chapeu depois">${esc(selo)} · ${esc(item.lugar)} · ${esc(item.codigo)}</p>
+<h2><a href="/imoveis/${esc(item.slug)}">${esc(item.titulo)}</a></h2>
+<p class="r2-preco">${esc(item.preco.texto)}</p>
+<p class="r2-texto">${esc(item.texto)}</p>
+${fichaRev(item)}
+<a class="r-ler" href="/imoveis/${esc(item.slug)}">Ver a ficha completa <span class="p-seta" aria-hidden="true"></span></a>
+</div></article>`;
+}
+
 function paginaRevista(req, lista, artigos = []) {
-  const { edicao, capa, caps, blog, restantes, comuns, destaques, arquivo } = montarEdicao(lista, artigos);
-
-  const partes = [];
-  caps.forEach((k, i) => {
-    partes.push(capitulo(k.c, i + 1, k.ims));
-    if (i === 1) partes.push(leituras(blog));
-    if (i === 2) partes.push(chamadaSignature());
-  });
-  if (caps.length < 2) partes.push(leituras(blog));
-  if (caps.length < 3) partes.push(chamadaSignature());
-
+  const ed = montarEdicao(lista, artigos);
+  const { edicao, capa, editorial, destaques, simples, imoveis, arquivo } = ed;
   const corpo = `
 ${seletor('revista')}
 <header class="r-mastro">
   <h1>Revista <i>${esc(CLIENTE)}</i></h1>
   <p class="r-mastro-ed depois">${esc(edicao)}</p>
-  <p class="r-mastro-l">Casa, arquitetura e bem-estar em Campinas e região, com os imóveis da ${esc(CLIENTE)} entre os textos.</p>
+  <p class="r-mastro-l">Uma seleção da carteira, em Campinas e região: cada imóvel com a sua página, fotos e ficha.</p>
   <p class="r-mastro-acoes"><a class="p-botao r-baixar" href="/imoveis/revista.pdf" download="${esc(arquivo)}.pdf">Baixar revista em PDF</a></p>
 </header>
 ${capa ? `<section class="r-capa" aria-label="Capa da edição">
-  <a class="r-capa-img" href="/imoveis/${capa.pagina.slug}"><img src="${fotoUrl(capa.pagina.capa.foto)}" alt="${esc(capa.pagina.capa.alt)}" width="1280" height="853" fetchpriority="high" decoding="async"></a>
+  <a class="r-capa-img" href="/imoveis/${esc(capa.slug)}"><img src="${fotoUrl(capa.fotos[0])}" alt="${esc(capa.titulo)}" width="1280" height="853" fetchpriority="high" decoding="async"></a>
   <div class="r-capa-t">
     <p class="r-chapeu">Nesta edição</p>
-    <ol class="r-indice">${caps.map((k, i) => `<li><a href="#${k.c.id}"><span>${String(i + 1).padStart(2, '0')}</span>${esc(k.c.titulo)}</a></li>`).join('')}${blog.length ? `<li><a href="#sopro-t"><span>+</span>Leituras do ${esc(cfg.BLOG_NOME)}</a></li>` : ''}<li><a href="#r-sig-t"><span>✦</span>${esc(CLIENTE)} Signature</a></li></ol>
-    <p class="r-capa-cred">Na capa: <a href="/imoveis/${capa.pagina.slug}">${esc(capa.pagina.titulo)}</a></p>
+    <ol class="r-indice">${destaques.map((d, i) => `<li><a href="#im-${esc(d.codigo.toLowerCase())}"><span>${String(i + 1).padStart(2, '0')}</span>${esc(d.titulo)}</a></li>`).join('')}<li><a href="#r2-colecao"><span>+</span>${simples.length} imóveis da coleção</a></li></ol>
+    <p class="r-capa-cred">Na capa: <a href="/imoveis/${esc(capa.slug)}">${esc(capa.titulo)}</a></p>
   </div>
 </section>` : ''}
-${partes.join('\n')}
-<section class="r-carta" aria-labelledby="carta-t" data-revelar>
-  <h2 id="carta-t">${esc(CARTA.titulo)}</h2>
-  ${CARTA.paragrafos.map((t) => `<p>${esc(t)}</p>`).join('')}
+<section class="r-carta r2-editorial" aria-labelledby="carta-t" data-revelar>
+  <h2 id="carta-t">${esc(editorial.titulo)}</h2>
+  ${(editorial.paragrafos || []).map((p) => `<p>${esc(p)}</p>`).join('')}
   <p class="r-carta-ass">Equipe ${esc(CLIENTE)}</p>
-  <div class="r-carta-acoes"><a class="p-botao" href="/imoveis">Ver ${restantes > 0 ? `os ${comuns.length} imóveis` : 'todos os imóveis'} na vitrine</a><a class="p-botao sec" href="/imoveis/revista.pdf" download="${esc(arquivo)}.pdf">Baixar revista em PDF</a><a class="p-botao sec" href="/bairros">Guias dos bairros</a></div>
+</section>
+<section class="r2-dest-sec" aria-labelledby="r2-dest-t">
+  <h2 id="r2-dest-t" class="r2-sec-t">Destaques da edição</h2>
+  ${destaques.map((d, i) => blocoImovel(d, { eager: i === 0 })).join('\n')}
+</section>
+<section class="r2-colecao" id="r2-colecao" aria-labelledby="r2-col-t">
+  <h2 id="r2-col-t" class="r2-sec-t">A coleção</h2>
+  ${simples.map((d) => blocoImovel(d)).join('\n')}
+</section>
+<section class="r-carta" data-revelar>
+  <div class="r-carta-acoes"><a class="p-botao" href="/imoveis">Ver todos os imóveis na vitrine</a><a class="p-botao sec" href="/imoveis/revista.pdf" download="${esc(arquivo)}.pdf">Baixar revista em PDF</a><a class="p-botao sec" href="/bairros">Guias dos bairros</a></div>
 </section>`;
 
   const base = urlBase(req);
   const ld = [{
     '@context': 'https://schema.org', '@type': 'CollectionPage', name: `Revista ${CLIENTE} · ${edicao}`, url: `${base}/imoveis/revista`,
-    description: `Ensaios sobre casa, arquitetura e bem-estar, com os imóveis à venda da ${CLIENTE} em Campinas e região entre os textos.`,
-    mainEntity: { '@type': 'ItemList', itemListElement: destaques.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}/imoveis/${x.pagina.slug}`, name: x.pagina.titulo })) },
+    description: `A revista da ${CLIENTE}: uma seleção de imóveis à venda e para locação em Campinas e região, cada um com a sua página.`,
+    mainEntity: { '@type': 'ItemList', itemListElement: imoveis.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}/imoveis/${x.slug}`, name: x.titulo })) },
   }];
   return casca(req, {
-    titulo: `Revista ${CLIENTE} · casas, apartamentos e terrenos à venda em Campinas`,
-    descricao: `A vitrine da ${CLIENTE} em forma de revista: ensaios sobre como morar bem em Campinas, com casas, apartamentos e terrenos à venda entre os textos.`,
-    caminho: '/imoveis/revista', imagem: capa && fotoUrl(capa.pagina.capa.foto), ld, corpo, classe: 'p-vitrine p-revista',
+    titulo: `Revista ${CLIENTE} · casas, apartamentos e terrenos em Campinas`,
+    descricao: `A revista da ${CLIENTE}: ${imoveis.length} imóveis selecionados em Campinas e região, cada um com fotos, ficha e um caminho para o anúncio.`,
+    caminho: '/imoveis/revista', imagem: capa && capa.fotos && capa.fotos[0] && fotoUrl(capa.fotos[0]), ld, corpo, classe: 'p-vitrine p-revista p-revista-v2',
   });
 }
 
