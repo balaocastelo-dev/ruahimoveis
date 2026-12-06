@@ -53,11 +53,19 @@ Endereço público assinado: `/social/arte/<id>/<n>.jpg?f=feed|google&v=<versão
   (exigem a revisão do app e a verificação da empresa na Meta). O Instagram precisa ser conta profissional ligada à Página.
 - **Google Meu Negócio**: o mesmo projeto do Google do Drive (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), escopo business.manage
   (o Google precisa liberar o acesso às APIs do Business Profile). Retorno: `https://<imobiliária>/redes/retorno/google`.
+- **Threads** (`src/social/redes/threads.js`): caso de uso Threads do mesmo app da Meta. Variáveis `THREADS_APP_ID` e `THREADS_APP_SECRET`
+  (o app tem dois IDs: vale o "ID do app do Threads", em Configurações do app › Básico). Permissões `threads_basic` e `threads_content_publish`;
+  a conta @house.gestaoimobiliaria entra como Testador do Threads (sem App Review). Retorno: `https://<imobiliária>/redes/retorno/threads`;
+  desinstalar: `/redes/threads/desinstalar`; apagar dados: `/redes/threads/excluir` (os dois com `signed_request`). Também conecta colando o token
+  (`POST /api/social/conectar-threads-token`). Token longo de 60 dias, renovado sozinho ao publicar (faltando < 10 dias). Foto única ou carrossel
+  (até 20), texto até 500 (emoji conta 4) com o link rastreado `/r/<id>h`. Entra DESLIGADO; ao conectar, `liberar()` liga a rede, põe o Threads nos
+  posts agendados e agenda uma cópia dos já publicados (origem `threads`, chave `<chave>#threads`), 1 por dia (20:00, 10:30, 15:00, 21:30), até 4 posts do Threads por dia.
+  Reexecutar: `POST /api/social/threads/liberar`.
 - Tokens cifrados no banco (chave derivada do DATABASE_URL, igual no PC e no link). Uma conta ativa por rede.
 
 ## Visibilidade e retorno
 
-- Link rastreado `/r/<id><i|f|g|l>`: conta o clique (`social_cliques`), guarda a origem por 30 dias e leva à página com UTM.
+- Link rastreado `/r/<id><i|f|g|h|l>`: conta o clique (`social_cliques`), guarda a origem por 30 dias e leva à página com UTM.
   O cliente que pedir visita no portal entra no CRM como "Portal <cliente> · redes (Instagram/Facebook/Google/link na bio)".
 - **Link na bio**: `/links` mostra as últimas publicações, cada uma levando à página certa (o visitante não sai do site).
 - Painel do gestor: posts nas redes no mês e contas conectadas de cada imobiliária.

@@ -52,8 +52,9 @@ function plano() {
   return p;
 }
 
-const REDES = ['instagram', 'facebook', 'google'];
-const PADRAO = { modo: 'automatico', pausado: false, redes: { instagram: true, facebook: true, google: true }, tipos: { imovel: true, blog: true, revista: true, bairro: true } };
+const REDES = ['instagram', 'facebook', 'google', 'threads'];
+// redes novas entram desligadas (threads: false) até a conta conectar
+const PADRAO = { modo: 'automatico', pausado: false, redes: { instagram: true, facebook: true, google: true, threads: false }, tipos: { imovel: true, blog: true, revista: true, bairro: true } };
 
 /** Ajustes da tela (modo de aprovação, pausa, redes e tipos ligados). */
 function ajustes() {

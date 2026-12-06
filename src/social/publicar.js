@@ -22,7 +22,7 @@ const confereAssinatura = (id, versao, s) => { const e = assinatura(id, versao);
 /** Endereço público da arte (a Meta e o Google buscam a imagem nele). */
 const arteUrl = (post, n, formato = 'feed', completo = true) => `${completo ? base() : ''}/social/arte/${post.id}/${n}.jpg?f=${formato}&v=${post.versao}&s=${assinatura(post.id, post.versao)}`;
 /** Link rastreado (conta o clique e marca a origem do cliente): /r/<id><letra da rede>. */
-const LETRA = { instagram: 'i', facebook: 'f', google: 'g' };
+const LETRA = { instagram: 'i', facebook: 'f', google: 'g', threads: 'h' };
 const linkRastreado = (post, rede) => `${base()}/r/${post.id}${LETRA[rede] || ''}`;
 
 const semTelefone = (t) => String(t || '').replace(/(\+?55\s*)?\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4}/g, '').replace(/[ \t]+\n/g, '\n');
@@ -98,6 +98,7 @@ async function publicar(post, { forcar = false } = {}) {
         let r;
         if (rede === 'instagram') r = await R.publicarInstagram(conta, { imagens: imagensFeed, legenda: L.instagram });
         else if (rede === 'facebook') r = await R.publicarFacebook(conta, { imagens: imagensFacebook, legenda: L.facebook });
+        else if (rede === 'threads') r = await R.publicarThreads(conta, { imagens: imagensFacebook, texto: R.textoThreads(L.google, linkRastreado(post, 'threads')) });
         else r = await R.publicarGoogle(conta, { imagem: arteUrl(post, 0, 'google'), resumo: L.google, link: linkRastreado(post, 'google') });
         res[rede] = { ok: true, id: r.id, url: r.url, em: tempo.local(), conta: conta.nome };
         run('UPDATE social_contas SET ultimo_erro=NULL WHERE id=?', conta.id);
