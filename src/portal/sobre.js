@@ -62,7 +62,11 @@ function paginaSobre(req, { imoveis = [], bairros = [], artigos = [] } = {}) {
   const resumo = [`${nome} é uma imobiliária de venda de imóveis em Campinas (SP) e região.`];
   if (imoveis.length) resumo.push(`O portal publica hoje ${plural(imoveis.length, 'imóvel à venda', 'imóveis à venda')}${cidades.length ? `, em ${cidades.slice(0, 6).join(', ')}` : ''}, cada um com fotos, ficha e o valor.`);
   if (bairros.length) resumo.push(`Há ${plural(bairros.length, 'guia de bairro', 'guias de bairro')} de Campinas, com o que muda de um bairro para outro, e um blog sobre casa, arquitetura e mercado.`);
-  const descricao = resumo.join(' ').slice(0, 300);
+  // Meta description curta (o Google corta perto de 160 caracteres): quem somos, quanto há no portal.
+  const partes = [`${nome}, imobiliária de venda em Campinas (SP) e região`];
+  if (imoveis.length) partes.push(plural(imoveis.length, 'imóvel à venda', 'imóveis à venda'));
+  if (bairros.length) partes.push(plural(bairros.length, 'guia de bairro', 'guias de bairro'));
+  const descricao = `${partes.join(' · ')}.${configurado && r.creci ? ` CRECI ${r.creci}.` : ''} Contato e o que você encontra no site.`;
 
   const dados = [];
   dados.push(['Nome', esc(nome)]);
