@@ -4,7 +4,14 @@ const path = require('path');
 const { createSyncFn } = require('synckit');
 const traduz = require('./sql-pg');
 
-const consulta = createSyncFn(path.join(__dirname, 'pg-worker.js'), { timeout: 45000 });
+const consulta0 = createSyncFn(path.join(__dirname, 'pg-worker.js'), { timeout: 45000 });
+
+// Quantas idas ao banco e quanto tempo elas levaram (o servidor mostra isso no cabeçalho Server-Timing de /api).
+const stats = { n: 0, ms: 0 };
+function consulta(...a) {
+  const t0 = performance.now();
+  try { return consulta0(...a); } finally { stats.n++; stats.ms += performance.now() - t0; }
+}
 
 const paraBuffer = (r) => {
   for (const k in r) if (r[k] instanceof Uint8Array && !Buffer.isBuffer(r[k])) r[k] = Buffer.from(r[k]);
@@ -60,4 +67,4 @@ function audit(usuarioId, acao, detalhe) {
   run('INSERT INTO auditoria(usuario_id,acao,detalhe) VALUES(?,?,?)', usuarioId ?? null, acao, detalhe ? String(detalhe).slice(0, 1000) : null);
 }
 
-module.exports = { db: null, one, all, run, leitura, getConfig, setConfig, audit, PG: true };
+module.exports = { db: null, one, all, run, leitura, getConfig, setConfig, audit, PG: true, stats };

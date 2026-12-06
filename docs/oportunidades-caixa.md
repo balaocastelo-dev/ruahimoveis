@@ -74,7 +74,7 @@ node test/oportunidades-caixa.js
 
 ## 3. Projeto na Vercel
 
-O projeto da plataforma continua em `corretordofuturo.app`. A imobiliária ganha um projeto próprio, no mesmo repositório, branch `main`, região `gru1` (o `vercel.json` já pede isso). O nome do repositório é o que `src/plataforma/repo.js` já usa.
+O projeto da plataforma continua em `corretordofuturo.app`. A imobiliária ganha um projeto próprio, no mesmo repositório, branch `main`, região `pdx1` (o `vercel.json` já pede isso; é a mesma região do banco no Supabase, us-west-2, o que corta a ida e volta de cada consulta). O nome do repositório é o que `src/plataforma/repo.js` já usa.
 
 1. Criar o projeto (nome sugerido `imob-oportunidades`), ligado a esse repositório, production branch `main`.
 2. Domínio `oportunidades.corretordofuturo.app` nesse projeto.
