@@ -6,6 +6,7 @@
 //                  GET  /api/social/youtube/roteiro/:cod prévia do roteiro (?estilo=)
 //                  POST /api/social/youtube/videos       { codigo, estilo } põe um imóvel na fila (gestor)
 //   publico        GET  /redes/retorno-youtube           volta do Google
+//                  GET  /social-video/status             chaves? canal? ligado? (sem dados sensíveis)
 //                  POST /social-video/fila               o robô (GitHub Actions) pega trabalho   [x-youtube-robo]
 //                  POST /social-video/:id/resultado      o robô devolve o resultado               [x-youtube-robo]
 const express = require('express');
@@ -57,6 +58,12 @@ publico.get('/redes/retorno-youtube', async (req, res) => {
     audit(u.id, 'social_conectou', `youtube ${JSON.stringify(r)}`);
     volta('ok');
   } catch (e) { volta(e.message); }
+});
+// situação pública, sem dados sensíveis: só diz se as chaves existem, se há canal e se está ligado
+publico.get('/social-video/status', (req, res) => {
+  const y = Y.situacao();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ credenciais: y.disponivel, canal_conectado: !!y.conta, ligado: y.ajustes.ligado, robo_token: y.robo });
 });
 const robo = (req, res, next) => (Y.confereRobo(req.headers['x-youtube-robo']) ? next() : res.status(401).json({ erro: 'não autorizado' }));
 publico.post('/social-video/fila', express.json(), robo, async (req, res) => {
