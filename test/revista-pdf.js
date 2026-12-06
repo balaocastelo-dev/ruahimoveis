@@ -61,7 +61,8 @@ const fotos = (n) => Array.from({ length: n }, () => ++fid);
 // Signature (3) + alto valor (3) + vendas comuns (40) + locações (10) + lixo (poucas fotos, demo, absurdo)
 for (let i = 1; i <= 3; i++) lista.push(item(`SG900${i}`, 'Casa em condomínio', 12000000 + i * 500000, fotos(8), { suites: 4, quartos: 5, area_util: 620, bairro: 'Nova Campinas', lazer: 'piscina e quadra', titulo: `Residência Signature ${i} na Nova Campinas` }));
 for (let i = 1; i <= 3; i++) lista.push(item(`CA91${i}`, 'Casa', 3500000 + i * 100000, fotos(7), { bairro: 'Jardim América', area_util: 320 }));
-for (let i = 1; i <= 40; i++) lista.push(item(`CA92${String(i).padStart(2, '0')}`, i % 3 ? 'Casa' : 'Apartamento', 700000 + i * 15000, fotos(5), { bairro: i % 2 ? 'Taquaral' : 'Cambui', quartos: 2 + (i % 3) }));
+const longo = 'A casa foi pensada para a convivência da família, com estar integrado, cozinha aparelhada e suíte principal com closet. ' + 'Ambientes internos e externos se comunicam com naturalidade. '.repeat(20) + 'O projeto ainda prevê estar íntimo, escritório, área gourmet e jardim com piscina em todas as';
+for (let i = 1; i <= 40; i++) lista.push(item(`CA92${String(i).padStart(2, '0')}`, i % 3 ? 'Casa' : 'Apartamento', 700000 + i * 15000, fotos(5), { bairro: i % 2 ? 'Taquaral' : 'Cambui', quartos: 2 + (i % 3), descricao: i === 1 ? longo : '' }));
 for (let i = 1; i <= 10; i++) lista.push(item(`AP93${i}`, 'Apartamento', 3500 + i * 100, fotos(5), { finalidade: 'locacao', bairro: 'Centro', quartos: 2 }));
 lista.push(item('DM0001', 'Casa', 900000, fotos(6), { origem: 'radar-demo' }));
 lista.push(item('XX0001', 'Casa', 80, fotos(6)));
@@ -76,13 +77,17 @@ assert.equal(edicao.imoveis.length, N_DESTAQUES + N_SIMPLES);
 assert.ok(edicao.destaques.every((d) => d.destaque && d.fotos.length >= 4), 'destaques com fotos suficientes');
 assert.ok(edicao.imoveis[0].signature, 'Signature abre a edição');
 assert.ok(edicao.destaques.some((d) => d.signature), 'Signature entre os destaques');
-assert.ok(edicao.imoveis.filter((i) => i.locacao).length <= 8, 'locação é minoria');
+const nLoc = edicao.imoveis.filter((i) => i.locacao).length;
+assert.ok(nLoc >= 4 && nLoc <= 8, `locação na mistura (${nLoc})`);
 assert.ok(!edicao.imoveis.some((i) => i.codigo === 'DM0001' || i.codigo === 'XX0001' || i.codigo === 'FT0001'), 'fora: demo, preço absurdo, poucas fotos');
 for (const im of edicao.imoveis) {
   const n = contaPalavras(im.texto);
   assert.ok(n >= 80 && n <= 150, `${im.codigo} tem ${n} palavras`);
   assert.ok(!/Rua Secreta|88887777|19988887777/.test(im.texto), 'texto limpo');
+  assert.ok(!/\beste casa\b/i.test(im.texto), 'concordância: esta casa');
+  assert.ok(!/\b(as|os|de|do|da|e|com|para|em|no|na)\.$/i.test(im.texto.trim()), `texto não corta no meio: ${im.codigo} …${im.texto.slice(-40)}`);
 }
+assert.ok(edicao.imoveis.some((i) => /\besta casa\b/i.test(i.texto)), 'usa esta casa');
 assert.ok(edicao.destaques[0].preco.oculto, 'valor da Signature oculto');
 assert.ok(!/12\.000\.000|12500000/.test(edicao.destaques[0].preco.texto));
 console.log(`ok · edição: ${edicao.imoveis.length} imóveis, ${edicao.destaques.length} destaques, Signature na frente`);

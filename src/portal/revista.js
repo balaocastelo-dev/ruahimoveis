@@ -24,6 +24,7 @@ const FOTOS_PAGINA = 6;
 const FOTOS_MIN = 4;
 const FOTOS_DESTAQUE = 5;
 const LOCACAO_MAX = 8;
+const LOCACAO_MIN = 4;
 const ALTO_VALOR = 3000000;
 const LAYOUTS = ['a', 'b', 'c', 'd'];
 
@@ -89,7 +90,9 @@ function limparTexto(s) {
   t = t.replace(/\b(?:rua|r\.|av\.|avenida|alameda|travessa|praça|praca|rodovia|estrada)\s+[^,.;]{3,60}/gi, '');
   t = t.replace(/\b\d{4,5}-?\d{4}\b/g, '');
   t = t.replace(/\bCEP\s*\d{5}-?\d{3}\b/gi, '');
-  return t.replace(/\s+/g, ' ').trim();
+  t = t.replace(/\s*\|\s*/g, '. ');
+  t = t.replace(/\s*\.{2,}/g, '. ').replace(/\s+/g, ' ').trim();
+  return t;
 }
 
 function fatosDoImovel(im) {
@@ -124,19 +127,41 @@ function fechos() {
   ];
 }
 
+function artigoTipo(tipo) {
+  const t = String(tipo || 'imóvel').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/^(casa|chacara|cobertura|loja|sala|fazenda|kitnet|kitchenette|quitinete)\b/.test(t)) return 'esta';
+  return 'este';
+}
+
+function fecharFrase(t, minimo = 80, maximo = 150) {
+  t = limparTexto(t);
+  let ps = palavras(t);
+  if (ps.length > maximo) t = ps.slice(0, maximo).join(' ');
+  t = t.trim();
+  if (!/[.!?…]$/.test(t)) {
+    const cortes = [t.lastIndexOf('. '), t.lastIndexOf('! '), t.lastIndexOf('? ')];
+    const idx = Math.max(...cortes);
+    if (idx >= 20 && palavras(t.slice(0, idx + 1)).length >= minimo) t = t.slice(0, idx + 1).trim();
+    else t = `${t.replace(/[.,;:]+$/, '')}…`;
+  }
+  ps = palavras(t);
+  if (ps.length > maximo) {
+    t = ps.slice(0, maximo).join(' ');
+    if (!/[.!?…]$/.test(t)) t = `${t.replace(/[.,;:]+$/, '')}…`;
+  }
+  return t;
+}
+
 function ajustarTexto(base, minimo = 80, maximo = 150) {
   let t = limparTexto(base);
   let ps = palavras(t);
-  if (ps.length > maximo) t = ps.slice(0, maximo).join(' ').replace(/[.,;:]*$/, '.');
-  ps = palavras(t);
   let i = 0;
   const fech = fechos();
   while (ps.length < minimo && i < fech.length) {
     t = `${t.replace(/[.,;:]*$/, '.')} ${fech[i++]}`;
     ps = palavras(t);
   }
-  if (ps.length > maximo) t = ps.slice(0, maximo).join(' ').replace(/[.,;:]*$/, '.');
-  return t.trim();
+  return fecharFrase(t, minimo, maximo);
 }
 
 /** 80 a 150 palavras, só com o que a ficha, a página aprovada ou o lazer do condomínio informam. */
@@ -149,7 +174,8 @@ function textoRevista(x, edicao) {
   const desc = limparTexto(descricaoPublica(im.descricao) || '');
   const daPagina = textoDaPagina(x.pagina);
   const frases = [];
-  frases.push(`Esta edição da revista da ${cfg.CLIENTE_NOME} apresenta este ${String(im.tipo || 'imóvel').toLowerCase()} ${ofertas}${onde ? `, em ${onde}` : ''}.`);
+  const tipo = String(im.tipo || 'imóvel').toLowerCase();
+  frases.push(`Esta edição da revista da ${cfg.CLIENTE_NOME} apresenta ${artigoTipo(im.tipo)} ${tipo} ${ofertas}${onde ? `, em ${onde}` : ''}.`);
   if (cur && cur.frase) frases.push(limparTexto(cur.frase));
   if (fatos.length) frases.push(`O programa reúne ${fatos.join(', ')}.`);
   if (im.condominio) {
@@ -265,8 +291,12 @@ function editorialDaEdicao(itens, destaques, agora) {
   const nVend = n - nLoc;
   const nomes = destaques.map((d) => d.titulo).filter(Boolean);
   const p1 = `A ${cfg.CLIENTE_NOME} reúne nesta ${rotuloEdicao(agora).toLowerCase()} uma seleção de ${n} imóveis da sua carteira em Campinas e região: ${nVend} à venda${nLoc ? ` e ${nLoc} para locação` : ''}. Cada um ocupa a sua página, com fotos, ficha e um caminho direto para o anúncio.`;
+  const nOculto = itens.filter((i) => i.preco && i.preco.oculto).length;
+  const valores = nOculto
+    ? ' Os valores da Signature, quando reservados, são confirmados com a equipe.'
+    : ' Os valores acompanham cada página.';
   const p2 = nSig
-    ? `A abertura é da seleção Signature, as residências de mais alto padrão, apresentadas com a discrição que elas pedem.${nomes.length ? ` Entre os destaques desta edição estão ${nomes.slice(0, 3).join(', ')}${nomes.length > 3 ? ' e outras escolhas da carteira' : ''}.` : ''} Os valores da Signature, quando reservados, são confirmados com a equipe.`
+    ? `A abertura é da seleção Signature, as residências de mais alto padrão, apresentadas com a discrição que elas pedem.${nomes.length ? ` Entre os destaques desta edição estão ${nomes.slice(0, 3).join(', ')}${nomes.length > 3 ? ' e outras escolhas da carteira' : ''}.` : ''}${valores}`
     : `Os imóveis de melhor apresentação e melhor custo-benefício abrem a edição.${nomes.length ? ` Entre os destaques estão ${nomes.slice(0, 3).join(', ')}.` : ''} A visita e o endereço exato são combinados com o corretor.`;
   return { titulo: 'Carta da edição', paragrafos: [p1, p2] };
 }
@@ -291,6 +321,23 @@ function montarEdicao(lista, _artigos = [], agora = new Date()) {
       nLoc += 1;
     }
     escolhidos.push(x);
+  }
+  // A locação entra na janela das 43 páginas, não só na reserva. Piso e teto.
+  const nLocJanela = () => escolhidos.slice(0, N_IMOVEIS).filter((x) => ehLocacao(x.imovel)).length;
+  const locsFora = () => {
+    const na = new Set(escolhidos.slice(0, N_IMOVEIS));
+    return ordenados.filter((x) => ehLocacao(x.imovel) && !na.has(x));
+  };
+  const alvoLoc = Math.min(LOCACAO_MAX, locsFora().length + nLocJanela(), Math.max(LOCACAO_MIN, nLocJanela()));
+  while (nLocJanela() < alvoLoc) {
+    const fora = locsFora();
+    if (!fora.length) break;
+    let k = Math.min(N_IMOVEIS, escolhidos.length) - 1;
+    while (k >= N_DESTAQUES && ehLocacao(escolhidos[k].imovel)) k -= 1;
+    if (k < N_DESTAQUES) break;
+    const saiu = escolhidos[k];
+    escolhidos[k] = fora[0];
+    escolhidos.splice(N_IMOVEIS, 0, saiu);
   }
 
   const destaquesSrc = [];
