@@ -178,11 +178,31 @@ function modeloDe(v) {
   return ops[h % ops.length];
 }
 
-/** Desenha o slide n de um post (JPEG). formato: feed | google | story. */
+
+/** A foto de capa do post, para medir o tamanho da arte (Instagram e Facebook). */
+async function fotoCapa(v) {
+  const imagens = require('./imagens');
+  try {
+    if (v.x && v.x.pagina && v.x.pagina.capa && v.x.pagina.capa.foto) return await imagens.foto(v.x.pagina.capa.foto);
+    if (v.tipo === 'blog' && v.a && v.a.capa && v.a.capa.src) return await imagens.url(v.a.capa.src);
+    if ((v.tipo === 'revista' || v.tipo === 'novidades') && v.itens && v.itens[0] && v.itens[0].pagina && v.itens[0].pagina.capa) {
+      return await imagens.foto(v.itens[0].pagina.capa.foto);
+    }
+    if (v.tipo === 'bairro' && v.x && v.x.foto) {
+      const c = await imagens.commons(v.x.foto.titulo || v.x.foto).catch(() => null);
+      return c && c.buf;
+    }
+  } catch { /* sem foto: cai no tamanho padrão */ }
+  return null;
+}
+
+/** Desenha o slide n de um post (JPEG). formato: feed | facebook | google | story. */
 async function desenhar(post, n, formato = 'feed') {
-  const [W, H] = arte.FORMATOS[formato] || arte.FORMATOS.feed;
   const v = await vivo(post, { previa: true });
   if (!v) return null;
+  const [W, H] = (formato === 'google' || formato === 'story')
+    ? (arte.FORMATOS[formato] || arte.FORMATOS.feed)
+    : await arte.tamanhoParaRede(formato, await fotoCapa(v));
   const s = v.slides[n];
   if (!s) return null;
   if (CARTOES.has(v.tipo)) {

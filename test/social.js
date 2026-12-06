@@ -119,7 +119,11 @@ global.fetch = async (url, op = {}) => {
     assert.equal(p1.j.artes.length, 5, 'capa + 3 fotos + convite final');
     const a0 = await req('GET', p1.j.artes[0].url);
     assert.equal(a0.s, 200); assert.equal(a0.h.get('content-type'), 'image/jpeg');
-    const m0 = await sharp(a0.j).metadata(); assert.equal(m0.width, 1080); assert.equal(m0.height, 1350);
+    // fotos de teste 1600×1067: no Instagram cabem em 1080 de largura, na proporção original (não 4:5)
+    const m0 = await sharp(a0.j).metadata(); assert.equal(m0.width, 1080); assert.equal(m0.height, 720);
+    const fbUrl = p1.j.artes[0].url.replace('f=feed', 'f=facebook');
+    const af = await req('GET', fbUrl);
+    const mf = await sharp(af.j).metadata(); assert.equal(mf.width, 1600); assert.equal(mf.height, 1067);
     const g0 = await req('GET', p1.j.google); const mg = await sharp(g0.j).metadata(); assert.equal(mg.width, 1200); assert.equal(mg.height, 900);
     for (const a of p1.j.artes.slice(1)) assert.equal((await req('GET', a.url)).s, 200, a.url);
     assert.equal((await req('GET', p1.j.artes[0].url.replace(/s=[0-9a-f]+/, 's=0000000000000000'))).s, 404, 'assinatura errada não abre');
@@ -128,7 +132,7 @@ global.fetch = async (url, op = {}) => {
     for (const a of pr.j.artes) assert.equal((await req('GET', a.url)).s, 200, `revista ${a.url}`);
     const pb = await req('GET', `/api/social/posts/${porTipo('blog').find((p) => p.ref === artigo.slug).id}`);
     assert.equal((await req('GET', pb.j.artes[0].url)).s, 200, 'arte do blog (capa fora do ar: fundo da marca)');
-    console.log('ok · artes 1080×1350 e 1200×900, revista, blog, assinatura obrigatória');
+    console.log('ok · artes na resolução da foto (IG 1080 e FB original), 1200×900 no Google, revista, blog, assinatura obrigatória');
 
     // ---------- tela: editar, cancelar, voltar, trocar, aprovar
     const alvo = ims[2];

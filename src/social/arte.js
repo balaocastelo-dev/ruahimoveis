@@ -2,8 +2,9 @@
 // cores da imobiliária. O texto vira desenho (curvas) com as fontes que vêm junto do sistema
 // (src/social/fontes): a Vercel não tem fontes instaladas, então nada depende do servidor.
 //
-// Formatos: "feed" 1080×1350 (Instagram e Facebook, 4:5), "google" 1200×900 (Google Meu Negócio, 4:3)
-// e "story" 1080×1920 (stories do Instagram e do Facebook, 9:16).
+// Formatos fixos: "google" 1200×900 (Google Meu Negócio, 4:3) e "story" 1080×1920 (9:16).
+// "feed" (Instagram) e "facebook" saem no tamanho da foto original: no Instagram, no máximo
+// 1080 px de largura e proporção entre 4:5 e 1,91:1, sem esticar foto pequena; no Facebook, a original.
 // O valor e os números do imóvel vêm do banco na hora de desenhar (a arte nunca mostra preço velho).
 // Imóvel da seleção Signature não mostra o valor. Nunca aparece endereço, dono ou nada do CRM.
 
@@ -17,6 +18,33 @@ const imagens = require('./imagens');
 const RAIZ = path.join(__dirname, '..', '..');
 const DEMONSTRACAO = () => /^(1|sim|true)$/i.test(String(process.env.PORTAL_DEMONSTRACAO || '').trim());
 const FORMATOS = { feed: [1080, 1350], google: [1200, 900], story: [1080, 1920] };
+// Instagram: largura/altura entre 4:5 (retrato) e 1,91:1 (paisagem). Sem isso, a Meta recorta ou recusa.
+const IG_AR_MIN = 4 / 5;
+const IG_AR_MAX = 1.91;
+const IG_MAX_LARGURA = 1080;
+const FB_MAX_LARGURA = 2048;
+const JPEG = { quality: 92, mozjpeg: true, chromaSubsampling: '4:4:4' };
+
+/** Largura e altura da arte a partir da foto (ou o tamanho fixo de google/story). Não amplia a original. */
+async function tamanhoParaRede(formato, buf) {
+  if (formato === 'google' || formato === 'story') return FORMATOS[formato];
+  const padrao = FORMATOS.feed;
+  if (!buf) return padrao;
+  const m = await sharp(buf).metadata();
+  let w = m.width || 0, h = m.height || 0;
+  // EXIF 5–8: a foto "em pé" troca largura e altura (o .rotate() do fundo já aplica isso)
+  if ((m.orientation || 1) >= 5) { const t = w; w = h; h = t; }
+  if (!w || !h) return padrao;
+  const facebook = formato === 'facebook';
+  const maxW = facebook ? FB_MAX_LARGURA : IG_MAX_LARGURA;
+  if (!facebook) {
+    const ar = w / h;
+    if (ar < IG_AR_MIN) h = Math.round(w / IG_AR_MIN);
+    else if (ar > IG_AR_MAX) w = Math.round(h * IG_AR_MAX);
+  }
+  if (w > maxW) { h = Math.max(1, Math.round(h * (maxW / w))); w = maxW; }
+  return [w, h];
+}
 
 // ------------------------------------------------------------------ fontes e texto em curvas
 const FONTES = {};
@@ -159,7 +187,7 @@ function aviso(W, H, credito) {
 
 async function montar(base, W, H, svg, logos = []) {
   const camadas = [{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${svg}</svg>`) }, ...logos];
-  return sharp(base).composite(camadas).jpeg({ quality: 86, mozjpeg: true, chromaSubsampling: '4:4:4' }).toBuffer();
+  return sharp(base).composite(camadas).jpeg(JPEG).toBuffer();
 }
 
 // ------------------------------------------------------------------ linguagem visual comum (modelos HOUSE)
@@ -718,4 +746,4 @@ async function imovelModelo(x, W, H, modelo) {
   return imovelAlpha(x, W, H);
 }
 
-module.exports = { MODELOS, imovelModelo, imovelMariucci, imovelAlpha, imovelNogueira, logoClaro, destaques, icone, soLocacao, FORMATOS, capaImovel, fotoImovel, fim, capaBlog, capaRevista, capaBairro, cartao, paleta, specs, precoTexto, signature, dominio, quebra, limpo };
+module.exports = { MODELOS, imovelModelo, imovelMariucci, imovelAlpha, imovelNogueira, logoClaro, destaques, icone, soLocacao, FORMATOS, tamanhoParaRede, capaImovel, fotoImovel, fim, capaBlog, capaRevista, capaBairro, cartao, paleta, specs, precoTexto, signature, dominio, quebra, limpo };

@@ -282,7 +282,7 @@ publico.get('/social/arte/:id/:n.jpg', async (req, res) => {
   const p = one('SELECT * FROM social_posts WHERE id=?', Number(req.params.id));
   if (!p || String(p.versao) !== String(req.query.v) || !P.confereAssinatura(p.id, p.versao, String(req.query.s || ''))) { res.setHeader('Cache-Control', 'no-store'); return res.sendStatus(404); }
   try {
-    const jpg = await C.desenhar(p, Number(req.params.n), ['google', 'story'].includes(req.query.f) ? req.query.f : 'feed');
+    const jpg = await C.desenhar(p, Number(req.params.n), ['google', 'story', 'facebook'].includes(req.query.f) ? req.query.f : 'feed');
     if (!jpg) { res.setHeader('Cache-Control', 'no-store'); return res.sendStatus(404); }
     res.setHeader('Content-Type', 'image/jpeg');
     // o preço vem ao vivo: cache curto na Vercel (a Meta busca na hora de publicar)
