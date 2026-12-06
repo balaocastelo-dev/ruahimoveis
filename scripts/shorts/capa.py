@@ -4,9 +4,15 @@
 Entrada (campo `capa` do trabalho, montado pelo sistema só com campos do imóvel):
   { foto, gancho, preco, bairro, cidade }   (nunca endereço, nunca telefone)
 Saída:
-  vertical()    1080x1920: fundo (foto grande + desfoque) e sobreposição (gradiente + texto + selo), separados
-                para o ffmpeg dar o zoom só na foto; e o JPG vertical já composto.
-  miniatura()   1280x720 JPG (< 2 MB) para thumbnails.set.
+  vertical()    1080x1920: fundo (foto INTEIRA sobre a mesma foto desfocada) e sobreposição (gradiente + texto + selo),
+                separados para o ffmpeg dar o zoom só no fundo; e o JPG vertical já composto.
+  miniatura()   1280x720 JPG (< 2 MB) para thumbnails.set; a foto entra inteira (contain), nunca recortada.
+
+Regra "capa não corta": nada importante (texto, selo, foto) fica fora da ZONA SEGURA.
+  Shorts (vertical): a interface do YouTube cobre ~15% em cima, ~20% embaixo e uma faixa à direita (botões):
+    zona segura = x 64..930, y 288..1536 (SEG_V).
+  Miniatura 1280x720: margem de 48 px em volta (SEG_T).
+Cada função devolve em 'caixas' o retângulo de cada item e confere (assert) que ficou na zona segura.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -15,6 +21,8 @@ RAIZ = Path(__file__).resolve().parents[2]
 FONTE = RAIZ / 'src' / 'social' / 'fontes'
 W, H = 1080, 1920
 TW, TH = 1280, 720
+SEG_V = (64, 288, W - 150, 1536)   # x0, y0, x1, y1 (1080x1920)
+SEG_T = (48, 48, TW - 48, TH - 48)  # miniatura 1280x720
 
 
 def fonte(tam, peso='700'):
@@ -119,95 +127,211 @@ def texto_local(capa):
 
 def contorno(d, xy, t, f, ancora='ma', preench=(255, 255, 255), esp=7):
     d.text(xy, t, font=f, fill=preench, anchor=ancora, stroke_width=esp, stroke_fill=(10, 12, 16))
+    return d.textbbox(xy, t, font=f, anchor=ancora, stroke_width=esp)
+
+
+def confere(caixas, seg, rotulo=''):
+    x0, y0, x1, y1 = seg
+    for nome, (a, b, c, e) in caixas:
+        assert a >= x0 and b >= y0 and c <= x1 and e <= y1, f'{rotulo}: "{nome}" {(a, b, c, e)} fora da zona segura {seg}'
+
+
+def fundo_desfocado(im, w, h, sigma, escurecer):
+    f = cobrir(im, w, h).filter(ImageFilter.GaussianBlur(sigma))
+    return Image.blend(f, Image.new('RGB', (w, h), (10, 12, 16)), escurecer)
+
+
+def foto_inteira(base, im, caixa, raio=14):
+    """A foto INTEIRA (contain) centrada na caixa, com cantos arredondados e sombra. Devolve o retângulo da foto."""
+    x0, y0, x1, y1 = caixa
+    k = min((x1 - x0) / im.width, (y1 - y0) / im.height)
+    fw, fh = int(im.width * k), int(im.height * k)
+    px, py = x0 + ((x1 - x0) - fw) // 2, y0 + ((y1 - y0) - fh) // 2
+    foto = im.resize((fw, fh), Image.LANCZOS).convert('RGBA')
+    sombra = Image.new('RGBA', base.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sombra).rounded_rectangle([px, py + 10, px + fw, py + fh + 10], radius=raio, fill=(0, 0, 0, 130))
+    base.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(16)))
+    m = Image.new('L', (fw, fh), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, fw - 1, fh - 1], radius=raio, fill=255)
+    base.paste(foto, (px, py), m)
+    ImageDraw.Draw(base).rounded_rectangle([px, py, px + fw - 1, py + fh - 1], radius=raio, outline=(255, 255, 255, 110), width=2)
+    return (px, py, px + fw, py + fh)
 
 
 def vertical(capa, foto, cor_hex, destino, selo=None):
-    """Gera destino/capa-fundo.jpg, capa-sobre.png e capa-vertical.jpg (1080x1920)."""
+    """Gera destino/capa-fundo.jpg, capa-sobre.png e capa-vertical.jpg (1080x1920), tudo dentro da SEG_V."""
     destino = Path(destino); destino.mkdir(parents=True, exist_ok=True)
     cor = rgb(cor_hex)
     im = Image.open(foto).convert('RGB')
-    # fundo: a mesma foto ampliada e desfocada; por cima a foto em tela quase cheia, com a base dissolvida no fundo
-    fundo = cobrir(im, W, H).filter(ImageFilter.GaussianBlur(34))
-    fundo = Image.blend(fundo, Image.new('RGB', (W, H), (10, 12, 16)), 0.25)
-    bloco_h = 1080
-    nitida = cobrir(im, W, bloco_h)
-    mascara = Image.new('L', (W, bloco_h), 255)
-    md = ImageDraw.Draw(mascara)
-    for y in range(bloco_h - 260, bloco_h):
-        md.line([(0, y), (W, y)], fill=int(255 * (bloco_h - y) / 260))
-    fundo.paste(nitida, (0, 0), mascara)
-    fundo.save(destino / 'capa-fundo.jpg', quality=95)
+    sx0, sy0, sx1, sy1 = SEG_V
+    mx, cx = sx1 - sx0, (sx0 + sx1) // 2
+    mxt = mx - 28  # sobra para o contorno do texto
+    d0 = ImageDraw.Draw(Image.new('RGBA', (W, H)))
+    sl = Image.open(selo).convert('RGBA') if selo else None
+    topo = sy0 + (sl.height + 28 if sl else 0)
+    preco, local = capa.get('preco'), texto_local(capa)
+    gancho = (capa.get('gancho') or '').upper()
+    # texto: a maior fonte em que o gancho cabe em até 3 linhas e sobra espaço para a foto inteira
+    escolha = None
+    for tam in range(112, 55, -4):
+        f = fonte(tam)
+        ls = quebra(d0, gancho, f, mxt)
+        if len(ls) > 3 or any(d0.textlength(l, font=f) > mxt for l in ls):
+            continue
+        alt = int(tam * 1.08)
+        bloco = len(ls) * alt + (28 + int(88 * 1.5) if preco else 0) + (26 + 60 if local else 0)
+        escolha = (f, ls, tam, alt, bloco)
+        if (sy1 - bloco - 36) - topo >= 500:
+            break
+    if escolha is None:
+        f, ls, tam = ajusta(d0, gancho, mxt, 3, 56, 56)
+        alt = int(tam * 1.08)
+        escolha = (f, ls, tam, alt, len(ls) * alt + (28 + 132 if preco else 0) + (26 + 60 if local else 0))
+    f_g, linhas, tam, alt, bloco = escolha
+    texto_y = sy1 - bloco
+    caixas = []
 
-    # sobreposição: gradientes + texto + selo
+    # fundo: a própria foto desfocada + a foto INTEIRA (contain) na zona segura, acima do texto
+    fundo = fundo_desfocado(im, W, H, 34, 0.25)
+    fundo_rgba = fundo.convert('RGBA')
+    fr = foto_inteira(fundo_rgba, im, (sx0, topo, sx1, texto_y - 36))
+    caixas.append(('foto', fr))
+    fundo_rgba.convert('RGB').save(destino / 'capa-fundo.jpg', quality=95)
+
+    # sobreposição: gradiente atrás do texto + texto + selo
     sobre = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    sobre.alpha_composite(degrade_v(W, H, [(0, 0.62), (330, 0.0), (700, 0.0), (1120, 0.78), (1450, 0.9), (H, 0.92)]))
+    sobre.alpha_composite(degrade_v(W, H, [(0, 0.30), (300, 0.0), (fr[3] + 8, 0.0), (fr[3] + 150, 0.74), (H, 0.92)]))
     d = ImageDraw.Draw(sobre)
-    mx = W - 150  # largura útil (margens 75)
-    f_g, linhas, tam = ajusta(d, (capa.get('gancho') or '').upper(), mx, 4, 128, 76)
-    alt = int(tam * 1.08)
-    local = texto_local(capa)
-    preco = capa.get('preco')
-    bloco = len(linhas) * alt
-    if preco:
-        bloco += 40 + int(112 * 1.5)
-    if local:
-        bloco += 34 + 62
-    y = 1580 - bloco
+    y = texto_y
     for l in linhas:
-        contorno(d, (W // 2, y), l, f_g, 'ma', esp=max(5, tam // 16))
-        y += alt
-    if preco:
-        y += 40
-        ph, _ = caixa_preco(d, (W // 2, y), preco, cor, mx + 40)
-        y += ph
-    if local:
-        y += 34
-        f_l, ls, _ = ajusta(d, local.upper(), mx, 1, 56, 34, '600')
-        contorno(d, (W // 2, y), ls[0], f_l, 'ma', esp=5)
-    if selo:
-        sl = Image.open(selo).convert('RGBA')
-        sobre.alpha_composite(sl, ((W - sl.width) // 2, 110))
-    sobre.save(destino / 'capa-sobre.png')
-    total = fundo.convert('RGBA'); total.alpha_composite(sobre)
-    total.convert('RGB').save(destino / 'capa-vertical.jpg', quality=93)
-    return {'fundo': str(destino / 'capa-fundo.jpg'), 'sobre': str(destino / 'capa-sobre.png'), 'jpg': str(destino / 'capa-vertical.jpg')}
-
-
-def miniatura(capa, foto, cor_hex, destino, selo=None):
-    """JPG 1280x720 para thumbnails.set (o YouTube pede até 2 MB)."""
-    cor = rgb(cor_hex)
-    im = Image.open(foto).convert('RGB')
-    base = cobrir(im, TW, TH).convert('RGBA')
-    base.alpha_composite(degrade_h(TW, TH, [(0, 0.88), (560, 0.72), (900, 0.12), (TW, 0.0)]))
-    base.alpha_composite(degrade_v(TW, TH, [(0, 0.35), (160, 0.0), (TH, 0.0)]))
-    d = ImageDraw.Draw(base)
-    mx = 700
-    x0 = 64
-    f_g, linhas, tam = ajusta(d, (capa.get('gancho') or '').upper(), mx, 3, 88, 44)
-    alt = int(tam * 1.08)
-    local = texto_local(capa)
-    preco = capa.get('preco')
-    bloco = len(linhas) * alt + (28 + int(80 * 1.5) if preco else 0) + (24 + 44 if local else 0)
-    y = max(140, (TH - bloco) // 2 + 30)
-    for l in linhas:
-        contorno(d, (x0, y), l, f_g, 'la', esp=max(4, tam // 16))
+        bb = contorno(d, (cx, y), l, f_g, 'ma', esp=max(5, tam // 16))
+        caixas.append((f'gancho: {l}', bb))
         y += alt
     if preco:
         y += 28
-        ph, _ = caixa_preco(d, (x0, y), preco, cor, mx, tam=80, centro=False)
+        ph, pw = caixa_preco(d, (cx, y), preco, cor, mx, tam=88)
+        caixas.append(('preço', (cx - pw // 2, y, cx + pw // 2, y + ph)))
         y += ph
     if local:
-        y += 24
-        f_l, ls, _ = ajusta(d, local.upper(), mx, 1, 40, 26, '600')
-        contorno(d, (x0, y), ls[0], f_l, 'la', esp=4)
+        y += 26
+        f_l, ls, _ = ajusta(d, local.upper(), mxt, 1, 52, 30, '600')
+        bb = contorno(d, (cx, y), ls[0], f_l, 'ma', esp=5)
+        caixas.append(('local', bb))
+    if sl:
+        pos = (cx - sl.width // 2, sy0)
+        sobre.alpha_composite(sl, pos)
+        caixas.append(('selo', (pos[0], pos[1], pos[0] + sl.width, pos[1] + sl.height)))
+    confere(caixas, SEG_V, 'capa vertical')
+    sobre.save(destino / 'capa-sobre.png')
+    total = fundo_rgba.copy(); total.alpha_composite(sobre)
+    total.convert('RGB').save(destino / 'capa-vertical.jpg', quality=93)
+    return {'fundo': str(destino / 'capa-fundo.jpg'), 'sobre': str(destino / 'capa-sobre.png'), 'jpg': str(destino / 'capa-vertical.jpg'),
+            'caixas': caixas}
+
+
+def miniatura(capa, foto, cor_hex, destino, selo=None, caixas_out=None):
+    """JPG 1280x720 para thumbnails.set (o YouTube pede até 2 MB). Foto inteira à direita, texto à esquerda, margem de 48 px."""
+    cor = rgb(cor_hex)
+    im = Image.open(foto).convert('RGB')
+    x0, y0, x1, y1 = SEG_T
+    col_w = 552
+    tx = x0 + 8  # o contorno do texto abre alguns pixels para a esquerda
+    base = fundo_desfocado(im, TW, TH, 22, 0.35).convert('RGBA')
+    base.alpha_composite(degrade_h(TW, TH, [(0, 0.55), (700, 0.30), (TW, 0.0)]))
+    d = ImageDraw.Draw(base)
+    caixas = []
+    fr = foto_inteira(base, im, (x0 + col_w + 40, y0, x1, y1), raio=12)
+    caixas.append(('foto', fr))
+    sl = None
+    topo = y0
     if selo:
         sl = Image.open(selo).convert('RGBA')
         k = 0.8
         sl = sl.resize((int(sl.width * k), int(sl.height * k)), Image.LANCZOS)
-        base.alpha_composite(sl, (x0, 40))
+        base.alpha_composite(sl, (x0, y0))
+        caixas.append(('selo', (x0, y0, x0 + sl.width, y0 + sl.height)))
+        topo = y0 + sl.height + 20
+    gancho = (capa.get('gancho') or '').upper()
+    local = texto_local(capa)
+    preco = capa.get('preco')
+    disp = y1 - topo
+    for tam in range(88, 35, -4):
+        f_g = fonte(tam)
+        linhas = quebra(d, gancho, f_g, col_w - 16)
+        if len(linhas) > 3 or any(d.textlength(l, font=f_g) > col_w - 16 for l in linhas):
+            continue
+        alt = int(tam * 1.08)
+        bloco = len(linhas) * alt + (24 + int(72 * 1.5) if preco else 0) + (22 + 44 if local else 0)
+        if bloco <= disp:
+            break
+    y = topo + max(0, (disp - bloco) // 2)
+    for l in linhas:
+        bb = contorno(d, (tx, y), l, f_g, 'la', esp=max(4, tam // 16))
+        caixas.append((f'gancho: {l}', bb))
+        y += alt
+    if preco:
+        y += 24
+        ph, pw = caixa_preco(d, (tx, y), preco, cor, col_w, tam=72, centro=False)
+        caixas.append(('preço', (tx, y, tx + pw, y + ph)))
+        y += ph
+    if local:
+        y += 22
+        f_l, ls, _ = ajusta(d, local.upper(), col_w - 16, 1, 40, 24, '600')
+        bb = contorno(d, (tx, y), ls[0], f_l, 'la', esp=4)
+        caixas.append(('local', bb))
+    confere(caixas, SEG_T, 'miniatura')
+    if caixas_out is not None:
+        caixas_out.extend(caixas)
     rgb_ = base.convert('RGB')
     for q in (92, 85, 78, 70):
         rgb_.save(destino, quality=q)
         if Path(destino).stat().st_size < 1_800_000:
             break
     return str(destino)
+
+
+def _autoteste():
+    """python3 capa.py --teste: monta capas de teste (foto 4:3, 16:9 e em pé; gancho curto e longo; com e sem selo)
+    e confere que nada importante saiu da zona segura nem foi recortado."""
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix='capa-teste-'))
+    selo_img = Image.new('RGBA', (330, 104), (0, 0, 0, 0))
+    ImageDraw.Draw(selo_img).rounded_rectangle([0, 0, 329, 103], radius=52, fill=(244, 104, 43, 255))
+    selo_arq = tmp / 'selo.png'; selo_img.save(selo_arq)
+    casos = [
+        ('4x3', (1500, 1125)), ('16x9', (1500, 843)), ('pe', (960, 1280)), ('pano', (1500, 673)),
+    ]
+    ganchos = [
+        {'gancho': 'CASA DE R$ 5,9 MILHÕES EM VALINHOS?', 'preco': 'R$ 5.900.000', 'bairro': 'Jardim América', 'cidade': 'Paulínia'},
+        {'gancho': 'VEJA ESSE APARTAMENTO', 'preco': None, 'bairro': 'Cambuí', 'cidade': 'Campinas'},
+        {'gancho': 'APARTAMENTO DE R$ 950 MIL NO VALE DO ITAMARACÁ?', 'preco': 'R$ 950.000', 'bairro': 'Vale do Itamaracá', 'cidade': 'Valinhos'},
+    ]
+    n = 0
+    for nome, tam in casos:
+        foto = tmp / f'{nome}.jpg'
+        Image.new('RGB', tam, (60, 120, 160)).save(foto)
+        for i, capa in enumerate(ganchos):
+            for com_selo in (True, False):
+                dest = tmp / f'{nome}-{i}-{int(com_selo)}'
+                r = vertical(capa, foto, '#F4682B', dest, selo_arq if com_selo else None)
+                fotos = [c for c in r['caixas'] if c[0] == 'foto'][0][1]
+                esp = tam[0] / tam[1]
+                got = (fotos[2] - fotos[0]) / (fotos[3] - fotos[1])
+                assert abs(got - esp) < 0.02, f'foto vertical recortada ({nome}): {got:.3f} != {esp:.3f}'
+                # o zoom da capa (1.07, no fundo) não pode empurrar a foto para fora do quadro
+                assert fotos[0] >= (W / 2) * 0.07 and fotos[1] >= (H / 2) * 0.07, 'foto encosta na borda'
+                m = tmp / f'm-{nome}-{i}-{int(com_selo)}.jpg'
+                cs = []
+                miniatura(capa, foto, '#F4682B', m, selo_arq if com_selo else None, cs)
+                fm = [c for c in cs if c[0] == 'foto'][0][1]
+                got = (fm[2] - fm[0]) / (fm[3] - fm[1])
+                assert abs(got - esp) < 0.02, f'foto da miniatura recortada ({nome}): {got:.3f} != {esp:.3f}'
+                assert Image.open(m).size == (TW, TH)
+                n += 1
+    print(f'capa: ok · {n} combinações dentro da zona segura, fotos inteiras')
+
+
+if __name__ == '__main__':
+    import sys
+    if '--teste' in sys.argv:
+        _autoteste()
