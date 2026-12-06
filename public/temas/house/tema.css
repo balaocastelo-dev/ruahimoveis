@@ -18,20 +18,26 @@
 .marca-logo{height:clamp(48px,7.5vw,74px);width:auto;max-width:none;display:block}
 .p-rodape-logo,.rodape-logo{height:32px;width:auto;max-width:none;display:block;margin:0 0 8px}
 @media (max-width:640px){.p-marca-logo{height:30px}}
-/* Hero da vitrine: gradiente laranja com o ícone da marca à direita.
-   O véu escurece o lado do texto para o branco continuar legível. */
-.p-vitrine .v-abrir{position:relative;isolation:isolate;overflow:hidden}
-.v-abrir-foto{position:absolute;inset:0;z-index:0;pointer-events:none}
+/* Hero da vitrine: foto do dia, com véu escuro para o texto branco
+   cumprir contraste AA. Se a imagem falhar, fica o laranja da marca. */
+.p-vitrine .v-abrir{position:relative;isolation:isolate;overflow:hidden;background:#F4682B}
+.v-abrir-foto{position:absolute;inset:0;z-index:0;pointer-events:none;background:#F4682B url("/temas/house/hero-1920.jpg") center/cover no-repeat}
 .v-abrir-foto img{width:100%;height:100%;max-width:none;object-fit:cover;object-position:center center}
-.v-abrir-foto::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(26,28,30,.58) 0%,rgba(26,28,30,.36) 36%,rgba(26,28,30,.12) 64%,rgba(26,28,30,0) 100%)}
+.v-abrir-foto::after{content:"";position:absolute;inset:0;background:
+  linear-gradient(90deg,rgba(14,14,13,.86) 0%,rgba(14,14,13,.82) 42%,rgba(14,14,13,.78) 68%,rgba(14,14,13,.70) 100%),
+  linear-gradient(180deg,rgba(14,14,13,.22) 0%,rgba(14,14,13,0) 40%,rgba(14,14,13,.30) 100%)}
 .v-abrir-dentro{position:relative;z-index:1}
-.p-vitrine .v-campo input::placeholder{color:rgba(247,245,240,.88)}
-.p-vitrine .v-refino label,.p-vitrine .v-sabe,.p-vitrine .v-titulo,.p-vitrine .v-chave{color:rgba(247,245,240,.94)}
-.p-vitrine .v-chave-on,.p-vitrine .v-chave-on:hover{background:#F7F5F0;color:#1A1C1E!important}
-.p-vitrine .v-ir{background:#F4682B!important;border-color:#F4682B!important;color:#fff!important}
+.p-vitrine .v-titulo{color:#fff!important;text-shadow:0 1px 2px rgba(0,0,0,.9),0 4px 18px rgba(0,0,0,.7),0 0 42px rgba(0,0,0,.45)}
+.p-vitrine .v-campo input{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.p-vitrine .v-campo input::placeholder{color:rgba(255,255,255,.88);text-shadow:0 1px 3px rgba(0,0,0,.75)}
+.p-vitrine .v-refino label,.p-vitrine .v-sabe,.p-vitrine .v-chave,.p-vitrine .v-chave-op{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.p-vitrine .v-sabe{color:rgba(255,255,255,.92)}
+.p-vitrine .v-chave-on,.p-vitrine .v-chave-on:hover{background:#F7F5F0;color:#1A1C1E!important;text-shadow:none}
+.p-vitrine .v-ir{background:#F4682B!important;border-color:#F4682B!important;color:#fff!important;text-shadow:none}
 .p-vitrine .v-ir:hover{background:#D4551F!important;border-color:#D4551F!important}
 @media (max-width:700px){
-  .v-abrir-foto::after{background:linear-gradient(180deg,rgba(26,28,30,.62) 0%,rgba(26,28,30,.42) 55%,rgba(26,28,30,.22) 100%)}
+  .v-abrir-foto::after{background:
+    linear-gradient(180deg,rgba(14,14,13,.84) 0%,rgba(14,14,13,.80) 45%,rgba(14,14,13,.86) 100%)}
 }
 /* títulos firmes, como o "House" do logo; tags no jeito de "GESTÃO IMOBILIÁRIA" */
 h1,h2,h3,.p-hero h1,.marca-n{font-weight:800!important;letter-spacing:-.02em!important}
