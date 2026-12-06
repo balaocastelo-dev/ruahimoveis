@@ -115,12 +115,17 @@ function renova() {
   if (RENOVANDO) return RENOVANDO;
   RENOVANDO = (async () => {
     const A = require('../db-async');
-    const forca = CACHE.forca, g0 = GEN;
+    const forca = CACHE.forca, g0 = GEN, t0 = Date.now();
     const [m, mp] = await Promise.all([A.um(SQL_MARCA), A.um(SQL_MARCA_P)]);
     const chave = chaveDe(m, mp);
+    const t1 = Date.now();
     if (!forca && CACHE.base && CACHE.chave === chave) { CACHE.em = Date.now(); return; }
-    const [linhas, pes, fila, ped, precos] = await Promise.all([A.todas(SQL_LINHAS), A.todas(SQL_PES), A.todas(SQL_FILA), A.todas(SQL_PED), A.todas(SQL_PRECOS)]);
+    const tempos = {};
+    const le = async (nome, sql) => { const t = Date.now(); const r = await A.todas(sql); tempos[nome] = Date.now() - t; return r; };
+    const [linhas, pes, fila, ped, precos] = await Promise.all([le('linhas', SQL_LINHAS), le('pessoas', SQL_PES), le('fila', SQL_FILA), le('pedidos', SQL_PED), le('precos', SQL_PRECOS)]);
+    const t2 = Date.now();
     monta({ linhas, pes, fila, ped, precos }, chave);
+    console.log(`[fisguei] base relida: marca ${t1 - t0} ms, leitura ${t2 - t1} ms ${JSON.stringify(tempos)}, contas ${Date.now() - t2} ms, ${linhas.length} anúncios`);
     if (GEN !== g0) CACHE.forca = true; // mudou de novo enquanto lia
   })().catch((e) => {
     console.error('[fisguei] releitura da base', e.message);
