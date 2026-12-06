@@ -129,6 +129,7 @@ app.use(require('./src/routes/social').publico);
 app.use('/fisguei-api', require('./src/routes/fisguei').receber);
 // Vercel Cron (vercel.json): sincroniza a Base de Anúncios do Fisgar de madrugada, protegido por CRON_SECRET.
 app.use('/cron', require('./src/routes/fisguei').cron);
+app.use('/cron', require('./src/portal/revista-pdf').cron);
 
 // Robô de fotos da casa (ProLiant): fila das fotos novas da carteira, entra com a chave própria (fora de /api, sem sessão).
 app.use('/marca-api', require('./src/routes/fotos-marca'));

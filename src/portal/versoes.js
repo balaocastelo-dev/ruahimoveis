@@ -5,6 +5,7 @@
 // Os textos ficam em ./edicoes.js; os números e o valor vêm do banco, ao vivo.
 
 const { CAPITULOS, CARTA, SIGNATURE } = require('./edicoes');
+const { montarEdicao } = require('./revista');
 const { casca, cartao, fotoUrl, urlBase } = require('./paginas');
 const { cortar, dataPorExtenso } = require('../blog/texto');
 const { nomeDaCategoria } = require('../blog/categorias');
@@ -120,20 +121,7 @@ function chamadaSignature() {
 }
 
 function paginaRevista(req, lista, artigos = []) {
-  const agora = new Date();
-  const edicao = `Edição de ${MESES[agora.getMonth()]} de ${agora.getFullYear()}`;
-  const comuns = lista.filter((x) => !ehSignature(x.imovel));
-  const usados = new Set();
-  const caps = CAPITULOS.map((c) => {
-    // Os mais fotogênicos primeiro (mais fotos), depois o de maior valor.
-    const ims = comuns.filter((x) => c.tipos.includes(x.imovel.tipo) && !usados.has(x.imovel.codigo))
-      .sort((a, b) => Math.min(b.imovel.fotos.length, 20) - Math.min(a.imovel.fotos.length, 20) || (b.imovel.valor || 0) - (a.imovel.valor || 0)).slice(0, 3);
-    ims.forEach((x) => usados.add(x.imovel.codigo));
-    return { c, ims };
-  }).filter((k) => k.ims.length);
-  const capa = caps.map((k) => k.ims[0]).sort((a, b) => Math.min(b.imovel.fotos.length, 20) - Math.min(a.imovel.fotos.length, 20) || (b.imovel.valor || 0) - (a.imovel.valor || 0))[0] || comuns[0];
-  const blog = artigos.slice(0, 3);
-  const restantes = comuns.length - usados.size;
+  const { edicao, capa, caps, blog, restantes, comuns, destaques, arquivo } = montarEdicao(lista, artigos);
 
   const partes = [];
   caps.forEach((k, i) => {
@@ -150,12 +138,13 @@ ${seletor('revista')}
   <h1>Revista <i>${esc(CLIENTE)}</i></h1>
   <p class="r-mastro-ed depois">${esc(edicao)}</p>
   <p class="r-mastro-l">Casa, arquitetura e bem-estar em Campinas e região, com os imóveis da ${esc(CLIENTE)} entre os textos.</p>
+  <p class="r-mastro-acoes"><a class="p-botao r-baixar" href="/imoveis/revista.pdf" download="${esc(arquivo)}.pdf">Baixar revista em PDF</a></p>
 </header>
 ${capa ? `<section class="r-capa" aria-label="Capa da edição">
   <a class="r-capa-img" href="/imoveis/${capa.pagina.slug}"><img src="${fotoUrl(capa.pagina.capa.foto)}" alt="${esc(capa.pagina.capa.alt)}" width="1280" height="853" fetchpriority="high" decoding="async"></a>
   <div class="r-capa-t">
     <p class="r-chapeu">Nesta edição</p>
-    <ol class="r-indice">${caps.map((k, i) => `<li><a href="#${k.c.id}"><span>${String(i + 1).padStart(2, '0')}</span>${esc(k.c.titulo)}</a></li>`).join('')}${blog.length ? '<li><a href="#sopro-t"><span>+</span>Leituras do ${esc(cfg.BLOG_NOME)}</a></li>' : ''}<li><a href="#r-sig-t"><span>✦</span>${esc(CLIENTE)} Signature</a></li></ol>
+    <ol class="r-indice">${caps.map((k, i) => `<li><a href="#${k.c.id}"><span>${String(i + 1).padStart(2, '0')}</span>${esc(k.c.titulo)}</a></li>`).join('')}${blog.length ? `<li><a href="#sopro-t"><span>+</span>Leituras do ${esc(cfg.BLOG_NOME)}</a></li>` : ''}<li><a href="#r-sig-t"><span>✦</span>${esc(CLIENTE)} Signature</a></li></ol>
     <p class="r-capa-cred">Na capa: <a href="/imoveis/${capa.pagina.slug}">${esc(capa.pagina.titulo)}</a></p>
   </div>
 </section>` : ''}
@@ -164,11 +153,10 @@ ${partes.join('\n')}
   <h2 id="carta-t">${esc(CARTA.titulo)}</h2>
   ${CARTA.paragrafos.map((t) => `<p>${esc(t)}</p>`).join('')}
   <p class="r-carta-ass">Equipe ${esc(CLIENTE)}</p>
-  <div class="r-carta-acoes"><a class="p-botao" href="/imoveis">Ver ${restantes > 0 ? `os ${comuns.length} imóveis` : 'todos os imóveis'} na vitrine</a><a class="p-botao sec" href="/bairros">Guias dos bairros</a></div>
+  <div class="r-carta-acoes"><a class="p-botao" href="/imoveis">Ver ${restantes > 0 ? `os ${comuns.length} imóveis` : 'todos os imóveis'} na vitrine</a><a class="p-botao sec" href="/imoveis/revista.pdf" download="${esc(arquivo)}.pdf">Baixar revista em PDF</a><a class="p-botao sec" href="/bairros">Guias dos bairros</a></div>
 </section>`;
 
   const base = urlBase(req);
-  const destaques = caps.flatMap((k) => k.ims);
   const ld = [{
     '@context': 'https://schema.org', '@type': 'CollectionPage', name: `Revista ${CLIENTE} · ${edicao}`, url: `${base}/imoveis/revista`,
     description: `Ensaios sobre casa, arquitetura e bem-estar, com os imóveis à venda da ${CLIENTE} em Campinas e região entre os textos.`,

@@ -43,6 +43,10 @@
     {
       "path": "/cron/aquece",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/cron/revista-pdf",
+      "schedule": "15 8 * * *"
     }
   ]
 }
