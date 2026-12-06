@@ -105,7 +105,8 @@ const L = [
   ['captacao.painel', 'GET', '/api/captacao/painel', 'captacao', 'Painel da captação: robô, "precisa de você", funil do anúncio até a captação.', '', 'dias:n'],
 
   // ---------------- vitrines da base (mercado) ----------------
-  ['mercado.resumo', 'GET', '/api/mercado/resumo', 'captacao', 'Bairros da base com quantidade, mediana, R$/m² e particulares.', '', 'vitrine,neg,valor_min:n,tipo,quartos:n,particular:b,ordem'],
+  ['mercado.resumo', 'GET', '/api/mercado/resumo', 'captacao', 'Bairros da base com quantidade, mediana, R$/m² e particulares.', '', 'vitrine,neg,cidade,bairro,rua,valor_min:n,valor_max:n,tipo,quartos:n,particular:b,ordem'],
+  ['mercado.lista', 'GET', '/api/mercado/lista', 'captacao', 'Imóveis da vitrine já com foto, preço e área, direto (sem escolher bairro ou rua), ordenados e em páginas. ord: recentes, menor, maior, area, m2, quartos.', '', 'vitrine,neg,cidade,bairro,rua,valor_min:n,valor_max:n,tipo,quartos:n,particular:b,ord,off:n,lim:n'],
   ['mercado.ruas', 'GET', '/api/mercado/ruas', 'captacao', 'Ruas de um bairro com os números da base.', '', 'bairro*,vitrine,neg,valor_min:n,ordem'],
   ['mercado.imoveis', 'GET', '/api/mercado/imoveis', 'captacao', 'Anúncios da vitrine (apartamentos, casas, terrenos, salas) com foto e situação.', '', 'bairro,rua,vitrine,neg,valor_min:n,valor_max:n,tipo,quartos:n,particular:b,ordem,limite:n,pagina:n'],
   ['mercado.mapa', 'GET', '/api/mercado/mapa', 'captacao', 'Os anúncios da vitrine em pontos para o mapa.', '', 'bairro,rua,vitrine,neg,valor_min:n'],

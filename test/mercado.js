@@ -45,14 +45,31 @@ global.fetch = async (url, op) => {
   add('m8', 'Taquaral', 'Rua Hermantino Coelho', '10', 3000000, 300, 0, -22.87, -47.05, 'Casa Padrão');
   run("INSERT INTO fisguei_anuncios(fisgar_id,tipo,bairro,cidade,valor,status) VALUES('m6','Apartamento','Centro','Valinhos',5000000,'novo')"); // outra cidade
 
-  const r = ok(await req('GET', '/api/mercado/resumo'), 'resumo (≥ R$ 1 mi, só Campinas)');
+  // a tela agrupa por cidade: Campinas e Valinhos aparecem, cada uma com a sua contagem; ?cidade= restringe
+  const tudoR = ok(await req('GET', '/api/mercado/resumo'), 'resumo (≥ R$ 1 mi, todas as cidades)');
+  assert.equal(tudoR.total, 5); assert.deepEqual(tudoR.cidades.map((c) => [c.chave, c.n]), [['CAMPINAS', 4], ['VALINHOS', 1]]);
+  const r = ok(await req('GET', '/api/mercado/resumo?cidade=CAMPINAS'), 'resumo (≥ R$ 1 mi, só Campinas)');
   assert.equal(r.total, 4); assert.equal(r.anuncios, 6); assert.equal(r.repetidos, 2); assert.equal(r.bairros.length, 2);
+  assert.equal(r.cidades.length, 2, 'a lista de cidades continua inteira para dar para trocar de cidade');
   const camb = r.bairros.find((b) => b.chave === 'CAMBUI'); assert.equal(camb.n, 3, 'junta Cambuí e CAMBUI'); assert.equal(camb.nome, 'Cambuí');
-  assert.equal((await req('GET', '/api/mercado/resumo?min=0')).j.total, 5);
+  assert.equal((await req('GET', '/api/mercado/resumo?min=0&cidade=CAMPINAS')).j.total, 5);
   assert.equal((await req('GET', '/api/mercado/resumo?particular=1')).j.total, 2);
   const ruas = ok(await req('GET', '/api/mercado/ruas?bairro=CAMBUI'), 'ruas do bairro'); assert.equal(ruas[0].nome, 'Rua Coronel Quirino'); assert.equal(ruas[0].n, 2);
   const im = ok(await req('GET', '/api/mercado/imoveis?bairro=CAMBUI&rua=RUA%20CORONEL%20QUIRINO'), 'imóveis da rua'); assert.deepEqual(im.map((x) => x.numero), ['1000', '1200']);
   assert.ok(im.every((x) => x.situ && x.situ.estado === 'livre')); console.log('   cartões prontos para localizar o proprietário');
+  // ---- lista direta por cidade (sem escolher bairro nem rua), ordenada e em páginas ----
+  const l0 = ok(await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&ord=menor'), 'lista direta: imóveis já no primeiro pedido');
+  assert.equal(l0.total, 5); assert.deepEqual(l0.itens.map((x) => x.valor_min || x.valor), [800000, 1200000, 1450000, 2500000, 3000000], 'menor preço primeiro');
+  assert.ok(l0.itens.every((x) => x.foto && x.ref && x.situ && x.cidade === 'Campinas'), 'cartões com foto, referência, situação e cidade');
+  const l1 = (await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&ord=maior')).j; assert.equal(l1.itens[0].valor, 3000000, 'maior preço primeiro');
+  const pg = (await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&ord=menor&off=2&lim=2')).j; assert.equal(pg.total, 5); assert.equal(pg.itens.length, 2); assert.equal(pg.itens[0].id, l0.itens[2].id, 'paginação por off/lim');
+  const fx = (await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=1000000&max=2000000&ord=menor')).j; assert.deepEqual(fx.itens.map((x) => x.valor_min || x.valor), [1200000, 1450000], 'faixa de preço (mín. e máx.)');
+  assert.equal((await req('GET', '/api/mercado/lista?cidade=VALINHOS&min=0')).j.total, 1, 'cada cidade na sua lista');
+  assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&bairro=CAMBUI')).j.total, 3, 'bairro é filtro opcional');
+  assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&rua=quirino')).j.total, 2, 'rua é filtro opcional (parte do nome)');
+  assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&ord=invalida')).j.itens.length, 5, 'ordem desconhecida cai na padrão');
+  assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&cat=casas&min=0')).j.total, 1, 'vitrine de casas');
+
   const loc = ok(await req('POST', '/api/fisguei/localizar', { ids: [im[0].id] }), 'localizar proprietário pela vitrine'); assert.equal(loc.criados, 1);
   const im2 = ok(await req('GET', '/api/mercado/imoveis?bairro=CAMBUI&rua=RUA%20CORONEL%20QUIRINO'), 'situação depois do pedido'); assert.equal(im2.find((x) => x.id === im[0].id).situ.estado, 'fila');
   assert.equal(im[0].anuncios, 2); assert.equal(im[0].valor_min, 1450000); assert.equal(im[0].outros.length, 1);
@@ -102,23 +119,24 @@ global.fetch = async (url, op) => {
   assert.equal(categoria({ tipo: 'Outros', finalidade: 'Residencial' }), 'casas');
   assert.equal(subtipo({ tipo: 'Galpão', finalidade: 'Comercial' }), 'Galpão / barracão');
   const rt = ok(await req('GET', '/api/mercado/resumo?cat=terrenos'), 'vitrine Terrenos');
-  assert.equal(rt.total, 2); assert.equal(rt.categorias.terrenos.n, 2); assert.equal(rt.categorias.apartamentos.n, 5, 'apartamentos: qualquer valor por padrão');
+  assert.equal(rt.total, 2); assert.equal(rt.categorias.terrenos.n, 2); assert.equal(rt.categorias.apartamentos.n, 6, 'apartamentos: qualquer valor por padrão (todas as cidades)');
   assert.deepEqual(rt.subtipos.map((x) => x.nome).sort(), ['Terreno comercial', 'Terreno residencial']);
   assert.equal(rt.m2, Math.round(((1200000 / 600) + (2000000 / 1000)) / 2), 'R$/m² do terreno pela área total');
   assert.ok(rt.bairros[0].foto, 'bairro com foto de capa');
   const rc = ok(await req('GET', '/api/mercado/resumo?cat=comerciais'), 'vitrine Salas e barracões'); assert.equal(rc.total, 3);
   assert.equal((await req('GET', '/api/mercado/resumo?cat=comerciais&sub=' + encodeURIComponent('Galpão / barracão'))).j.total, 1);
   const rca = ok(await req('GET', '/api/mercado/resumo?cat=casas'), 'vitrine Casas'); assert.equal(rca.total, 2, 'casa + sobrado (casa comercial fica fora)');
-  const rap = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos'), 'vitrine Apartamentos'); assert.equal(rap.total, 5);
+  const rap = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos'), 'vitrine Apartamentos'); assert.equal(rap.total, 6);
   const ruasT = ok(await req('GET', '/api/mercado/ruas?cat=terrenos&bairro=CAMBUI'), 'ruas dos terrenos'); assert.ok(ruasT[0].foto);
   const imT = ok(await req('GET', '/api/mercado/imoveis?cat=terrenos&bairro=CAMBUI&rua=RUA%20V'), 'terrenos da rua'); assert.equal(imT.length, 2); assert.equal(imT[0].area_util, 600); assert.match(imT[0].subtipo, /Terreno/);
   assert.equal(ok(await req('GET', '/api/mercado/mapa?cat=comerciais'), 'mapa da vitrine').length, 3);
 
   // ---------- o Radar também entra na vitrine (sem repetir o que já está no Fisguei) ----------
   run("INSERT INTO oportunidades(portal,link,titulo,tipo,bairro,logradouro,numero,area,valor,status,foto,anunciante_tipo) VALUES('Chaves na Mão','https://x/ap','Apto no Cambuí','Apartamento','Cambuí','Rua W','10',120,900000,'nova','https://exemplo.com/apto.jpg','particular')");
-  const ap2 = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos'), 'vitrine com o Radar'); assert.equal(ap2.total, 6); assert.equal(ap2.doRadar, 1);
+  const ap2 = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos'), 'vitrine com o Radar'); assert.equal(ap2.total, 7); assert.equal(ap2.doRadar, 1);
   const imR = ok(await req('GET', '/api/mercado/imoveis?cat=apartamentos&bairro=CAMBUI&rua=RUA%20W'), 'apto do Radar na rua');
   assert.equal(imR.length, 1); assert.equal(imR[0].origem, 'op'); assert.equal(imR[0].href, '#/fisguei'); assert.match(imR[0].ref, /^OP-/); assert.equal(imR[0].foto, 'https://exemplo.com/apto.jpg');
+  const lR = ok(await req('GET', '/api/mercado/lista?cat=apartamentos&cidade=CAMPINAS&min=0&rua=rua%20w'), 'lista direta traz o apto do Radar'); assert.equal(lR.itens.length, 1); assert.equal(lR.itens[0].origem, 'op'); assert.equal(lR.itens[0].cidade, 'Campinas');
   const opId = imR[0].oid;
   run("INSERT INTO fisguei_anuncios(fisgar_id,tipo,logradouro,numero,bairro,cidade,valor,area_util,status,oportunidade_id) VALUES('w1','Apartamento','Rua W','10','Cambuí','Campinas',900000,120,'captado',?)", opId);
   assert.equal((await req('GET', '/api/mercado/resumo?cat=apartamentos')).j.doRadar, 0, 'já no Fisguei: não repete');

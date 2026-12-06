@@ -1,16 +1,13 @@
-/* Corretor do Futuro — Apartamentos, Casas, Terrenos e Salas comerciais/barracões: imóveis à venda em Campinas já na base (Fisguei), por Bairro → Rua → Imóvel (carregado depois do fisguei.js) */
+/* Corretor do Futuro — Apartamentos, Casas, Terrenos e Salas comerciais/barracões: imóveis à venda já na base (Fisguei), agrupados por cidade e listados direto (bairro e rua são filtros opcionais) (carregado depois do fisguei.js) */
 'use strict';
 // As quatro vitrines da base (Apartamentos, Casas, Terrenos, Salas comerciais e barracões) + o atalho para Condomínios.
 const MK_CATS = [
-  ['apartamentos', 'Apartamentos', 'Os apartamentos e coberturas à venda em Campinas que já estão na base. Para ver por prédio, use Condomínios.'],
-  ['casas', 'Casas', 'Casas, sobrados, casas em condomínio e chácaras à venda em Campinas que já estão na base.'],
-  ['terrenos', 'Terrenos', 'Terrenos e lotes à venda em Campinas, residenciais e comerciais. Metragem e R$/m² pela área do terreno.'],
-  ['comerciais', 'Salas comerciais e barracões', 'Galpões, barracões, salas, lojas, prédios e casas de uso comercial à venda em Campinas.'],
+  ['apartamentos', 'Apartamentos', 'Os apartamentos e coberturas à venda que já estão na base. Para ver por prédio, use Condomínios.'],
+  ['casas', 'Casas', 'Casas, sobrados, casas em condomínio e chácaras à venda que já estão na base.'],
+  ['terrenos', 'Terrenos', 'Terrenos e lotes à venda, residenciais e comerciais. Metragem e R$/m² pela área do terreno.'],
+  ['comerciais', 'Salas comerciais e barracões', 'Galpões, barracões, salas, lojas, prédios e casas de uso comercial à venda.'],
 ];
-const MK_FAIXAS = [['0', 'qualquer valor'], ['500000', 'a partir de R$ 500 mil'], ['1000000', 'a partir de R$ 1 mi'], ['2000000', 'a partir de R$ 2 mi'], ['3000000', 'a partir de R$ 3 mi'], ['5000000', 'a partir de R$ 5 mi']];
 const MK_MIN = { apartamentos: '0', casas: '1000000', terrenos: '1000000', comerciais: '1000000' };
-// locação: o valor é o aluguel por mês
-const MK_FAIXAS_LOC = [['0', 'qualquer aluguel'], ['3000', 'a partir de R$ 3 mil/mês'], ['5000', 'a partir de R$ 5 mil/mês'], ['10000', 'a partir de R$ 10 mil/mês'], ['20000', 'a partir de R$ 20 mil/mês'], ['50000', 'a partir de R$ 50 mil/mês']];
 const mkLoc = () => MK.neg === 'locacao';
 const mkPreco = (v) => (mkLoc() ? brl(v) + '/mês' : mkMi(v));
 const mkMi = (v) => (v >= 1e6 ? 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi' : brl(v));
@@ -71,35 +68,73 @@ function mkDesenhaBusca() {
     ${im.length ? `<h3 class="mk-busca-h">Na base${r.total > im.length ? ` <span class="muted small">(os ${im.length} mais próximos de ${r.total.toLocaleString('pt-BR')})</span>` : ''}</h3><div class="imcards">${im.map(mkCartao).join('')}</div>` : ''}</div>`;
 }
 
-// ---------- ordenar: bairros, ruas e imóveis (menor → maior e vice-versa) ----------
-const MK_ORD_GRUPO = [['n', 'Quantidade', (g) => g.n], ['mediana', 'Preço', (g) => g.mediana], ['min', 'Menor preço', (g) => g.min], ['area', 'Área', (g) => g.area], ['m2', 'R$/m²', (g) => g.m2], ['nome', 'Nome', (g) => g.nome, true]];
-const MK_ORD_IM = [['numero', 'Número', (x) => { const n = parseInt(x.numero, 10); return Number.isFinite(n) ? n : null; }], ['valor', 'Preço', (x) => x.valor], ['area', 'Área', (x) => x.area_util],
-  ['m2', 'R$/m²', (x) => (x.valor && x.area_util ? x.valor / x.area_util : null)], ['quartos', 'Quartos', (x) => x.quartos], ['data', 'Data do anúncio', (x) => dataNum(x.publicado_em)], ['anuncios', 'Vezes anunciado', (x) => x.anuncios || 1]];
-const mkOrd = (nivel) => ordLer('mk.' + nivel, nivel === 'im' ? { k: 'numero', d: 1 } : { k: 'n', d: -1 });
-ACT['mk-ord'] = (el) => {
-  const nivel = el.closest('[data-nivel]').dataset.nivel;
-  ordGravar('mk.' + nivel, ordProximo(mkOrd(nivel), el.dataset.k));
-  if (nivel === 'im') mkDesenhaCards(); else mkDesenhaGrupos(nivel);
-};
-function mkDesenhaGrupos(nivel) {
-  const box = $('#mk-grupos'); if (!box) return;
-  const at = mkOrd(nivel), l = ordLista(nivel === 'bairros' ? MK.bairros : MK.ruas, MK_ORD_GRUPO, at);
-  const m2txt = (v) => (v ? `R$ ${v.toLocaleString('pt-BR')}/m²` : '');
-  const capa = (g) => fotoCadeia([g.foto], g.nome, { vazio: g.nome });
-  const bar = `<div data-nivel="${nivel}">${ordBarra('mk-ord', MK_ORD_GRUPO, at)}</div>`;
-  if (nivel === 'bairros') {
-    box.innerHTML = bar + `<div class="mk-grade">${l.map((b) => `<a class="mk-card" href="${MK.link({ bairro: b.chave, rua: '' })}">
-      <div class="mk-capa">${capa(b)}<span class="mk-capa-n">${b.n} imóve${b.n > 1 ? 'is' : 'l'}</span></div>
-      <div class="mk-card-c"><b class="mk-card-nome">${esc(b.nome)}</b>
-      <div class="mk-num">${mkPreco(b.mediana)}</div><div class="muted small">mediana${b.m2 ? ' · ' + m2txt(b.m2) : ''}${b.area ? ' · ' + mkArea(b.area) : ''}</div>
-      <div class="muted small">${mkPreco(b.min)} a ${mkPreco(b.max)}${b.particulares ? ` · ${b.particulares} de particular` : ''}</div></div></a>`).join('')}</div>`;
-  } else {
-    box.innerHTML = bar + `<div class="mk-lista">${l.map((r) => `<a class="mk-linha" href="${MK.link({ rua: r.chave })}"><span class="mk-mini">${capa(r)}</span><div style="flex:1;min-width:0"><b>${esc(r.nome)}</b><div class="muted small">${mkPreco(r.min)}${r.max !== r.min ? ' a ' + mkPreco(r.max) : ''}${r.m2 ? ' · ' + m2txt(r.m2) : ''}${r.area ? ' · ' + mkArea(r.area) : ''}</div></div><span class="pill ok">${r.n} imóve${r.n > 1 ? 'is' : 'l'}</span><span class="muted">›</span></a>`).join('') || '<div class="empty">Nenhuma rua.</div>'}</div>`;
+const MK_FAIXAS_V = [['0', '', 'Qualquer valor'], ['0', '500000', 'Até R$ 500 mil'], ['500000', '1000000', 'R$ 500 mil a 1 mi'], ['1000000', '2000000', 'R$ 1 a 2 mi'], ['2000000', '3000000', 'R$ 2 a 3 mi'], ['3000000', '5000000', 'R$ 3 a 5 mi'], ['5000000', '', 'Acima de R$ 5 mi']];
+const MK_FAIXAS_L = [['0', '', 'Qualquer aluguel'], ['0', '3000', 'Até R$ 3 mil/mês'], ['3000', '5000', 'R$ 3 a 5 mil/mês'], ['5000', '10000', 'R$ 5 a 10 mil/mês'], ['10000', '20000', 'R$ 10 a 20 mil/mês'], ['20000', '', 'Acima de R$ 20 mil/mês']];
+const MK_ORDENS = [['recentes', 'Mais recentes'], ['menor', 'Menor preço'], ['maior', 'Maior preço'], ['area', 'Maior área'], ['m2', 'Menor R$/m²'], ['quartos', 'Mais quartos']];
+const MK_PAG = 24;
+
+// ---------- lista por cidade: os cartões aparecem já na abertura; "mostrar mais" (ou a rolagem) traz as próximas páginas ----------
+function mkTopbar() {
+  const b = $('#mk-topbar'); if (!b) return;
+  const livres = MK.l.filter((x) => mkLivre(x) && x.situ && x.situ.estado !== 'sem_endereco');
+  const naCart = MK.l.filter((x) => x.situ && x.situ.estado === 'carteira').length;
+  const total = MK.secs.reduce((n, s) => n + (s.total || 0), 0);
+  b.innerHTML = `${livres.length ? `<button type="button" class="btn sm" data-act="mk-todos">${livres.every((x) => MK.sel.has(x.id)) ? 'Desmarcar todos' : `Selecionar os ${livres.length} sem dono`}</button>` : ''}
+    <span class="muted small">${MK.l.length.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} imóve${total > 1 ? 'is' : 'l'} na tela${naCart ? ` · ${naCart} já na carteira` : ''}</span>`;
+}
+function mkSecMais(i) {
+  const s = MK.secs[i], box = $('#mk-m-' + i); if (!box) return;
+  const resta = Math.max(0, (s.total || 0) - s.itens.length);
+  box.innerHTML = s.erro ? `<p class="small" style="margin:0 0 8px">${esc(s.erro)}</p><button type="button" class="btn" data-act="mk-mais" data-i="${i}">Tentar de novo</button>`
+    : s.carregando ? '<p class="muted small" style="margin:8px 0">Carregando imóveis…</p>'
+    : resta ? `<button type="button" class="btn" data-act="mk-mais" data-i="${i}">Mostrar mais ${Math.min(resta, MK_PAG)} · restam ${resta.toLocaleString('pt-BR')}</button>`
+    : s.itens.length ? `<p class="muted small" style="margin:8px 0">Fim da lista de ${esc(s.nome)}.</p>` : '<div class="empty">Nenhum imóvel com esses filtros. Tente "Qualquer valor" ou limpe o bairro e a rua.</div>';
+  const b = box.querySelector('[data-act="mk-mais"]');
+  if (b && MK.secs.length === 1 && !s.erro && 'IntersectionObserver' in window) { // uma cidade só: rolagem infinita
+    const ob = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { ob.disconnect(); mkCarrega(i); } }, { rootMargin: '600px' }); ob.observe(b);
   }
 }
+async function mkCarrega(i) {
+  const s = MK.secs[i], tok = MK.tok; if (!s || s.carregando || (s.total !== null && s.itens.length >= s.total)) return;
+  s.carregando = true; s.erro = ''; mkSecMais(i);
+  try {
+    const lim = s.itens.length ? MK_PAG : (MK.secs.length > 1 ? 12 : MK_PAG);
+    const r = await api('GET', '/api/mercado/lista?' + new URLSearchParams({ ...MK.qlista, cidade: s.k, ord: MK.ord, off: s.itens.length, lim }));
+    if (tok !== MK.tok) return;
+    const ja = new Set(s.itens.map((x) => x.id)), novos = r.itens.filter((x) => !ja.has(x.id));
+    s.itens.push(...novos); s.total = r.total; s.carregando = false; MK.l = MK.secs.flatMap((y) => y.itens);
+    const g = $('#mk-g-' + i); if (g) g.insertAdjacentHTML('beforeend', novos.map(mkCartao).join(''));
+    const h = $('#mk-n-' + i); if (h) h.textContent = `${r.total.toLocaleString('pt-BR')} imóve${r.total > 1 ? 'is' : 'l'}`;
+    mkSecMais(i); mkTopbar();
+  } catch (er) { if (tok !== MK.tok) return; s.carregando = false; s.erro = er.message || 'Não foi possível carregar.'; mkSecMais(i); }
+}
+ACT['mk-mais'] = (el) => mkCarrega(+el.dataset.i);
+function mkDesenhaCards() {
+  const box = $('#mk-cards'); if (!box) return;
+  MK.l = MK.secs.flatMap((s) => s.itens);
+  MK.secs.forEach((s, i) => { const g = $('#mk-g-' + i); if (g) g.innerHTML = s.itens.map(mkCartao).join(''); });
+  mkTopbar(); mkBarra();
+}
+function mkIniciaLista() {
+  MK.tok = (MK.tok || 0) + 1;
+  MK.secs.forEach((s) => { s.itens = []; s.total = null; s.carregando = false; s.erro = ''; });
+  MK.l = []; MK.sel = new Set(); mkBarra();
+  MK.secs.forEach((s, i) => { const g = $('#mk-g-' + i); if (g) g.innerHTML = ''; mkCarrega(i); });
+  mkTopbar();
+}
+function mkOrdBarra() {
+  return `<div class="ord-barra" role="group" aria-label="Ordenar"><span class="ord-r">Ordenar por</span>${MK_ORDENS.map(([k, t]) => `<button type="button" class="ord-b${MK.ord === k ? ' on' : ''}" data-act="mk-ordem" data-k="${k}" aria-pressed="${MK.ord === k}">${esc(t)}</button>`).join('')}</div>`;
+}
+ACT['mk-ordem'] = (el) => {
+  const k = el.dataset.k; if (k === MK.ord) return;
+  MK.ord = k; ordGravar('mk.lista', { k });
+  try { const [cam, q = ''] = location.hash.split('?'); const ps = new URLSearchParams(q); ps.set('ord', k); history.replaceState(null, '', cam + '?' + ps.toString()); } catch {}
+  const o = $('#mk-ord'); if (o) o.innerHTML = mkOrdBarra();
+  mkIniciaLista();
+};
 
 // ---------- localizar proprietário (gasta crédito do Fisgar) ----------
-let MK = { l: [], sel: new Set(), cfg: {}, ehLote: false, cred: null, ext: null, porBusca: 4 };
+let MK = { l: [], sel: new Set(), cfg: {}, ehLote: false, cred: null, ext: null, porBusca: 4, secs: [], ord: 'recentes', tok: 0 };
 const MK_SITU = {
   fila: ['warn', 'Na fila do Fisgar'], buscando: ['warn', 'Buscando no Fisgar…'], sem_resultado: ['bad', 'O Fisgar não achou dono'],
   concluido: ['info', 'Fisgar respondeu'], erro: ['bad', 'A busca falhou'],
@@ -128,21 +163,11 @@ function mkCartao(x) {
     <div class="imfoto">${mkFoto(x, MK.cfg, `${x.subtipo || x.tipo || 'Imóvel'} na ${x.logradouro || ''}`)}
       <span class="imst">${x.anunciante_tipo === 'particular' ? '<span class="pill ok">particular</span>' : x.anunciante_tipo === 'imobiliaria' ? '<span class="pill info">imobiliária</span>' : ''}${x.origem === 'op' ? '<span class="pill warn" title="Veio do Radar (portais)">Radar</span>' : ''}</span>${x.subtipo ? `<span class="imbadge"><span class="pill gold">${esc(x.subtipo)}</span></span>` : ''}</div>
     <div class="imcorpo"><div class="row" style="justify-content:space-between"><span class="mono small muted">${esc(x.ref)}</span><span class="small muted">${esc(x.publicado_em ? new Date(x.publicado_em + 'T12:00').toLocaleDateString('pt-BR') : '')}</span></div>
-      <div class="imtit">${esc(x.subtipo || x.tipo || 'Imóvel')} · nº ${esc(x.numero || 's/n')}</div><div class="muted small">${esc(x.complemento || x.anunciante_nome || '')}</div>${x.vitrine ? `<div class="muted small">${esc([MK_VITRINE[x.vitrine], [x.logradouro, x.bairro].filter(Boolean).join(' · ')].filter(Boolean).join(' · '))}</div>` : ''}${x.motivo ? `<div class="mk-motivo small">${esc(x.motivo)}</div>` : ''}
+      <div class="imtit">${esc(x.subtipo || x.tipo || 'Imóvel')} · nº ${esc(x.numero || 's/n')}</div><div class="muted small">${esc(x.complemento || x.anunciante_nome || '')}</div>${x.vitrine || x.logradouro || x.bairro ? `<div class="muted small">${esc([x.vitrine && MK_VITRINE[x.vitrine], x.logradouro, x.bairro].filter(Boolean).join(' · '))}</div>` : ''}${x.motivo ? `<div class="mk-motivo small">${esc(x.motivo)}</div>` : ''}
       <div class="imspecs">${specs.filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('')}</div>
       <div class="imvalor">${brl(x.valor)}${x.por_mes ? '<span class="muted small"> /mês</span>' : ''}</div>
       ${x.anuncios > 1 ? `<div class="mk-rep" title="${esc(x.outros.map((o) => `${brl(o.valor)} · ${o.anunciante || o.portal || ''}`).join('\n'))}">Anunciado ${x.anuncios} vezes${x.anunciantes > 1 ? ` por ${x.anunciantes} anunciantes` : ''}${x.valor_min !== x.valor_max ? ` · ${mkPreco(x.valor_min)} a ${mkPreco(x.valor_max)}` : ''}</div>` : ''}</div></a>
     <div class="imacoes">${mkAcoes(x)}</div></div>`;
-}
-function mkDesenhaCards() {
-  const box = $('#mk-cards'); if (!box) return;
-  const livres = MK.l.filter((x) => mkLivre(x) && x.situ && x.situ.estado !== 'sem_endereco');
-  const naCart = MK.l.filter((x) => x.situ && x.situ.estado === 'carteira').length;
-  box.innerHTML = `<div class="row mk-selbar-top">${livres.length ? `<button type="button" class="btn sm" data-act="mk-todos">${livres.every((x) => MK.sel.has(x.id)) ? 'Desmarcar todos' : `Selecionar os ${livres.length} sem dono`}</button>` : ''}
-      <span class="muted small">${MK.l.length} imóve${MK.l.length > 1 ? 'is' : 'l'} nesta rua${naCart ? ` · ${naCart} já na carteira` : ''}</span></div>
-    <div data-nivel="im">${ordBarra('mk-ord', MK_ORD_IM.filter((o) => !(MK.ehLote && o[0] === 'quartos')), mkOrd('im'))}</div>
-    <div class="imcards">${ordLista(MK.l, MK_ORD_IM, mkOrd('im')).map(mkCartao).join('')}</div>`;
-  mkBarra();
 }
 function mkBarra() {
   let b = $('#mk-sel');
@@ -191,76 +216,96 @@ async function telaMercado(qs, cat = 'casas') {
   const ehLote = cat === 'terrenos', ehCom = cat === 'comerciais';
   const neg = qs.get('neg') === 'locacao' ? 'locacao' : '';
   MK.neg = neg;
-  const f = { neg, min: qs.get('min') ?? (neg ? '0' : MK_MIN[cat]), sub: qs.get('sub') || '', quartos: qs.get('quartos') || '', particular: qs.get('particular') || '', bairro: qs.get('bairro') || '', rua: qs.get('rua') || '' };
-  const filtros = Object.fromEntries(Object.entries({ cat, neg, min: f.min, sub: f.sub, quartos: ehLote || ehCom ? '' : f.quartos, particular: f.particular }).filter(([, v]) => v !== ''));
+  const f = { neg, min: qs.get('min') ?? (neg ? '0' : MK_MIN[cat]), max: qs.get('max') || '', sub: qs.get('sub') || '', quartos: qs.get('quartos') || '', particular: qs.get('particular') || '',
+    cidade: qs.get('cidade') || '', bairro: qs.get('bairro') || '', rua: qs.get('rua') || '' };
+  MK.ord = MK_ORDENS.some(([k]) => k === qs.get('ord')) ? qs.get('ord') : (MK_ORDENS.some(([k]) => k === ordLer('mk.lista', {}).k) ? ordLer('mk.lista', {}).k : 'recentes');
+  const filtros = Object.fromEntries(Object.entries({ cat, neg, min: f.min, max: f.max, sub: f.sub, quartos: ehLote || ehCom ? '' : f.quartos, particular: f.particular }).filter(([, v]) => v !== ''));
+  const opcionais = Object.fromEntries(Object.entries({ cidade: f.cidade, bairro: f.bairro, rua: f.rua }).filter(([, v]) => v !== ''));
   const link = (o) => `#/${cat}?` + new URLSearchParams(Object.fromEntries(Object.entries({ ...f, ...o }).filter(([, v]) => v !== '' && v !== null && v !== undefined)));
-  const qf = new URLSearchParams(filtros);
-  const [res, cfg, cred, pd] = await Promise.all([api('GET', '/api/mercado/resumo?' + qf), mapasCfg(), api('GET', '/api/fisguei/creditos').catch(() => null), api('GET', '/api/fisguei/pedidos').catch(() => null)]);
+  const [res, cfg, cred, pd] = await Promise.all([api('GET', '/api/mercado/resumo?' + new URLSearchParams({ ...filtros, ...opcionais, sem_capas: '1' })), mapasCfg(), api('GET', '/api/fisguei/creditos').catch(() => null), api('GET', '/api/fisguei/pedidos').catch(() => null)]);
   MK.cfg = cfg; MK.ehLote = ehLote; MK.cred = cred; MK.ext = pd && pd.extensao; if (pd && pd.limites) MK.porBusca = 1 + pd.limites.max_consultas;
-  const bairroAt = f.bairro && res.bairros.find((b) => b.chave === f.bairro);
   const m2txt = (v) => (v ? `R$ ${v.toLocaleString('pt-BR')}/m²` : '');
-  const capa = (g) => fotoCadeia([g.foto], g.nome, { vazio: g.nome });
-  let corpo = '';
   MK.link = link;
-  if (!f.bairro) {
-    MK.bairros = res.bairros;
-    corpo = res.bairros.length ? '<div id="mk-grupos"></div>'
-      : `<div class="empty">Nenhum imóvel nesta vitrine com esse filtro. Experimente "qualquer valor" ou puxe mais anúncios do Fisgar pela extensão (botão "Puxar a lista filtrada").</div>`;
-  } else if (!f.rua) {
-    MK.ruas = await api('GET', '/api/mercado/ruas?' + new URLSearchParams({ ...filtros, bairro: f.bairro }));
-    corpo = MK.ruas.length ? '<div id="mk-grupos"></div>' : '<div class="empty">Nenhuma rua.</div>';
-  } else {
-    MK.l = await api('GET', '/api/mercado/imoveis?' + new URLSearchParams({ ...filtros, bairro: f.bairro, rua: f.rua }));
-    MK.sel = new Set(); MK.qs = new URLSearchParams({ ...filtros, bairro: f.bairro, rua: f.rua });
-    corpo = '<div id="mk-cards"></div>';
-  }
-  const migalha = `<div class="mk-migalha"><a href="${link({ bairro: '', rua: '' })}">${esc(C[1])} em Campinas</a>${bairroAt ? ` › <a href="${link({ rua: '' })}">${esc(bairroAt.nome)}</a>` : ''}${f.rua ? ` › <b>${esc(f.rua.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()))}</b>` : ''}</div>`;
+  MK.qlista = { ...filtros, ...(f.bairro ? { bairro: f.bairro } : {}), ...(f.rua ? { rua: f.rua } : {}) };
+  MK.secs = (f.cidade ? res.cidades.filter((c) => c.chave === f.cidade.toUpperCase()) : res.cidades).map((c) => ({ k: c.chave, nome: c.nome, n: c.n, itens: [], total: null, carregando: false, erro: '' }));
+  MK.l = []; MK.sel = new Set();
+  const cidadeNome = f.cidade && (res.cidades.find((c) => c.chave === f.cidade.toUpperCase()) || {}).nome;
+  const bairroNome = f.bairro && ((res.bairros.find((b) => b.chave === f.bairro) || {}).nome || f.bairro);
+  const faixas = neg ? MK_FAIXAS_L : MK_FAIXAS_V;
+  const faixaOn = faixas.findIndex(([a, b]) => a === f.min && b === f.max);
+  const faixaTxt = f.min !== '0' && f.max ? `${mkPreco(+f.min)} a ${mkPreco(+f.max)}` : f.max ? `Até ${mkPreco(+f.max)}` : `A partir de ${mkPreco(+f.min)}`;
+  const chips = `<div class="mk-faixas" role="group" aria-label="${neg ? 'Faixa de aluguel' : 'Faixa de valor'}"><span class="ord-r">${neg ? 'Aluguel' : 'Valor'}</span>${faixas.map(([a, b, t], i) => `<a class="ord-b${i === faixaOn ? ' on' : ''}" href="${link({ min: a, max: b })}" ${i === faixaOn ? 'aria-current="true"' : ''}>${esc(t)}</a>`).join('')}${faixaOn < 0 ? `<a class="ord-b on" href="${link({})}" aria-current="true">${esc(faixaTxt)}</a>` : ''}</div>`;
+  const tags = [cidadeNome && ['Cidade', cidadeNome, link({ cidade: '', bairro: '', rua: '' })], bairroNome && ['Bairro', bairroNome, link({ bairro: '', rua: '' })], f.rua && ['Rua', f.rua, link({ rua: '' })]].filter(Boolean);
+  const migalha = tags.map(([k, v, h]) => `<a class="mk-tag" href="${h}" title="Tirar este filtro">${esc(k)}: ${esc(v)} <span aria-hidden="true">×</span></a>`).join('');
   const abas = mkAbas(cat, res.categorias, neg);
-  $('#main').innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-end;gap:12px"><div><h1>${esc(C[1])}${neg ? ' para alugar' : ''}</h1><div class="eyebrow depois">Imóveis da base · Campinas · ${neg ? 'locação' : 'venda'}</div></div><div class="row" style="gap:10px;align-items:center"><div class="seg mk-neg" role="group" aria-label="Venda ou locação"><a class="${neg ? '' : 'on'}" href="${link({ neg: '', min: MK_MIN[cat], bairro: '', rua: '' })}">Venda</a><a class="${neg ? 'on' : ''}" href="${link({ neg: 'locacao', min: '0', bairro: '', rua: '' })}">Locação</a></div><div id="mk-topo">${mkTopo()}</div></div></div>
+  const secoes = MK.secs.length ? MK.secs.map((s, i) => `<section class="mk-cid" aria-label="${esc(s.nome)}"><div class="mk-cid-h"><h2>${esc(s.nome)}</h2><span class="pill ok" id="mk-n-${i}">${s.n.toLocaleString('pt-BR')} imóve${s.n > 1 ? 'is' : 'l'}</span></div>
+      <div class="imcards" id="mk-g-${i}"></div><div class="mk-mais" id="mk-m-${i}"></div></section>`).join('')
+    : `<div class="empty">Nenhum imóvel nesta vitrine com esses filtros. Experimente "Qualquer valor", tire o bairro e a rua, ou puxe mais anúncios do Fisgar pela extensão (botão "Puxar a lista filtrada").</div>`;
+  $('#main').innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-end;gap:12px"><div><h1>${esc(C[1])}${neg ? ' para alugar' : ''}</h1><div class="eyebrow depois">Imóveis da base · ${esc(res.cidades.map((c) => c.nome).slice(0, 3).join(', ') || 'Campinas')} · ${neg ? 'locação' : 'venda'}</div></div><div class="row" style="gap:10px;align-items:center"><div class="seg mk-neg" role="group" aria-label="Venda ou locação"><a class="${neg ? '' : 'on'}" href="${link({ neg: '', min: MK_MIN[cat], max: '', bairro: '', rua: '' })}">Venda</a><a class="${neg ? 'on' : ''}" href="${link({ neg: 'locacao', min: '0', max: '', bairro: '', rua: '' })}">Locação</a></div><div id="mk-topo">${mkTopo()}</div></div></div>
   ${abas}
-  <p class="lead">${esc(C[2])} Escolha o bairro e a rua. Nos imóveis que interessam, clique em <b>Localizar proprietário</b> (ou selecione vários): o Fisgar busca o dono e o imóvel entra sozinho na <a href="#/imoveis">carteira</a>.</p>
-  <div class="grid g4 cd-kpis">${cdKpi(res.total.toLocaleString('pt-BR'), ehLote ? 'terrenos neste filtro' : 'imóveis neste filtro', res.repetidos ? `${res.anuncios.toLocaleString('pt-BR')} anúncios · ${res.repetidos.toLocaleString('pt-BR')} repetidos juntados` : `de ${res.base.toLocaleString('pt-BR')} na base`)}${cdKpi(mkPreco(res.mediana), neg ? 'aluguel mediano' : 'valor mediano', res.m2 ? 'mediana ' + m2txt(res.m2) + (neg ? ' por mês' : '') : '')}${cdKpi(res.bairros.length, 'bairros', res.area ? `${ehLote ? 'terreno' : 'área'} mediana ${mkArea(res.area)}` : '')}${cdKpi(res.particulares, 'de particular', res.total ? Math.round((res.particulares / res.total) * 100) + '% do total' : '')}</div>
+  <p class="muted small mk-lead">${esc(C[2])} Os imóveis aparecem direto, agrupados por cidade; bairro e rua são só filtros opcionais. Em cada imóvel, <b>Localizar proprietário</b> busca o dono no Fisgar e ele entra na <a href="#/imoveis">carteira</a>.</p>
+  <div class="mk-resumo" aria-label="Resumo do filtro"><span><b>${res.total.toLocaleString('pt-BR')}</b> ${ehLote ? 'terrenos' : 'imóveis'} neste filtro${res.repetidos ? ` <span class="muted">(${res.repetidos.toLocaleString('pt-BR')} anúncios repetidos juntados)</span>` : ''}</span><span>${neg ? 'aluguel mediano' : 'valor mediano'} <b>${mkPreco(res.mediana)}</b>${res.m2 ? ` <span class="muted">· ${m2txt(res.m2)}${neg ? ' por mês' : ''}</span>` : ''}</span><span><b>${res.bairros.length.toLocaleString('pt-BR')}</b> bairros</span><span><b>${res.particulares.toLocaleString('pt-BR')}</b> de particular${res.total ? ` <span class="muted">(${Math.round((res.particulares / res.total) * 100)}%)</span>` : ''}</span></div>
+  ${chips}
   <form class="row cd-filtros" data-form="mk-filtro" data-cat="${cat}">
-    <input type="hidden" name="neg" value="${neg}"><select name="min" aria-label="${neg ? 'Aluguel mínimo' : 'Valor mínimo'}">${(neg ? MK_FAIXAS_LOC : MK_FAIXAS).map(([v, t]) => `<option value="${v}" ${f.min === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <input type="hidden" name="neg" value="${neg}"><input type="hidden" name="ord" value="${MK.ord}">
+    <label class="mk-f">${neg ? 'Aluguel de' : 'Valor de'}<input name="min" type="number" min="0" step="1000" inputmode="numeric" value="${f.min === '0' ? '' : esc(f.min)}" placeholder="R$ mínimo" aria-label="${neg ? 'Aluguel mínimo' : 'Valor mínimo'}"></label>
+    <label class="mk-f">até<input name="max" type="number" min="0" step="1000" inputmode="numeric" value="${esc(f.max)}" placeholder="R$ máximo" aria-label="${neg ? 'Aluguel máximo' : 'Valor máximo'}"></label>
     <select name="sub" aria-label="Tipo"><option value="">Todos os tipos</option>${res.subtipos.map((t) => `<option value="${esc(t.nome)}" ${f.sub === t.nome ? 'selected' : ''}>${esc(t.nome)} (${t.n})</option>`).join('')}${f.sub && !res.subtipos.some((t) => t.nome === f.sub) ? `<option selected value="${esc(f.sub)}">${esc(f.sub)}</option>` : ''}</select>
     ${ehLote || ehCom ? '' : `<select name="quartos" aria-label="Quartos"><option value="">Quartos</option>${[1, 2, 3, 4, 5].map((q) => `<option value="${q}" ${f.quartos === String(q) ? 'selected' : ''}>${q}+ quartos</option>`).join('')}</select>`}
+    ${res.cidades.length > 1 || f.cidade ? `<select name="cidade" aria-label="Cidade"><option value="">Todas as cidades</option>${res.cidades.map((c) => `<option value="${esc(c.chave)}" ${f.cidade.toUpperCase() === c.chave ? 'selected' : ''}>${esc(c.nome)} (${c.n.toLocaleString('pt-BR')})</option>`).join('')}</select>` : ''}
+    <select name="bairro" aria-label="Bairro (opcional)"><option value="">Todos os bairros</option>${res.bairros.slice(0, 400).map((b) => `<option value="${esc(b.chave)}" ${f.bairro === b.chave ? 'selected' : ''}>${esc(b.nome)} (${b.n.toLocaleString('pt-BR')})</option>`).join('')}${f.bairro && !res.bairros.some((b) => b.chave === f.bairro) ? `<option selected value="${esc(f.bairro)}">${esc(bairroNome)}</option>` : ''}</select>
+    <input name="rua" type="search" value="${esc(f.rua)}" placeholder="Rua (opcional)" aria-label="Rua (opcional)" autocomplete="off">
     <label class="chk"><input type="checkbox" name="particular" ${f.particular ? 'checked' : ''}> Só particular</label>
-    <input type="hidden" name="bairro" value="${esc(f.bairro)}"><input type="hidden" name="rua" value="${esc(f.rua)}">
     <button class="btn pri" type="submit">Filtrar</button>
   </form>
-  ${migalha}
-  <div class="cd-split"><div>${corpo}</div><div class="cd-mapa-w"><div id="mk-mapa" class="cd-mapa"></div>
-    <p class="small muted" style="margin:6px 2px 0"><span class="cd-dot" style="background:#2e7d4f"></span> particular <span class="cd-dot" style="background:#3b6ea8"></span> imobiliária · clique no ponto para abrir</p></div></div>`;
-  mapaMercado(qf, f, bairroAt);
-  if ($('#mk-grupos')) mkDesenhaGrupos(f.bairro ? 'ruas' : 'bairros');
-  if ($('#mk-cards')) {
-    mkDesenhaCards();
-    // enquanto houver busca andando, atualiza a situação dos cartões
-    poll = setInterval(async () => {
-      if (!$('#mk-cards') || !MK.l.some((x) => x.situ && ['fila', 'buscando'].includes(x.situ.estado))) return;
-      try {
-        const novo = await api('GET', '/api/mercado/imoveis?' + MK.qs);
-        const mapa = new Map(novo.map((x) => [x.id, x.situ]));
-        let mudou = false;
-        for (const x of MK.l) { const s2 = mapa.get(x.id); if (s2 && JSON.stringify(s2) !== JSON.stringify(x.situ)) { x.situ = s2; mudou = true; } }
-        if (mudou) mkDesenhaCards();
-      } catch {}
-    }, 15000);
-  }
+  <div id="mk-ord">${mkOrdBarra()}</div>
+  <div class="row mk-mapa-bt"><button type="button" class="btn sm" data-act="mk-mapa" aria-expanded="false">Ver no mapa</button>${migalha}<span class="row" id="mk-topbar" style="gap:10px"></span></div>
+  <div id="mk-mapa-w" class="mk-mapa-w" hidden><div id="mk-mapa" class="cd-mapa"></div><p class="small muted" style="margin:6px 2px 0"><span class="cd-dot" style="background:#2e7d4f"></span> particular <span class="cd-dot" style="background:#3b6ea8"></span> imobiliária · clique no ponto para abrir</p></div>
+  <div id="mk-cards">${secoes}</div>`;
+  MK.mapa = { qf: new URLSearchParams({ ...filtros, ...opcionais }).toString(), f, bairroAt: f.bairro && res.bairros.find((b) => b.chave === f.bairro), feito: false };
+  mkIniciaLista();
+  // enquanto houver busca de dono andando, atualiza a situação dos cartões (só as páginas onde ela está)
+  poll = setInterval(async () => {
+    if (!$('#mk-cards')) return;
+    const tok = MK.tok; let mudou = false;
+    try {
+      for (const [i, s] of MK.secs.entries()) {
+        const paginas = new Set(s.itens.map((x, j) => (x.situ && ['fila', 'buscando'].includes(x.situ.estado) ? Math.floor(j / 60) * 60 : -1)).filter((o) => o >= 0));
+        for (const off of paginas) {
+          const novo = await api('GET', '/api/mercado/lista?' + new URLSearchParams({ ...MK.qlista, cidade: s.k, ord: MK.ord, off, lim: 60 }));
+          if (tok !== MK.tok) return;
+          const mapa = new Map(novo.itens.map((x) => [x.id, x.situ]));
+          for (const x of s.itens) { const s2 = mapa.get(x.id); if (s2 && JSON.stringify(s2) !== JSON.stringify(x.situ)) { x.situ = s2; mudou = true; } }
+        }
+      }
+      if (mudou) mkDesenhaCards();
+    } catch {}
+  }, 15000);
 }
-FORM['mk-filtro'] = async (fm) => { const d = formJSON(fm); navega(`#/${fm.dataset.cat || 'casas'}?` + new URLSearchParams(Object.fromEntries(Object.entries({ ...d, particular: d.particular ? '1' : '' }).filter(([, v]) => v !== '' && v !== undefined)))); };
+ACT['mk-mapa'] = (el) => {
+  const w = $('#mk-mapa-w'); if (!w) return;
+  const abre = w.hidden; w.hidden = !abre; el.setAttribute('aria-expanded', String(abre)); el.textContent = abre ? 'Esconder o mapa' : 'Ver no mapa';
+  if (abre && !MK.mapa.feito) { MK.mapa.feito = true; mapaMercado(MK.mapa.qf, MK.mapa.f, MK.mapa.bairroAt).catch(() => { MK.mapa.feito = false; }); }
+  else if (abre && window.L && MK.mapaObj) setTimeout(() => MK.mapaObj.invalidateSize(), 50);
+};
+FORM['mk-filtro'] = async (fm) => {
+  const d = formJSON(fm);
+  if (d.min === '' || d.min === undefined) d.min = '0'; // vazio = qualquer valor (senão voltaria o mínimo padrão da vitrine)
+  navega(`#/${fm.dataset.cat || 'casas'}?` + new URLSearchParams(Object.fromEntries(Object.entries({ ...d, rua: (d.rua || '').trim(), particular: d.particular ? '1' : '' }).filter(([, v]) => v !== '' && v !== undefined))));
+};
 
 async function mapaMercado(qf, f, bairroAt) {
   const [pts] = await Promise.all([api('GET', '/api/mercado/mapa?' + qf), carregaLeaflet()]);
   const el = $('#mk-mapa'); if (!el) return;
   const m = L.map(el, { preferCanvas: true }).setView([-22.9056, -47.0608], 12);
+  MK.mapaObj = m;
   camadaMapa(m);
   const destaque = [];
   const chaveRua = (t) => t.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   for (const [id, lat, lon, mil, part, rot] of pts) {
     const mk = L.circleMarker([lat, lon], { radius: 5.5, color: '#fff', weight: 1, fillColor: part ? '#2e7d4f' : '#3b6ea8', fillOpacity: 0.85 }).addTo(m);
     mk.bindTooltip(`${rot} · ${mkPreco(mil * 1000)}`); mk.on('click', () => navega(id < 0 ? `#/fisguei` : `#/fisguei/${id}`));
-    if (f.rua && chaveRua(rot).includes(f.rua.split(' ').slice(-1)[0])) destaque.push([lat, lon]);
+    if (f.rua && chaveRua(rot).includes(chaveRua(f.rua).split(' ').slice(-1)[0])) destaque.push([lat, lon]);
   }
   if (destaque.length) m.fitBounds(destaque, { padding: [40, 40], maxZoom: 17 });
   else if (bairroAt && bairroAt.lat) m.setView([bairroAt.lat, bairroAt.lon], 15);
