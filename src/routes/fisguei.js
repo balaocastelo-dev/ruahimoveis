@@ -165,12 +165,14 @@ function contagem(q) {
   return out;
 }
 // ---------- Fisguei inteligente: cartões, filtros, sinais e leitura da base ----------
-r.get('/fisguei/explorar', (req, res) => {
+r.get('/fisguei/explorar', async (req, res) => {
   const q = {}; for (const k of ['q', 'dono', 'sinais', 'cat', 'bairro', 'anunciante', 'vmin', 'vmax', 'quartos', 'amin', 'foto', 'numero', 'etapa', 'ordem', 'pagina']) if (req.query[k] !== undefined) q[k] = String(req.query[k]).slice(0, 400);
+  await I.pronta();
   res.json(I.explorar(q));
 });
-r.get('/fisguei/explorar/mapa', (req, res) => {
+r.get('/fisguei/explorar/mapa', async (req, res) => {
   const q = {}; for (const k of ['q', 'dono', 'sinais', 'cat', 'bairro', 'anunciante', 'vmin', 'vmax', 'quartos', 'amin', 'foto', 'numero', 'etapa']) if (req.query[k] !== undefined) q[k] = String(req.query[k]).slice(0, 400);
+  await I.pronta();
   res.json(I.pontos(q));
 });
 r.get('/fisguei/creditos', (req, res) => res.json(I.creditos()));
