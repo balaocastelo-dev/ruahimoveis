@@ -261,7 +261,8 @@ app.get(['/', '/index.html'], (req, res) => {
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <title>${cfg.CLIENTE_NOME} · Imóveis</title>
 ${ogDoLogo(req)}
-<meta name="robots" content="noindex">
+<meta name="description" content="Imóveis à venda em Campinas e região: casas, apartamentos, terrenos e imóveis comerciais, com fotos e ficha completa.">
+<link rel="canonical" href="${require("./src/portal/paginas").urlBase(req)}/imoveis">
 <script src="/ir.js"></script>
 <noscript><meta http-equiv="refresh" content="0;url=/imoveis"></noscript>
 </head>

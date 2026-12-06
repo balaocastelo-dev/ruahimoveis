@@ -167,7 +167,7 @@ ${resto.length ? `<section class="lista-art" aria-label="Mais textos">
 <div class="busca"><label for="busca">Procurar no blog</label><input id="busca" type="search" placeholder="Piscina, mármore, Sousas…" autocomplete="off"></div>
 <div class="grade">${resto.map((a) => cartao(a)).join('')}</div><p class="sem-resultado" hidden>Nada encontrado. Tente outra palavra.</p></section>` : ''}`;
   const base = urlBase(req);
-  const ld = [{ '@context': 'https://schema.org', '@type': 'Blog', name: NOME, description: descricao, url: `${base}/blog`, publisher: { '@type': 'RealEstateAgent', name: empresaDe(), url: SITE_CLIENTE, address: { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' } } }];
+  const ld = [{ '@context': 'https://schema.org', '@type': 'Blog', name: NOME, description: descricao, url: `${base}/blog`, publisher: { '@type': 'RealEstateAgent', name: empresaDe(), url: SITE_CLIENTE || base, address: { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' } } }];
   const capaOg = primeiro && !semFoto(primeiro.capa) ? `${base}${urlPublica(primeiro.capa)}` : null;
   return casca(req, { titulo, descricao, caminho: cat ? `/blog/categoria/${cat.slug}` : '/blog', imagem: capaOg, ld, corpo, classe: 'inicio' });
 }
@@ -183,8 +183,8 @@ function paginaArtigo(req, a, relacionados) {
       '@context': 'https://schema.org', '@type': noticia ? 'NewsArticle' : 'BlogPosting',
       headline: a.titulo, description: a.resumo, image: semFoto(a.capa) ? undefined : [`${base}${urlPublica(a.capa)}`],
       datePublished: a.publicadoEm, dateModified: a.atualizadoEm || a.publicadoEm,
-      author: { '@type': 'Organization', name: `Equipe ${clienteDe()}`, url: SITE_CLIENTE },
-      publisher: { '@type': 'Organization', name: empresaDe(), url: SITE_CLIENTE },
+      author: { '@type': 'Organization', name: `Equipe ${clienteDe()}`, url: SITE_CLIENTE || base },
+      publisher: { '@type': 'Organization', name: empresaDe(), url: SITE_CLIENTE || base },
       mainEntityOfPage: url, keywords: a.etiquetas.join(', '), inLanguage: 'pt-BR',
     },
     {
@@ -238,22 +238,53 @@ ${artigos.slice(0, 30).map((a) => `<item><title>${x(a.titulo)}</title><link>${x(
 function sitemap(req, artigos, imoveis = [], bairros = []) {
   artigos = require('../tenant').semCaixa(artigos);
   const base = urlBase(req);
+  const datas = (lista, f) => lista.map(f).filter(Boolean).map((d) => Date.parse(d)).filter(Number.isFinite);
+  const maisRecente = (ts) => (ts.length ? new Date(Math.max(...ts)).toISOString() : '');
+  const lm = (d) => (d ? `<lastmod>${d}</lastmod>` : '');
+  const dataDoImovel = (x) => x.pagina.atualizadoEm || x.pagina.publicadoEm;
+  const dataDoBairro = (x) => x.pagina.atualizadoEm || x.pagina.publicadoEm;
+  const ultimoImovel = maisRecente(datas(imoveis, dataDoImovel));
+  const ultimoBairro = maisRecente(datas(bairros, dataDoBairro));
+  const ultimoArtigo = maisRecente(datas(artigos, (a) => a.atualizadoEm || a.publicadoEm));
   const urls = [
-    `<url><loc>${esc(base)}/imoveis</loc></url>`,
-    ...(bairros.length ? [`<url><loc>${esc(base)}/bairros</loc></url>`] : []),
-    ...bairros.map((x) => `<url><loc>${esc(base)}/bairros/${x.bairro.slug}</loc>${x.pagina.atualizadoEm || x.pagina.publicadoEm ? `<lastmod>${x.pagina.atualizadoEm || x.pagina.publicadoEm}</lastmod>` : ''}</url>`),
-    ...imoveis.map((x) => `<url><loc>${esc(base)}/imoveis/${x.pagina.slug}</loc>${x.pagina.atualizadoEm || x.pagina.publicadoEm ? `<lastmod>${x.pagina.atualizadoEm || x.pagina.publicadoEm}</lastmod>` : ''}</url>`),
-    `<url><loc>${esc(base)}/blog</loc>${artigos[0] ? `<lastmod>${artigos[0].publicadoEm}</lastmod>` : ''}</url>`,
-    ...CATEGORIAS.map((c) => `<url><loc>${esc(base)}/blog/categoria/${c.slug}</loc></url>`),
-    ...artigos.map((a) => `<url><loc>${esc(base)}/blog/${a.slug}</loc><lastmod>${a.publicadoEm}</lastmod></url>`),
+    `<url><loc>${esc(base)}/imoveis</loc>${lm(ultimoImovel)}</url>`,
+    ...(imoveis.length ? [`<url><loc>${esc(base)}/imoveis/signature</loc>${lm(ultimoImovel)}</url>`] : []),
+    `<url><loc>${esc(base)}/sobre</loc></url>`,
+    ...(bairros.length ? [`<url><loc>${esc(base)}/bairros</loc>${lm(ultimoBairro)}</url>`] : []),
+    ...bairros.map((x) => `<url><loc>${esc(base)}/bairros/${x.bairro.slug}</loc>${lm(dataDoBairro(x))}</url>`),
+    ...imoveis.map((x) => `<url><loc>${esc(base)}/imoveis/${x.pagina.slug}</loc>${lm(dataDoImovel(x))}</url>`),
+    `<url><loc>${esc(base)}/blog</loc>${lm(ultimoArtigo || (artigos[0] && artigos[0].publicadoEm))}</url>`,
+    ...CATEGORIAS.map((c) => `<url><loc>${esc(base)}/blog/categoria/${c.slug}</loc>${lm(maisRecente(datas(artigos.filter((a) => a.categoria === c.slug), (a) => a.atualizadoEm || a.publicadoEm)))}</url>`),
+    ...artigos.map((a) => `<url><loc>${esc(base)}/blog/${a.slug}</loc>${lm(a.atualizadoEm || a.publicadoEm)}</url>`),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`;
 }
 
+// Rastreadores de busca e de IA que a imobiliária quer ter por perto (nome oficial de cada um).
+const ROBOS_ABERTOS = [
+  'Googlebot', 'Googlebot-Image', 'Googlebot-News', 'Google-Extended', 'GoogleOther', 'AdsBot-Google', 'Mediapartners-Google',
+  'Bingbot', 'Applebot', 'Applebot-Extended', 'DuckDuckBot', 'YandexBot',
+  'GPTBot', 'OAI-SearchBot', 'ChatGPT-User',
+  'PerplexityBot', 'Perplexity-User',
+  'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'anthropic-ai',
+  'Meta-ExternalAgent', 'Meta-ExternalFetcher', 'facebookexternalhit', 'FacebookBot', 'Twitterbot', 'LinkedInBot', 'Amazonbot', 'cohere-ai', 'MistralAI-User',
+];
+
 function robots(req) {
   const base = urlBase(req);
   // Só o blog e o portal são públicos. O sistema (login, cadastro, links off-market) fica fora da busca.
-  return `User-agent: *\nAllow: /blog\nAllow: /blog-assets/\nAllow: /imoveis\nAllow: /bairros\nAllow: /portal-assets/\nAllow: /llms.txt\nDisallow: /imoveis/favoritos\nDisallow: /imoveis/dados.json\nDisallow: /bairros/dados.json\nDisallow: /bairros/commons/\nDisallow: /\n\nSitemap: ${base}/sitemap.xml\n`;
+  // Regra do Google: vale a mais específica (a mais longa). Por isso o Disallow: / fecha tudo o que não está liberado aqui.
+  const regras = [
+    'Allow: /$', 'Allow: /blog', 'Allow: /blog-assets/', 'Allow: /imoveis', 'Allow: /bairros', 'Allow: /sobre',
+    'Allow: /portal-assets/', 'Allow: /temas/', 'Allow: /termos', 'Allow: /privacidade',
+    'Allow: /sitemap.xml', 'Allow: /llms.txt', 'Allow: /favicon.ico', 'Allow: /icon.svg', 'Allow: /apple-touch-icon.png',
+    'Disallow: /imoveis/favoritos', 'Disallow: /imoveis/dados.json', 'Disallow: /bairros/dados.json', 'Disallow: /bairros/commons/',
+    'Disallow: /entrar', 'Disallow: /api', 'Disallow: /cron', 'Disallow: /v/', 'Disallow: /assinar/', 'Disallow: /gestor-api', 'Disallow: /fisguei-api',
+    'Disallow: /marca-api', 'Disallow: /estacao-api', 'Disallow: /webhook',
+    'Disallow: /',
+  ].join('\n');
+  const nomeados = ROBOS_ABERTOS.map((r) => `User-agent: ${r}`).join('\n');
+  return `# ${empresaDe()}: o portal e o blog estão abertos ao Google, ao Bing e às IAs de busca. A área da equipe (/entrar) e as APIs ficam fora.\n${nomeados}\n${regras}\n\nUser-agent: *\n${regras}\n\nSitemap: ${base}/sitemap.xml\n`;
 }
 
 /** /llms.txt: o resumo do site para as IAs, com o endereço de cada guia de bairro, imóvel e artigo. */
@@ -268,6 +299,20 @@ function llms(req, { imoveis = [], bairros = [], artigos = [] }) {
     `Os números das páginas (imóveis à venda, valores, áreas, prédios e o que tem perto) vêm do sistema da ${clienteDe()} ao vivo. Para falar com a ${clienteDe()}, use o formulário de qualquer página.`,
     '',
   ];
+  // Fatos da empresa para as IAs citarem: só o que já está no rodapé público do portal (nada inventado).
+  const r = require('../tenant').rodape();
+  const fatos = [];
+  const cont = new Map();
+  for (const x of imoveis) { const c = x.imovel && x.imovel.cidade; if (c) cont.set(c, (cont.get(c) || 0) + 1); }
+  const cidades = [...cont.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([c]) => c);
+  if (r.modo === 'configurado') {
+    fatos.push(`- Razão de atuação: ${r.nome}, imobiliária de venda de imóveis em Campinas (SP) e região.`);
+    if (r.creci) fatos.push(`- CRECI: ${r.creci}`);
+    if (r.cnpj) fatos.push(`- CNPJ: ${r.cnpj}`);
+    if (r.telefone) fatos.push(`- WhatsApp comercial: ${String(r.telefone).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3')}`);
+  }
+  linhas.push('## Sobre a empresa', '', `- [Sobre a ${clienteDe()}](${base}/sobre)`, ...fatos, ...(cidades.length ? [`- Cidades com imóveis à venda no portal: ${cidades.join(', ')}.`] : []), '- Os valores e as áreas de cada imóvel vêm da ficha cadastrada no sistema; confirme com o corretor antes de decidir.', '');
+  if (imoveis.length) linhas.push('## Alto padrão', '', `- [${clienteDe()} Signature, imóveis de alto padrão](${base}/imoveis/signature)`, '');
   if (bairros.length) {
     linhas.push('## Guias de bairro (Campinas)', '', `- [Todos os bairros](${base}/bairros)`);
     for (const x of bairros) linhas.push(`- [${x.bairro.nome}](${base}/bairros/${x.bairro.slug}): ${x.pagina.resumo}`);
