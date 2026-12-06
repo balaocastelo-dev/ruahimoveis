@@ -107,7 +107,7 @@ const MODULOS = {
   captacao: NUCLEO,
   escritorio: ['/escritorio.js', '/estacao-pc.js'],
   jogo: ['/escritorio-jogo.js'],
-  social: ['/social.js'],
+  social: ['/social.js', '/social-youtube.js'],
   ads: ['/ads.js'],
   estacao: ['/estacao-pc.js'],
   lgpd: ['/lgpd.js'],
