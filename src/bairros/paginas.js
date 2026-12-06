@@ -11,6 +11,7 @@ const { urlPublica } = require('../blog/capas');
 const portal = require('../portal/paginas');
 const commons = require('./commons');
 const { empresaVisivel } = require('../catalogo-publico');
+const { enderecoEscritorio } = require('../portal/endereco-escritorio');
 // Nome que o visitante vê: o do rodapé (RODAPE_NOME), senão a marca do portal.
 function nomeDaCasa() {
   const chave = `${process.env.RODAPE_NOME || ''}|${process.env.CLIENTE_NOME || ''}|${process.env.EMPRESA || ''}`;
@@ -299,7 +300,7 @@ async function paginaBairro(req, x, ctx) {
       ...(p.publicadoEm ? { datePublished: p.publicadoEm } : {}), ...(data ? { dateModified: data } : {}),
       ...(capa ? { image: fotos.slice(0, 6).map((f) => `${base}${f.src}`) } : {}),
       author: { '@type': 'Organization', name: nomeDaCasa(), url: `${base}/imoveis` },
-      publisher: { '@type': 'RealEstateAgent', name: nomeDaCasa(), url: `${base}/imoveis`, areaServed: 'Campinas, SP' },
+      publisher: { '@type': 'RealEstateAgent', name: nomeDaCasa(), url: `${base}/imoveis`, areaServed: 'Campinas, SP', ...(enderecoEscritorio() ? { address: enderecoEscritorio().postalAddress } : {}) },
       about: {
         '@type': 'Place', name: `${b.nome}, Campinas`, ...(b.apelidos.length ? { alternateName: b.apelidos.slice(0, 5) } : {}),
         address: { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' },

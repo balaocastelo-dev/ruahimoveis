@@ -1,12 +1,13 @@
 // Página pública "Fale Conosco" (/fale-conosco e /contato): os contatos oficiais
 // da imobiliária e um formulário que vira lead no CRM. Só entra o que já é público
 // (rodapé, e-mail, Instagram, Facebook) ou, no tema House, os canais oficiais da
-// HOUSE. Sem endereço de rua e sem telefone de corretor ou proprietário.
+// HOUSE. Sem telefone de corretor ou proprietário. O endereço de rua, quando aparece, é só o do escritório.
 const cfg = require('../config');
 const tenant = require('../tenant');
 const { empresaVisivel } = require('../catalogo-publico');
 const paginas = require('./paginas');
 const { agenteJson, cidadesDe } = require('./sobre');
+const { enderecoEscritorio } = require('./endereco-escritorio');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDigitos = (v) => String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
@@ -75,6 +76,8 @@ function paginaFaleConosco(req, { imoveis = [] } = {}) {
   if (c.creci) dados.push(['CRECI', esc(c.creci)]);
   if (c.cnpj) dados.push(['CNPJ', esc(c.cnpj)]);
   dados.push(['Região de atuação', esc(c.regiao)]);
+  const sede = enderecoEscritorio();
+  if (sede) dados.push(['Endereço do escritório', `${esc(sede.linha1)}<br>${esc(sede.linha2)}<br>${esc(sede.linha3)}`]);
   dados.push(['Atendimento', 'Em horário comercial, pelo WhatsApp, telefone, e-mail ou pelo formulário desta página.']);
 
   const agente = agenteJson(base, area);
@@ -110,7 +113,11 @@ function paginaFaleConosco(req, { imoveis = [] } = {}) {
   <div class="p-fale-lado">
     <div class="p-fale-cards">${cards.join('')}</div>
     <dl class="p-fale-dados">${dados.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    <p class="p-fale-nota">O endereço do escritório e o endereço exato dos imóveis são informados no atendimento. Os dados que você enviar seguem a página de <a href="/privacidade">privacidade</a>.</p>
+    ${sede ? `<div class="p-fale-mapa">
+      <a class="p-fale-chegar" href="${esc(sede.mapsUrl)}" target="_blank" rel="noopener">Como chegar</a>
+      <iframe title="Mapa do escritório da ${esc(c.nome)}" src="${esc(sede.embedUrl)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+    </div>` : ''}
+    <p class="p-fale-nota">${sede ? 'O endereço exato dos imóveis é informado no atendimento.' : 'O endereço do escritório e o endereço exato dos imóveis são informados no atendimento.'} Os dados que você enviar seguem a página de <a href="/privacidade">privacidade</a>.</p>
   </div>
   <section class="p-contato" id="contato" aria-labelledby="contato-t">
     <div class="p-contato-txt"><h2 id="contato-t">Envie uma mensagem</h2>

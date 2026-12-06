@@ -27,7 +27,7 @@ const ORIGEM_SIGNATURE = `${cfg.CLIENTE_NOME} Signature`;
 
 const router = express.Router();
 
-const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-src https://www.google.com https://maps.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 function html(res, corpo, status = 200, { privado = false, csp = CSP } = {}) {
   res.status(status);

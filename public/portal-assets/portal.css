@@ -301,6 +301,8 @@ body.p-luz-aberta{overflow:hidden}
 .p-rodape nav{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
 .p-rodape nav a{color:var(--grafite)}
 .p-rodape-p{grid-column:1/-1;font-size:13px;max-width:80ch}
+.p-rodape-end{display:block;margin:.7em 0 0;font-style:normal;font-size:14px;line-height:1.5;color:var(--grafite);max-width:36ch}
+.p-rodape-end a{color:var(--ouro-escuro);font-weight:600}
 @media (max-width:640px){.p-rodape{grid-template-columns:1fr}}
 
 /* entrada suave dos cartÃµes (respeita "reduzir movimento") */
@@ -1018,6 +1020,10 @@ input[type=checkbox],input[type=radio]{width:22px;height:22px;accent-color:var(-
 .p-fale-dados dt{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--pedra);margin:0 0 4px}
 .p-fale-dados dd{margin:0;font-size:16px;color:var(--grafite)}
 .p-fale-nota{margin:16px 0 0;font-size:14px;line-height:1.55;color:var(--pedra)}
+.p-fale-mapa{margin:22px 0 0}
+.p-fale-chegar{display:inline-flex;align-items:center;justify-content:center;padding:12px 18px;border-radius:8px;background:var(--grafite);color:var(--papel);text-decoration:none;font-weight:600;font-size:15px}
+.p-fale-chegar:hover{background:var(--ouro-escuro)}
+.p-fale-mapa iframe{display:block;width:100%;height:260px;margin:14px 0 0;border:1px solid var(--linha);border-radius:8px;background:var(--papel)}
 .p-fale .p-contato{margin:0}
 @media (min-width:860px){
   .p-fale{padding:48px 20px 88px}

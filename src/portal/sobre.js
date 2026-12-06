@@ -7,6 +7,7 @@ const cfg = require('../config');
 const tenant = require('../tenant');
 const { empresaVisivel } = require('../catalogo-publico');
 const paginas = require('./paginas');
+const { enderecoEscritorio } = require('./endereco-escritorio');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDigitos = (v) => String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
@@ -46,7 +47,7 @@ function agenteJson(base, cidades = []) {
     ...(configurado && r.creci ? { identifier: { '@type': 'PropertyValue', propertyID: 'CRECI', value: r.creci } } : {}),
     ...(configurado && r.cnpj ? { taxID: r.cnpj } : {}),
     areaServed: (cidades.length ? cidades.slice(0, 8) : ['Campinas']).map((c) => ({ '@type': 'City', name: c })),
-    address: { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' },
+    address: (() => { const end = enderecoEscritorio(); return end ? end.postalAddress : { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' }; })(),
     knowsLanguage: 'pt-BR',
   };
 }
@@ -75,7 +76,9 @@ function paginaSobre(req, { imoveis = [], bairros = [], artigos = [] } = {}) {
   if (tel) dados.push(['WhatsApp', `<a href="tel:+55${tel}">${esc(fmtTel(tel))}</a>`]);
   dados.push(['Atuação', 'Venda de imóveis: casas, apartamentos, terrenos e imóveis comerciais']);
   if (cidades.length) dados.push(['Cidades com imóveis no portal', esc(cidades.slice(0, 8).join(', '))]);
-  dados.push(['Endereço dos imóveis', 'O endereço exato é informado pelo corretor no atendimento.']);
+  const sede = enderecoEscritorio();
+  if (sede) dados.push(['Endereço do escritório', `${esc(sede.linha1)}<br>${esc(sede.linha2)}<br>${esc(sede.linha3)} · <a href="${esc(sede.mapsUrl)}" target="_blank" rel="noopener">Como chegar</a>`]);
+  dados.push(['Endereço dos imóveis', 'O endereço exato dos imóveis é informado pelo corretor no atendimento.']);
 
   const agente = agenteJson(base, cidades);
   const ld = [

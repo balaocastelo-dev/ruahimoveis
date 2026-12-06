@@ -206,6 +206,8 @@ tbody th{font-weight:600}
 .rodape nav{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
 .rodape nav a{color:var(--grafite)}
 .rodape-p{grid-column:1/-1;font-size:13px;max-width:72ch}
+.rodape-end{display:block;margin:.7em 0 0;font-style:normal;font-size:14px;line-height:1.5;color:var(--grafite);max-width:36ch}
+.rodape-end a{color:var(--ouro-escuro);font-weight:600}
 @media (max-width:640px){.rodape{grid-template-columns:1fr}}
 
 /* ===== Multitelas (28/10/2026) ===== */

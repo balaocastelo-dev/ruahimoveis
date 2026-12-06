@@ -122,7 +122,7 @@ function fechos() {
   return [
     'A ficha completa e as demais fotos estão na página do anúncio, que pode ser aberta pelo código QR desta página.',
     `A equipe da ${nome} confere a documentação e combina a visita com o interessado.`,
-    'O endereço exato é informado pelo corretor, no momento da visita.',
+    'O endereço exato dos imóveis é informado pelo corretor, no momento da visita.',
     'Valores, áreas e condições seguem a ficha do imóvel e podem mudar; vale confirmá-los antes de qualquer decisão.',
   ];
 }
@@ -297,7 +297,7 @@ function editorialDaEdicao(itens, destaques, agora) {
     : ' Os valores acompanham cada página.';
   const p2 = nSig
     ? `A abertura é da seleção Signature, as residências de mais alto padrão, apresentadas com a discrição que elas pedem.${nomes.length ? ` Entre os destaques desta edição estão ${nomes.slice(0, 3).join(', ')}${nomes.length > 3 ? ' e outras escolhas da carteira' : ''}.` : ''}${valores}`
-    : `Os imóveis de melhor apresentação e melhor custo-benefício abrem a edição.${nomes.length ? ` Entre os destaques estão ${nomes.slice(0, 3).join(', ')}.` : ''} A visita e o endereço exato são combinados com o corretor.`;
+    : `Os imóveis de melhor apresentação e melhor custo-benefício abrem a edição.${nomes.length ? ` Entre os destaques estão ${nomes.slice(0, 3).join(', ')}.` : ''} A visita e o endereço exato do imóvel são combinados com o corretor.`;
   return { titulo: 'Carta da edição', paragrafos: [p1, p2] };
 }
 
