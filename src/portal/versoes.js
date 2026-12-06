@@ -22,16 +22,15 @@ const lugar = (im) => [im.bairro, im.cidade].filter(Boolean).join(', ');
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 // Fotos com versão em alta definição (ampliadas a partir da original, em public/portal-assets/signature/<id>-1920.jpg e -2560.jpg).
-const HD = new Set([174]);
+const HD = new Set([5386]);
 /** A imagem de fundo do topo: alta definição quando existe, senão a foto do banco. */
-// Capa sem zoom e sem corte: a foto aparece inteira em qualquer tela (celular, tablet, PC); o espaço que sobra
-// nas laterais é preenchido pela própria foto desfocada. Nos portais de demonstração usa a versão em alta e sem
+// A capa preenche o topo (sem faixas escuras nas laterais). Nos portais de demonstração usa a versão em alta e sem
 // carimbo (rota /imoveis/foto/:id/capa) e avisa em texto, fora da foto, que a imagem é ilustrativa.
 const DEMONSTRACAO = /^(1|sim|true)$/i.test(String(process.env.PORTAL_DEMONSTRACAO || ''));
 function fundo(foto) {
   const hd = HD.has(foto) ? `/portal-assets/signature/${foto}` : null;
   const src = hd ? `${hd}-1920.jpg` : `/imoveis/foto/${foto}/capa?v=4`;
-  const extra = hd ? ` srcset="${hd}-1920.jpg 1920w, ${hd}-2560.jpg 2560w" sizes="100vw" width="2560" height="1706"` : ' width="1920" height="1280"';
+  const extra = hd ? ` srcset="${hd}-1920.jpg 1920w, ${hd}-2560.jpg 2560w" sizes="100vw" width="2560" height="1507"` : ' width="1920" height="1280"';
   return `<div class="s-hero-fundo" aria-hidden="true"><img class="s-hero-desfoque" src="${src}" alt="" decoding="async"><img class="s-hero-foto" src="${src}"${extra} alt="" fetchpriority="high" decoding="async">${DEMONSTRACAO ? '<span class="s-hero-aviso">Imagem ilustrativa</span>' : ''}</div>`;
 }
 
@@ -263,10 +262,13 @@ function paginaSignature(req, imoveis, membro) {
   const tx = textosSignature();
   const verValor = membro || !tenant.signatureOcultarValor();
   // A capa: a foto que a imobiliária escolheu (config 'signature_capa'); sem escolha, a padrão da edição.
-  // Em qualquer caso ela só vale se a residência ainda está na seleção; senão entra a primeira foto da primeira casa.
+  // Ela vale se a foto ainda pertence a uma residência da seleção (não precisa estar entre as 4 do cartão);
+  // senão entra a primeira foto da primeira casa.
   let escolhida = SIGNATURE.capa;
   try { escolhida = Number(getConfig('signature_capa')) || SIGNATURE.capa; } catch { /* sem banco: fica a padrão */ }
-  const capa = casas.flatMap((c) => c.fotos).find((f) => f.foto === escolhida) || (casas[0] && casas[0].fotos[0]) || (ativos[0] && ativos[0].fotos[0]);
+  const nosCartoes = casas.flatMap((c) => c.fotos).find((f) => f.foto === escolhida);
+  const noAcervo = casas.concat(ativos).find((c) => (c.im.fotos || []).includes(escolhida));
+  const capa = nosCartoes || (noAcervo && { foto: escolhida, legenda: noAcervo.titulo }) || (casas[0] && casas[0].fotos[0]) || (ativos[0] && ativos[0].fotos[0]);
   const convite = tenant.signatureOcultarValor()
     ? (membro ? '<p class="s-status">Membro do Clube Signature</p>' : '<a class="s-convite" href="#clube">Solicitar acesso ao Clube</a>')
     : '';
