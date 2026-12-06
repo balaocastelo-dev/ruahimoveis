@@ -86,9 +86,12 @@ async function publicar(post, { forcar = false } = {}) {
     const res = resultadoDe(post);
     const alvo = redesDe(post).filter((r) => aj.redes[r] !== false);
     const comConta = R.disponivel().demonstracao ? [] : alvo.map((r) => [r, R.contaAtiva(r)]).filter(([, c]) => c);
+    // calendário editorial: sem conta ainda, o post espera como agendado (nada vira "pronto para postar" por falta de conexão);
+    // quem passar de 24 h parado vai para "pronto para postar" no começo do ciclo.
+    if (!comConta.length && post.origem === 'calendario' && !R.disponivel().demonstracao) return voltar('agendado', { motivo: 'Aguardando a conexão do Facebook e do Instagram.' });
     if (!comConta.length) return voltar('pronto_manual', { motivo: R.disponivel().demonstracao ? 'Portal de demonstração: nada vai para as redes de verdade.' : 'Nenhuma conta conectada: baixe as artes e poste à mão.', legenda: post.editado ? null : legenda, hashtags: post.editado ? null : tags });
-    for (const [rede, conta] of comConta) {
-      if (res[rede] && res[rede].ok) continue;
+    await Promise.all(comConta.map(async ([rede, conta]) => {
+      if (res[rede] && res[rede].ok) return;
       const tent = ((res[rede] && res[rede].tentativas) || 0) + 1;
       try {
         let r;
@@ -101,7 +104,7 @@ async function publicar(post, { forcar = false } = {}) {
         res[rede] = { ok: false, erro: e.message, em: tempo.local(), tentativas: tent };
         run('UPDATE social_contas SET ultimo_erro=? WHERE id=?', `${tempo.local()} · ${e.message}`.slice(0, 400), conta.id);
       }
-    }
+    }));
     const tentadas = comConta.map(([r]) => r);
     const oks = tentadas.filter((r) => res[r] && res[r].ok);
     const status = oks.length === tentadas.length ? 'publicado' : oks.length ? 'parcial' : 'erro';
@@ -127,6 +130,8 @@ async function ciclo({ forcarPlano = false, agora = tempo.local() } = {}) {
   if (aj.pausado) return { ...saida, pausado: true };
   // passou mais de 24 h sem sair (sistema parado, conta suspensa…): não publica atrasado, fica para postar à mão
   run(`UPDATE social_posts SET status='pronto_manual', motivo='Passou do horário sem publicar (mais de 24 h).' WHERE status='agendado' AND agendado_para < ?`, tempo.local(new Date(tempo.instante(agora).getTime() - 24 * 3600e3)));
+  // a função pode ser cortada no meio (prazo da Vercel): post preso em "publicando" por mais de 10 min volta para nova tentativa
+  run(`UPDATE social_posts SET status='erro', motivo='Interrompido no meio da publicação; tentando de novo.' WHERE status='publicando' AND atualizado_em < ?`, tempo.local(new Date(tempo.instante(agora).getTime() - 10 * 60e3)));
   const devidos = all(`SELECT * FROM social_posts WHERE agendado_para <= ? AND (status='agendado' OR (status IN ('erro','parcial') AND atualizado_em <= ?)) ORDER BY agendado_para LIMIT 20`,
     agora, tempo.local(new Date(tempo.instante(agora).getTime() - 15 * 60e3)).replace(/(\d{2}:\d{2})$/, '$1:00'));
   for (const p of devidos) {

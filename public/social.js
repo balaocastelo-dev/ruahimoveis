@@ -262,6 +262,7 @@ async function rsContas(qs) {
     ${veTudo() && !disp.demonstracao ? `<button class="btn pri" data-act="rs-conectar" data-rede="meta" ${disp.meta ? '' : 'disabled'}>Conectar com o Facebook (Instagram + Página)</button>
     <button class="btn pri" data-act="rs-conectar" data-rede="google" ${disp.google ? '' : 'disabled'}>Conectar o Google Meu Negócio</button>` : ''}
   </div>
+  ${veTudo() && !disp.demonstracao ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Conectar com token (Facebook + Instagram)</h2><p class="muted small" style="margin:0 0 8px">Alternativa ao botão acima: cole o token de acesso de longa duração do usuário (ou da Página). O token fica cifrado e nunca é mostrado de novo.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-token" type="password" autocomplete="off" placeholder="Token de acesso" style="flex:1;min-width:240px"><button class="btn pri" data-act="rs-conectar-token">Conectar</button></div></div>` : ''}
   ${!disp.meta && !disp.demonstracao ? '<div class="banner warn">A conexão com Facebook e Instagram está sendo liberada pela Meta para a plataforma. Até lá, os posts ficam prontos para postar à mão.</div>' : ''}
   ${!disp.google && !disp.demonstracao ? '<div class="banner warn">A conexão com o Google Meu Negócio está sendo liberada pelo Google para a plataforma.</div>' : ''}
   <div class="grid g3">${bloco('instagram', 'Conta profissional (empresa ou criador) ligada à Página do Facebook. Os imóveis saem em carrossel, com a capa, as fotos e o convite para a visita.')}
@@ -271,6 +272,7 @@ async function rsContas(qs) {
     <div class="row"><span class="mono">${esc(location.origin)}/links</span><button class="btn sm" data-act="copiar" data-txt="${esc(location.origin)}/links">Copiar</button><a class="btn sm" href="/links" target="_blank" rel="noopener">Abrir</a></div></div>`;
 }
 ACT['rs-conectar'] = (el) => comBotao(el, async () => { const r = await api('GET', `/api/social/conectar/${el.dataset.rede}`); location.href = r.url; });
+ACT['rs-conectar-token'] = (el) => comBotao(el, async () => { const i = $('#rs-token'); const r = await api('POST', '/api/social/conectar-token', { token: i.value }); i.value = ''; location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota(); void r; });
 ACT['rs-conta-ativar'] = (el) => comBotao(el, async () => { await api('POST', `/api/social/contas/${el.dataset.id}/ativar`); rota(); });
 ACT['rs-conta-remover'] = (el) => { if (confirm('Remover esta conta? As publicações param de sair nela.')) comBotao(el, async () => { await api('DELETE', `/api/social/contas/${el.dataset.id}`); rota(); }); };
 

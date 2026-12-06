@@ -28,6 +28,7 @@ global.fetch = async (url, op = {}) => {
   if (u.startsWith('https://graph.facebook.com/')) {
     chamadas.push({ u, corpo: op.body ? String(op.body) : '' });
     if (/\/media\?/.test(u) || /\/media$/.test(u)) return new Response(JSON.stringify({ id: `c${chamadas.length}` }));
+    if (/\/me\/accounts/.test(u)) return new Response(JSON.stringify({ data: [{ id: '777', name: 'Página Teste', access_token: 'tk-pg-777', instagram_business_account: { id: '888', username: 'pagina.teste' } }] }));
     if (/fields=status_code/.test(u)) return new Response(JSON.stringify({ status_code: 'FINISHED' }));
     if (/media_publish/.test(u)) return new Response(JSON.stringify({ id: 'ig999' }));
     if (/fields=permalink/.test(u)) return new Response(JSON.stringify({ permalink: 'https://instagram.com/p/xyz' }));
@@ -220,6 +221,30 @@ global.fetch = async (url, op = {}) => {
     r = await P.publicar(one('SELECT * FROM social_posts WHERE id=?', vendido.id));
     assert.equal(r.status, 'cancelado'); assert.ok(/saiu do portal/.test(r.motivo));
     console.log('ok · imóvel vendido: o post sai do calendário sozinho');
+
+    // ---------- conexão por token colado na tela (Página + Instagram), sem mostrar o token
+    const antesContas = all('SELECT id FROM social_contas').map((x) => x.id);
+    const ct = await req('POST', '/api/social/conectar-token', { token: 'EAAB-token-de-teste-bem-comprido-123456789' });
+    assert.equal(ct.s, 200, JSON.stringify(ct.j)); assert.equal(ct.j.paginas, 1); assert.equal(ct.j.instagram, 1);
+    assert.ok(!JSON.stringify(ct.j).includes('tk-pg-777') && !JSON.stringify(all('SELECT token FROM social_contas')).includes('tk-pg-777'), 'token cifrado e não devolvido');
+    assert.equal((await req('POST', '/api/social/conectar-token', { token: 'curto' })).s, 400);
+    run('DELETE FROM social_contas WHERE conta_id IN (?,?)', '777', '888');
+    for (const rede of ['instagram', 'facebook']) { const ult = one('SELECT id FROM social_contas WHERE rede=? ORDER BY id LIMIT 1', rede); if (ult) R.ativar(ult.id); }
+    console.log('ok · conectar com token: grava Página e Instagram cifrados');
+
+    // ---------- calendário sem conta conectada: o post espera como agendado (não vira "pronto para postar")
+    const cal = ims.find((p) => one('SELECT status FROM social_posts WHERE id=?', p.id).status === 'agendado');
+    run(`UPDATE social_posts SET origem='calendario' WHERE id=?`, cal.id);
+    const contasAntes = all('SELECT * FROM social_contas');
+    run('DELETE FROM social_contas');
+    r = await P.publicar(one('SELECT * FROM social_posts WHERE id=?', cal.id));
+    assert.equal(r.status, 'agendado'); assert.ok(/Aguardando a conexão/.test(r.motivo));
+    for (const c of contasAntes) run('INSERT INTO social_contas(id,rede,conta_id,nome,usuario,token,refresh,expira_em,dados,ativo,conectado_por,ultimo_erro) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', c.id, c.rede, c.conta_id, c.nome, c.usuario, c.token, c.refresh, c.expira_em, c.dados, c.ativo, c.conectado_por, c.ultimo_erro);
+    // post preso em "publicando" volta para nova tentativa
+    run(`UPDATE social_posts SET status='publicando', atualizado_em=? WHERE id=?`, tempo.local(new Date(Date.now() - 30 * 60e3)), cal.id);
+    await P.ciclo();
+    assert.notEqual(one('SELECT status FROM social_posts WHERE id=?', cal.id).status, 'publicando');
+    console.log('ok · calendário sem conta espera; post preso em publicando é retomado');
 
     // ---------- demonstração: nunca vai para rede de verdade
     process.env.PORTAL_DEMONSTRACAO = '1';

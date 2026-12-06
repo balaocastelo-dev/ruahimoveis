@@ -96,7 +96,10 @@ async function retornoMeta(code, usuarioId) {
   const curto = await pedir(`${GRAPH()}/oauth/access_token?${form({ client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET, redirect_uri: retorno('meta'), code })}`);
   const longo = await pedir(`${GRAPH()}/oauth/access_token?${form({ grant_type: 'fb_exchange_token', client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET, fb_exchange_token: curto.access_token })}`);
   const pg = await pedir(`${GRAPH()}/me/accounts?${form({ fields: 'id,name,access_token,instagram_business_account{id,username,name}', limit: 50, access_token: longo.access_token })}`);
-  const paginas = pg.data || [];
+  return salvarPaginas(pg.data || [], usuarioId);
+}
+/** Grava as Páginas (e o Instagram ligado a cada uma) que a Meta devolveu. */
+function salvarPaginas(paginas, usuarioId) {
   if (!paginas.length) throw new Error('Nenhuma Página do Facebook apareceu. Confira se você é administrador da Página e se marcou a Página na hora de conectar.');
   paginas.forEach((p, i) => {
     const primeira = i === 0; // a primeira Página fica ativa; a tela troca se houver mais de uma
@@ -106,6 +109,24 @@ async function retornoMeta(code, usuarioId) {
   });
   for (const r of ['facebook', 'instagram']) { const a = all('SELECT id FROM social_contas WHERE rede=? AND ativo=1 ORDER BY conectado_em DESC, id DESC', r); a.slice(1).forEach((x) => run('UPDATE social_contas SET ativo=0 WHERE id=?', x.id)); }
   return { paginas: paginas.length, instagram: paginas.filter((p) => p.instagram_business_account).length };
+}
+
+/**
+ * Conexão sem o diálogo do Facebook: com um token de acesso colado na tela. Serve o token de USUÁRIO de longa
+ * duração (lista as Páginas dele) ou o token da PÁGINA (a própria Página). Nunca devolve nem registra o token.
+ */
+async function conectarComToken(token, usuarioId) {
+  token = String(token || '').trim();
+  if (token.length < 30) throw new Error('Cole o token de acesso inteiro.');
+  const campos = 'id,name,access_token,instagram_business_account{id,username,name}';
+  let paginas = [];
+  try { paginas = (await pedir(`${GRAPH()}/me/accounts?${form({ fields: campos, limit: 50, access_token: token })}`)).data || []; } catch { paginas = []; }
+  if (!paginas.length) {
+    // token da própria Página
+    const eu = await pedir(`${GRAPH()}/me?${form({ fields: 'id,name,instagram_business_account{id,username,name}', access_token: token })}`);
+    paginas = [{ id: eu.id, name: eu.name, access_token: token, instagram_business_account: eu.instagram_business_account }];
+  }
+  return salvarPaginas(paginas, usuarioId);
 }
 
 async function esperaContainer(id, token) {
@@ -125,9 +146,9 @@ async function publicarInstagram(conta, { imagens, legenda }) {
   if (imagens.length === 1) {
     criacao = (await pedir(`${GRAPH()}/${ig}/media`, { method: 'POST', body: form({ image_url: imagens[0], caption: legenda, access_token: token }) })).id;
   } else {
-    const filhos = [];
-    for (const u of imagens.slice(0, 10)) filhos.push((await pedir(`${GRAPH()}/${ig}/media`, { method: 'POST', body: form({ image_url: u, is_carousel_item: 'true', access_token: token }) })).id);
-    for (const f of filhos) await esperaContainer(f, token);
+    // as imagens são desenhadas na hora: pedir todas juntas cabe no prazo da função (60 s)
+    const filhos = await Promise.all(imagens.slice(0, 10).map(async (u) => (await pedir(`${GRAPH()}/${ig}/media`, { method: 'POST', timeout: 50000, body: form({ image_url: u, is_carousel_item: 'true', access_token: token }) })).id));
+    await Promise.all(filhos.map((f) => esperaContainer(f, token)));
     criacao = (await pedir(`${GRAPH()}/${ig}/media`, { method: 'POST', body: form({ media_type: 'CAROUSEL', children: filhos.join(','), caption: legenda, access_token: token }) })).id;
   }
   await esperaContainer(criacao, token);
@@ -145,8 +166,7 @@ async function publicarFacebook(conta, { imagens, legenda }) {
     const id = r.post_id || r.id;
     return { id, url: `https://www.facebook.com/${id}` };
   }
-  const fotos = [];
-  for (const u of imagens.slice(0, 10)) fotos.push((await pedir(`${GRAPH()}/${pg}/photos`, { method: 'POST', body: form({ url: u, published: 'false', access_token: token }) })).id);
+  const fotos = await Promise.all(imagens.slice(0, 10).map(async (u) => (await pedir(`${GRAPH()}/${pg}/photos`, { method: 'POST', timeout: 50000, body: form({ url: u, published: 'false', access_token: token }) })).id));
   const r = await pedir(`${GRAPH()}/${pg}/feed`, { method: 'POST', body: form({ message: legenda, attached_media: fotos.map((media_fbid) => ({ media_fbid })), access_token: token }) });
   return { id: r.id, url: `https://www.facebook.com/${r.id}` };
 }
@@ -188,6 +208,6 @@ async function publicarGoogle(conta, { imagem, resumo, link }) {
 
 module.exports = {
   disponivel, contas, contaAtiva, ativar, salvarConta, cifra, decifra, confereEstado,
-  linkMeta, retornoMeta, publicarInstagram, publicarFacebook,
+  linkMeta, retornoMeta, conectarComToken, publicarInstagram, publicarFacebook,
   linkGoogle, retornoGoogle, publicarGoogle, retorno,
 };
