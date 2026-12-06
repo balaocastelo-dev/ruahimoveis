@@ -67,6 +67,8 @@ global.fetch = async (url, op) => {
   assert.equal((await req('GET', '/api/mercado/lista?cidade=VALINHOS&min=0')).j.total, 1, 'cada cidade na sua lista');
   assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&bairro=CAMBUI')).j.total, 3, 'bairro é filtro opcional');
   assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&rua=quirino')).j.total, 2, 'rua é filtro opcional (parte do nome)');
+  const bR = (await req('GET', '/api/mercado/resumo?cidade=CAMPINAS&min=0&bairro=CAMBUI')).j, bL = (await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&bairro=CAMBUI')).j;
+  assert.equal(bR.total, bL.total, 'o total do resumo bate com o da lista'); assert.equal(bR.bairros.find((b) => b.chave === 'CAMBUI').n, bL.total, 'e com a contagem do bairro');
   assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&ord=invalida')).j.itens.length, 5, 'ordem desconhecida cai na padrão');
   assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&cat=casas&min=0')).j.total, 1, 'vitrine de casas');
 
