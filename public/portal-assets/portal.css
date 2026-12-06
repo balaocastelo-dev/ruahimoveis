@@ -1010,7 +1010,7 @@ input[type=checkbox],input[type=radio]{width:22px;height:22px;accent-color:var(-
 .p-fale-card{display:flex;flex-direction:column;gap:4px;padding:18px 18px 16px;border:1px solid var(--linha);border-radius:8px;background:var(--papel);text-decoration:none;color:inherit;min-height:104px}
 .p-fale-card:hover{border-color:var(--ouro)}
 .p-fale-card-k{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ouro-escuro);font-weight:600}
-.p-fale-card strong{font-family:var(--serifa);font-size:clamp(16px,2.2vw,20px);font-weight:700;line-height:1.25;word-break:break-word}
+.p-fale-card strong{font-family:var(--serifa);font-size:clamp(15px,1.7vw,18px);font-weight:700;line-height:1.3;overflow-wrap:break-word;word-break:normal;hyphens:none}
 .p-fale-card span:not(.p-fale-card-k){font-size:14px;color:var(--pedra)}
 .p-fale-card-zap{background:var(--salvia-claro);border-color:color-mix(in srgb,var(--ouro) 40%,var(--linha))}
 .p-fale-dados{margin:22px 0 0;display:grid;gap:12px}
