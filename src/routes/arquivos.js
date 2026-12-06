@@ -42,7 +42,7 @@ r.get('/arquivos/:id', (req, res) => {
   if (a.url_externa) {
     if (!require('../services/fotos-internas').urlOk(a.url_externa)) falha(404, 'Arquivo não encontrado.');
     res.setHeader('Cache-Control', 'private, max-age=3600'); res.setHeader('Referrer-Policy', 'no-referrer');
-    return res.redirect(302, a.url_externa);
+    return res.redirect(302, require('../portal/fotos-origem').urlFotoExterna(a.url_externa));
   }
   const buf = require('../services/conteudo').ler(a) || falha(404, 'Arquivo não encontrado no armazenamento.');
   enviaArquivo(res, a.nome, a.mime, buf, req.query.baixar);
