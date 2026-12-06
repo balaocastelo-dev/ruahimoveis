@@ -4,6 +4,7 @@
   // nome da imobiliária (cliente): vem do og:site_name que o servidor escreve
   var siteName = (document.querySelector('meta[property="og:site_name"]') || {}).content || '';
   var CLIENTE = siteName.split(' · ').pop() || 'Imobiliária';
+  var ATEND_24H = document.body.hasAttribute('data-atendimento-24h');
 
   // Busca: filtra os cartões já na página, sem ir ao servidor.
   var busca = document.getElementById('busca');
@@ -89,7 +90,7 @@
       .then(function (r) {
         if (!r.ok) throw new Error(r.j && r.j.erro || 'Não foi possível enviar.');
         form.classList.add('enviado');
-        aviso('Recebemos seu contato. Um corretor da ' + CLIENTE + ' responde em breve, em horário comercial.');
+        aviso(ATEND_24H ? 'Recebemos seu contato. Um corretor da ' + CLIENTE + ' responde em breve. Atendimento 24 horas, todos os dias.' : 'Recebemos seu contato. Um corretor da ' + CLIENTE + ' responde em breve, em horário comercial.');
         botao.textContent = 'Enviado';
       })
       .catch(function (err) { aviso(err.message || 'Não foi possível enviar. Tente de novo.', true); botao.disabled = false; botao.textContent = 'Enviar para a ' + CLIENTE; });

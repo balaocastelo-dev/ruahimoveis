@@ -7,7 +7,7 @@ const cfg = require('../config');
 const tenant = require('../tenant');
 const { empresaVisivel } = require('../catalogo-publico');
 const paginas = require('./paginas');
-const { enderecoEscritorio } = require('./endereco-escritorio');
+const { enderecoEscritorio, atendimentoHouse } = require('./endereco-escritorio');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDigitos = (v) => String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
@@ -49,6 +49,7 @@ function agenteJson(base, cidades = []) {
     areaServed: (cidades.length ? cidades.slice(0, 8) : ['Campinas']).map((c) => ({ '@type': 'City', name: c })),
     address: (() => { const end = enderecoEscritorio(); return end ? end.postalAddress : { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' }; })(),
     knowsLanguage: 'pt-BR',
+    ...(atendimentoHouse() ? { openingHours: atendimentoHouse().openingHours, openingHoursSpecification: atendimentoHouse().openingHoursSpecification } : {}),
   };
 }
 
@@ -74,6 +75,8 @@ function paginaSobre(req, { imoveis = [], bairros = [], artigos = [] } = {}) {
   if (configurado && r.creci) dados.push(['CRECI', esc(r.creci)]);
   if (configurado && r.cnpj) dados.push(['CNPJ', esc(r.cnpj)]);
   if (tel) dados.push(['WhatsApp', `<a href="tel:+55${tel}">${esc(fmtTel(tel))}</a>`]);
+  const horas = atendimentoHouse();
+  if (horas) dados.push(['Atendimento', esc(horas.texto)]);
   dados.push(['Atuação', 'Venda de imóveis: casas, apartamentos, terrenos e imóveis comerciais']);
   if (cidades.length) dados.push(['Cidades com imóveis no portal', esc(cidades.slice(0, 8).join(', '))]);
   const sede = enderecoEscritorio();

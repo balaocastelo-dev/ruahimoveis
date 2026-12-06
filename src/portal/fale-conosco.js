@@ -7,7 +7,7 @@ const tenant = require('../tenant');
 const { empresaVisivel } = require('../catalogo-publico');
 const paginas = require('./paginas');
 const { agenteJson, cidadesDe } = require('./sobre');
-const { enderecoEscritorio } = require('./endereco-escritorio');
+const { enderecoEscritorio, atendimentoHouse } = require('./endereco-escritorio');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDigitos = (v) => String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
@@ -78,7 +78,8 @@ function paginaFaleConosco(req, { imoveis = [] } = {}) {
   dados.push(['Região de atuação', esc(c.regiao)]);
   const sede = enderecoEscritorio();
   if (sede) dados.push(['Endereço do escritório', `${esc(sede.linha1)}<br>${esc(sede.linha2)}<br>${esc(sede.linha3)}`]);
-  dados.push(['Atendimento', 'Em horário comercial, pelo WhatsApp, telefone, e-mail ou pelo formulário desta página.']);
+  const horas = atendimentoHouse();
+  dados.push(['Atendimento', horas ? horas.dados : 'Em horário comercial, pelo WhatsApp, telefone, e-mail ou pelo formulário desta página.']);
 
   const agente = agenteJson(base, area);
   if (c.email) agente.email = c.email;
@@ -108,7 +109,7 @@ function paginaFaleConosco(req, { imoveis = [] } = {}) {
   const corpo = `<div class="p-fale">
 <p class="p-legal-k depois">${esc(c.nome)}</p>
 <h1>Fale Conosco</h1>
-<p class="p-fale-lead">Quer comprar, alugar, vender ou anunciar o seu imóvel em ${esc(c.regiao)}? Fale com a equipe da ${esc(c.nome)}. Atendemos em horário comercial.</p>
+<p class="p-fale-lead">Quer comprar, alugar, vender ou anunciar o seu imóvel em ${esc(c.regiao)}? Fale com a equipe da ${esc(c.nome)}. ${horas ? esc(horas.texto) + '.' : 'Atendemos em horário comercial.'}</p>
 <div class="p-fale-grade">
   <div class="p-fale-lado">
     <div class="p-fale-cards">${cards.join('')}</div>
@@ -121,7 +122,7 @@ function paginaFaleConosco(req, { imoveis = [] } = {}) {
   </div>
   <section class="p-contato" id="contato" aria-labelledby="contato-t">
     <div class="p-contato-txt"><h2 id="contato-t">Envie uma mensagem</h2>
-    <p>Deixe seu contato e um corretor da ${esc(c.nome)} responde em horário comercial.</p></div>
+    <p>Deixe seu contato e um corretor da ${esc(c.nome)} responde${horas ? ' a qualquer hora. Atendimento 24 horas, todos os dias' : ' em horário comercial'}.</p></div>
     <form class="p-form" data-fale-conosco novalidate>
       <label class="p-armadilha" aria-hidden="true">Empresa<input name="empresa" tabindex="-1" autocomplete="off"></label>
       <label class="p-campo"><span>Nome</span><input name="nome" required autocomplete="name" maxlength="120"></label>

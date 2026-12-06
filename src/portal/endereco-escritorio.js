@@ -53,11 +53,32 @@ function enderecoEscritorio() {
   };
 }
 
-/** Bloco do rodapé com o endereço da sede (portal ou blog). */
-function htmlRodape(esc, classe = 'p-rodape-end') {
-  const e = enderecoEscritorio();
-  if (!e) return '';
-  return `<address class="${classe}">${esc(e.linha1)}<br>${esc(e.linha2)}<br>${esc(e.linha3)}<br><a href="${esc(e.mapsUrl)}" target="_blank" rel="noopener">Como chegar</a></address>`;
+/** Atendimento da HOUSE: 24 horas, todos os dias. Outros tenants não herdam isso. */
+function atendimentoHouse() {
+  if (!ehHouse()) return null;
+  return {
+    texto: 'Atendimento 24 horas, todos os dias',
+    dados: 'Atendimento 24 horas, todos os dias, pelo WhatsApp, telefone, e-mail ou pelo formulário desta página.',
+    openingHours: 'Mo-Su 00:00-23:59',
+    openingHoursSpecification: {
+      '@type': 'OpeningHoursSpecification',
+      dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+      opens: '00:00',
+      closes: '23:59',
+    },
+  };
 }
 
-module.exports = { enderecoEscritorio, htmlRodape, ehHouse, QUERY_MAPA };
+/** Bloco do rodapé com o endereço da sede e, na HOUSE, o horário 24 horas. */
+function htmlRodape(esc, classe = 'p-rodape-end') {
+  const e = enderecoEscritorio();
+  const h = atendimentoHouse();
+  if (!e && !h) return '';
+  const end = e
+    ? `<address class="${classe}">${esc(e.linha1)}<br>${esc(e.linha2)}<br>${esc(e.linha3)}<br><a href="${esc(e.mapsUrl)}" target="_blank" rel="noopener">Como chegar</a></address>`
+    : '';
+  const horas = h ? `<p class="${classe}-horas">${esc(h.texto)}</p>` : '';
+  return `${end}${horas}`;
+}
+
+module.exports = { enderecoEscritorio, htmlRodape, atendimentoHouse, ehHouse, QUERY_MAPA };

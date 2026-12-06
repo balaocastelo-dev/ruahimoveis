@@ -8,7 +8,7 @@
 const cfg = require('../config');
 const tenant = require('../tenant');
 const marcaOc = require('./marca-oportunidades');
-const { htmlRodape } = require('./endereco-escritorio');
+const { htmlRodape, atendimentoHouse, ehHouse } = require('./endereco-escritorio');
 const { empresaVisivel, somenteApartamentos } = require('../catalogo-publico');
 // Portal de demonstração (PORTAL_DEMONSTRACAO=1): fora do Google e com aviso de imagens ilustrativas.
 const DEMONSTRACAO = /^(1|sim|true)$/i.test(String(process.env.PORTAL_DEMONSTRACAO || '').trim());
@@ -180,7 +180,7 @@ ${extraHead}
 <link rel="stylesheet" href="/portal-assets/portal.css?v=${VERSAO_ASSETS}">${folhaExtra}${require('../tema').head()}
 ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('\n')}
 </head>
-<body class="${classe}${DEMONSTRACAO ? ' p-demo' : ''}">
+<body class="${classe}${DEMONSTRACAO ? ' p-demo' : ''}"${ehHouse() ? ' data-atendimento-24h' : ''}>
 <a class="pular" href="#conteudo">Ir para o conteúdo</a>
 <header class="p-topo">
   <a class="p-marca" href="/imoveis">${require('../tema').logo(CLIENTE, 'p-marca-logo') || `<span class="p-marca-n">${esc(CLIENTE)}</span>`}<span class="p-marca-l">Imóveis à venda em Campinas e região</span></a>
@@ -467,7 +467,7 @@ function formulario(im, p) {
   const msg = `Olá! Tenho interesse no imóvel ${im.codigo}: ${p.titulo}.`;
   return `<section class="p-contato" id="contato" aria-labelledby="contato-t">
 <div class="p-contato-txt"><h2 id="contato-t">Fale com a ${esc(CLIENTE)} sobre este imóvel</h2>
-<p>Deixe seu contato e um corretor responde, em horário comercial, com o que você quiser saber: documentação, condomínio, condições e visita.</p>
+<p>Deixe seu contato e um corretor responde${atendimentoHouse() ? ' a qualquer hora. Atendimento 24 horas, todos os dias' : ', em horário comercial'}, com o que você quiser saber: documentação, condomínio, condições e visita.</p>
 ${whatsapp(im, msg) ? `<p>Prefere conversar agora? <a href="${esc(whatsapp(im, msg))}" target="_blank" rel="noopener">Chame no WhatsApp</a>.</p>` : ''}</div>
 <form class="p-form" data-interesse novalidate>
   <input type="hidden" name="codigo" value="${esc(im.codigo)}">
