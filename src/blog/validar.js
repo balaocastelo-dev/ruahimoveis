@@ -24,7 +24,7 @@ function lerImagem(v) {
   if (!objeto(v) || !texto(v.src) || !texto(v.alt)) return null;
   const src = v.src.trim();
   if (!/^https:\/\//.test(src)) return null;
-  return { src, alt: v.alt.trim(), ...(numero(v.largura) ? { largura: v.largura } : {}), ...(numero(v.altura) ? { altura: v.altura } : {}) };
+  return { src, alt: v.alt.trim(), ...(numero(v.largura) ? { largura: v.largura } : {}), ...(numero(v.altura) ? { altura: v.altura } : {}), ...(texto(v.credito) ? { credito: v.credito.trim().slice(0, 140) } : {}) };
 }
 
 function lerBloco(v, i, erros) {

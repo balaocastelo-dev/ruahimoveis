@@ -3,10 +3,13 @@
    Abas: Calendário · Próximas · Escolher imóveis · Contas · Ajustes. Usa esc(), api(), ACT, FORM, modal() do app.js. */
 'use strict';
 
-const RS_ABAS = [['', 'Calendário'], ['fila', 'Próximas e prontas'], ['imoveis', 'Escolher imóveis'], ['contas', 'Contas conectadas'], ['ajustes', 'Ajustes e cadência']];
-const RS_TIPO = { imovel: ['Imóvel', 'rs-t-imovel'], blog: ['Blog', 'rs-t-blog'], revista: ['Revista', 'rs-t-revista'], bairro: ['Bairro', 'rs-t-bairro'] };
+const RS_ABAS = [['', 'Calendário'], ['programadas', 'Publicações programadas'], ['fila', 'Próximas e prontas'], ['imoveis', 'Escolher imóveis'], ['contas', 'Contas conectadas'], ['ajustes', 'Ajustes e cadência']];
+const RS_TIPO = {
+  imovel: ['Imóvel', 'rs-t-imovel'], signature: ['Signature', 'rs-t-signature'], novidades: ['Novidades', 'rs-t-novidades'], blog: ['Blog', 'rs-t-blog'],
+  bairro: ['Guia de bairro', 'rs-t-bairro'], dica: ['Dica', 'rs-t-dica'], mitos: ['Mito ou verdade', 'rs-t-mitos'], engajamento: ['Pergunta', 'rs-t-engajamento'], revista: ['Revista', 'rs-t-revista'],
+};
 const RS_ST = {
-  agendado: ['Agendado', 'info'], aguardando: ['Para aprovar', 'warn'], publicando: ['Publicando…', 'info'], publicado: ['Publicado', 'ok'],
+  agendado: ['Agendado', 'info'], aguardando: ['Para aprovar', 'warn'], pausado: ['Pausado', ''], publicando: ['Publicando…', 'info'], publicado: ['Publicado', 'ok'],
   parcial: ['Saiu em parte', 'warn'], erro: ['Erro', 'bad'], pronto_manual: ['Pronto para postar', 'gold'], cancelado: ['Fora do calendário', ''],
 };
 const RS_REDE = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google' };
@@ -49,6 +52,7 @@ async function telaRedes(aba = '', qs = new URLSearchParams()) {
   if (aba === 'ajustes') return rsAjustes();
   if (aba === 'imoveis') return rsImoveis();
   if (aba === 'fila') return rsFila();
+  if (aba === 'programadas') return rsProgramadas(qs);
   const mes = /^\d{4}-\d{2}$/.test(qs.get('mes') || '') ? qs.get('mes') : null;
   const d = RS = await api('GET', '/api/social' + (mes ? `?mes=${mes}` : ''));
   const [ano, m] = d.mes.split('-').map(Number);
@@ -97,7 +101,9 @@ async function rsAbrePost(id) {
   ${p.motivo ? `<div class="banner ${p.status === 'erro' || p.status === 'parcial' ? 'bad' : 'info'}" style="margin-top:10px">${esc(p.motivo)}</div>` : ''}
   ${!p.existe ? '<div class="banner bad" style="margin-top:10px">O conteúdo deste post saiu do ar (imóvel vendido ou retirado, texto fora do ar). Ele não vai ser publicado.</div>' : ''}
   <div class="rs-artes">${p.artes.map((a, i) => `<figure><img src="${esc(a.url)}" alt="Arte ${i + 1}" loading="${i < 2 ? 'eager' : 'lazy'}"><figcaption><a href="${esc(a.url)}&baixar=1" download>Baixar ${i + 1}</a></figcaption></figure>`).join('')}
-    ${p.redes.includes('google') ? `<figure class="rs-g"><img src="${esc(p.google)}" alt="Arte do Google" loading="lazy"><figcaption>Google · <a href="${esc(p.google)}&baixar=1" download>Baixar</a></figcaption></figure>` : ''}</div>
+    ${p.redes.includes('google') ? `<figure class="rs-g"><img src="${esc(p.google)}" alt="Arte do Google" loading="lazy"><figcaption>Google · <a href="${esc(p.google)}&baixar=1" download>Baixar</a></figcaption></figure>` : ''}
+    ${p.story ? `<figure class="rs-s"><img src="${esc(p.story)}" alt="Arte do story" loading="lazy"><figcaption>Story 9:16 · <a href="${esc(p.story)}&baixar=1" download>Baixar</a></figcaption></figure>` : ''}</div>
+  ${p.alt ? `<p class="muted small" style="margin:6px 0 0"><b>Texto alternativo (acessibilidade):</b> ${esc(p.alt)}</p>` : ''}
   ${Object.keys(res).length ? `<div class="rs-res">${Object.entries(res).map(([r, x]) => `<div class="small">${esc(RS_REDE[r] || (r === 'manual' ? 'Postado à mão' : r))}: ${x.ok ? `<span class="pill ok">ok</span> ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">abrir</a>` : ''} <span class="muted">${esc(x.em || '')}${x.por ? ' · ' + esc(x.por) : ''}</span>` : `<span class="pill bad">erro</span> ${esc(x.erro || '')} <span class="muted">${x.tentativas ? `(${x.tentativas} tentativa(s))` : ''}</span>`}</div>`).join('')}${p.cliques.length ? `<div class="small muted">Cliques: ${p.cliques.map((c) => `${esc(RS_REDE[c.rede] || c.rede)} ${c.n}`).join(' · ')}</div>` : ''}</div>` : ''}
   <form data-form="rs-post" data-id="${p.id}" class="grid" style="gap:12px;margin-top:12px">
     <label class="f">Legenda${p.editado ? ' <span class="pill info">editada pela equipe</span>' : ' <span class="muted small">(gerada a partir da página; o valor é conferido na hora de sair)</span>'}<textarea name="legenda" rows="8" ${podeEditar ? '' : 'readonly'}>${esc(p.legenda || '')}</textarea></label>
@@ -110,6 +116,8 @@ async function rsAbrePost(id) {
       <button type="button" class="btn sm" data-act="copiar" data-txt="${esc(p.previas.instagram)}">Copiar legenda</button>
       ${p.status === 'pronto_manual' || p.status === 'erro' ? `<button type="button" class="btn sm" data-act="rs-postado" data-id="${p.id}">Já postei à mão</button>` : ''}
       ${podeEditar && p.status !== 'cancelado' && p.tipo === 'imovel' && p.origem === 'auto' ? `<button type="button" class="btn sm" data-act="rs-trocar" data-id="${p.id}" title="Põe o próximo imóvel do rodízio neste horário">Trocar o imóvel</button>` : ''}
+      ${['agendado', 'aguardando', 'erro'].includes(p.status) ? `<button type="button" class="btn sm" data-act="rs-pausar" data-id="${p.id}" title="Fica no calendário, mas não sai até você retomar">Pausar</button>` : ''}
+      ${p.status === 'pausado' ? `<button type="button" class="btn sm" data-act="rs-retomar" data-id="${p.id}">Retomar</button>` : ''}
       ${p.status === 'cancelado' ? `<button type="button" class="btn sm" data-act="rs-restaurar" data-id="${p.id}">Voltar para o calendário</button>` : podeEditar ? `<button type="button" class="btn sm danger" data-act="rs-cancelar" data-id="${p.id}">Tirar do calendário</button>` : ''}
       <span class="sp"></span>
       ${p.status === 'aguardando' && veTudo() ? `<button type="button" class="btn sm" data-act="rs-aprovar" data-id="${p.id}">Aprovar</button>` : ''}
@@ -138,8 +146,58 @@ ACT['rs-cancelar'] = (el) => { if (confirm('Tirar este post do calendário? O ho
 ACT['rs-restaurar'] = rsAcao((e) => `/api/social/posts/${e.dataset.id}/restaurar`, 'Post de volta no calendário');
 ACT['rs-trocar'] = rsAcao((e) => `/api/social/posts/${e.dataset.id}/trocar`, (r) => (r.novo ? 'Outro imóvel entrou neste horário' : 'Não havia outro imóvel livre para este horário'));
 ACT['rs-aprovar'] = rsAcao((e) => `/api/social/posts/${e.dataset.id}/aprovar`, 'Aprovado');
+ACT['rs-pausar'] = rsAcao((e) => `/api/social/posts/${e.dataset.id}/pausar`, 'Post pausado: ele não sai até você retomar');
+ACT['rs-retomar'] = rsAcao((e) => `/api/social/posts/${e.dataset.id}/retomar`, 'Post de volta na programação');
 ACT['rs-postado'] = rsAcao((e) => `/api/social/posts/${e.dataset.id}/postado`, 'Marcado como postado');
 ACT['rs-agora'] = (el) => { if (confirm('Publicar este post agora nas redes marcadas?')) rsAcao((e) => `/api/social/posts/${e.dataset.id}/publicar`, (r) => `${(RS_ST[r.status] || [r.status])[0]}`)(el); };
+
+// ---------- publicações programadas: o calendário editorial inteiro, em lista por dia, com filtros
+const rsIso = (d) => d.toISOString().slice(0, 10);
+const rsMaisDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return rsIso(d); };
+async function rsProgramadas(qs) {
+  const de = /^\d{4}-\d{2}-\d{2}$/.test(qs.get('de') || '') ? qs.get('de') : null;
+  const tipo = qs.get('tipo') || '', rede = qs.get('rede') || '', status = qs.get('status') || '';
+  const params = new URLSearchParams();
+  if (de) params.set('de', de);
+  if (de) params.set('ate', rsMaisDias(de, 13));
+  if (tipo) params.set('tipo', tipo);
+  if (rede) params.set('rede', rede);
+  if (status) params.set('status', status);
+  const d = await api('GET', '/api/social/programadas?' + params.toString());
+  const nav = (n) => { const q = new URLSearchParams(qs); q.set('de', rsMaisDias(d.de, n)); return '#/redes/programadas?' + q.toString(); };
+  const comFiltro = (k, v) => { const q = new URLSearchParams(qs); if (v) q.set(k, v); else q.delete(k); return '#/redes/programadas?' + q.toString(); };
+  const porDia = {};
+  for (const p of d.posts) (porDia[p.agendado_para.slice(0, 10)] = porDia[p.agendado_para.slice(0, 10)] || []).push(p);
+  const total = d.porTipo.reduce((a, x) => a + x.n, 0);
+  const tipoN = Object.fromEntries(d.porTipo.map((x) => [x.tipo, x.n]));
+  const conex = (r) => `<span class="pill ${d.conexao[r] === 'conectada' ? 'ok' : 'warn'}" title="${esc(RS_REDE[r])}: ${esc(d.conexao[r])}">${esc(RS_REDE[r])} · ${esc(d.conexao[r])}</span>`;
+  const mini = (p) => p.thumb ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" decoding="async">` : `<span class="rs-mini-txt ${RS_TIPO[p.tipo] ? RS_TIPO[p.tipo][1] : ''}">${esc(((RS_TIPO[p.tipo] || [p.tipo])[0] || '?').slice(0, 1))}</span>`;
+  const linha = (p) => `<div class="item click rs-prog-i" data-act="rs-post" data-id="${p.id}"><span class="rs-mini">${mini(p)}</span>
+    <div style="flex:1;min-width:0"><div class="t"><b>${rsHora(p.agendado_para)}</b> · ${esc(p.titulo)}</div><div class="muted small"><span class="rs-leg-i ${RS_TIPO[p.tipo] ? RS_TIPO[p.tipo][1] : ''}">${esc((RS_TIPO[p.tipo] || [p.tipo])[0])}</span> ${rsRedesIcone(p)}${p.slides > 1 ? ` · ${p.slides} imagens` : ''}</div></div>${rsPill(p.status)}</div>`;
+  const dias = Object.keys(porDia).sort();
+  $('#main').innerHTML = `${rsTopo('programadas', null)}
+  <div class="banner info"><b>${total}</b> publicações programadas${d.calendario.total ? ` no calendário editorial, de ${rsDia(d.calendario.de)} a ${rsDia(d.calendario.ate)}/${String(d.calendario.ate).slice(0, 4)}` : ''}, todos os dias às 7h, 13h e 17h (horário de Brasília). ${['instagram', 'facebook', 'google'].map(conex).join(' ')}
+    ${Object.values(d.conexao).some((c) => c !== 'conectada') ? '<br><span class="small">O envio para cada rede começa sozinho quando a conta dela for conectada em <a href="#/redes/contas">Contas conectadas</a>. Até lá, na hora marcada, o post fica <b>pronto para postar</b> (arte para baixar e legenda para copiar). Os textos do blog entram no ar sozinhos na data.</span>' : ''}</div>
+  <div class="grid g4 rs-kpis">
+    <div class="card kpi"><div class="n">${total}</div><div class="l">Programadas daqui para frente</div></div>
+    <div class="card kpi"><div class="n">${(tipoN.imovel || 0) + (tipoN.signature || 0) + (tipoN.novidades || 0)}</div><div class="l">Imóveis (destaque, Signature e novidades)</div></div>
+    <div class="card kpi"><div class="n">${(tipoN.blog || 0) + (tipoN.bairro || 0)}</div><div class="l">Blog e guias de bairro (Google)</div></div>
+    <div class="card kpi"><div class="n">${(tipoN.dica || 0) + (tipoN.mitos || 0) + (tipoN.engajamento || 0)}</div><div class="l">Dicas, mitos e perguntas</div></div>
+  </div>
+  <div class="card rs-filtros"><div class="row" style="flex-wrap:wrap;gap:6px">
+    <span class="muted small">Tipo:</span><a class="btn sm${!tipo ? ' pri' : ''}" href="${comFiltro('tipo', '')}">Todos</a>${Object.entries(RS_TIPO).filter(([k]) => tipoN[k]).map(([k, [t]]) => `<a class="btn sm${tipo === k ? ' pri' : ''}" href="${comFiltro('tipo', k)}">${esc(t)} <span class="muted">${tipoN[k]}</span></a>`).join('')}
+  </div><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">
+    <span class="muted small">Rede:</span><a class="btn sm${!rede ? ' pri' : ''}" href="${comFiltro('rede', '')}">Todas</a>${['instagram', 'facebook', 'google'].map((r) => `<a class="btn sm${rede === r ? ' pri' : ''}" href="${comFiltro('rede', r)}">${RS_REDE[r]} <span class="muted">${d.porRede[r] || 0}</span></a>`).join('')}
+    <span class="sp"></span><span class="muted small">Situação:</span><a class="btn sm${!status ? ' pri' : ''}" href="${comFiltro('status', '')}">Todas</a>${d.porStatus.map((x) => `<a class="btn sm${status === x.status ? ' pri' : ''}" href="${comFiltro('status', x.status)}">${esc((RS_ST[x.status] || [x.status])[0])} <span class="muted">${x.n}</span></a>`).join('')}
+  </div></div>
+  <div class="row rs-nav"><a class="btn sm" href="${nav(-14)}" aria-label="Duas semanas antes">‹</a><h2>${rsDia(d.de)} a ${rsDia(d.ate)}</h2><a class="btn sm" href="${nav(14)}" aria-label="Duas semanas depois">›</a>
+    ${d.de !== d.hoje ? `<a class="btn sm" href="${comFiltro('de', '')}">Hoje</a>` : ''}<span class="sp"></span>
+    <label class="small muted">Ir para <input type="date" value="${esc(d.de)}" data-act-change="rs-prog-data" min="${esc(d.hoje)}"></label></div>
+  ${dias.length ? dias.map((dia) => `<div class="card rs-prog-dia${dia === d.hoje ? ' hoje' : ''}"><h3>${RS_SEMANA[new Date(dia + 'T12:00:00Z').getUTCDay()]} · ${rsDia(dia)}</h3><div class="list">${porDia[dia].map(linha).join('')}</div></div>`).join('') : '<div class="card"><div class="empty">Nada programado nesse período com esses filtros.</div></div>'}
+  <p class="muted small" style="margin-top:12px">Clique num post para ver a arte (feed, Google e story), o texto de cada rede, editar, pausar ou tirar do calendário.</p>`;
+  const inp = $('#main input[data-act-change="rs-prog-data"]');
+  if (inp) inp.addEventListener('change', () => { if (/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) navega(comFiltro('de', inp.value)); });
+}
 
 // ---------- próximas e prontas
 async function rsFila() {

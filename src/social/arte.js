@@ -2,7 +2,8 @@
 // cores da imobiliária. O texto vira desenho (curvas) com as fontes que vêm junto do sistema
 // (src/social/fontes): a Vercel não tem fontes instaladas, então nada depende do servidor.
 //
-// Formatos: "feed" 1080×1350 (Instagram e Facebook, 4:5) e "google" 1200×900 (Google Meu Negócio, 4:3).
+// Formatos: "feed" 1080×1350 (Instagram e Facebook, 4:5), "google" 1200×900 (Google Meu Negócio, 4:3)
+// e "story" 1080×1920 (stories do Instagram e do Facebook, 9:16).
 // O valor e os números do imóvel vêm do banco na hora de desenhar (a arte nunca mostra preço velho).
 // Imóvel da seleção Signature não mostra o valor. Nunca aparece endereço, dono ou nada do CRM.
 
@@ -15,7 +16,7 @@ const imagens = require('./imagens');
 
 const RAIZ = path.join(__dirname, '..', '..');
 const DEMONSTRACAO = () => /^(1|sim|true)$/i.test(String(process.env.PORTAL_DEMONSTRACAO || '').trim());
-const FORMATOS = { feed: [1080, 1350], google: [1200, 900] };
+const FORMATOS = { feed: [1080, 1350], google: [1200, 900], story: [1080, 1920] };
 
 // ------------------------------------------------------------------ fontes e texto em curvas
 const FONTES = {};
@@ -121,12 +122,16 @@ function specs(im) {
   return s.join('  ·  ');
 }
 const signature = (im) => { try { return require('../portal/versoes').ehSignature(im); } catch { return false; } };
+const soLocacao = (im) => String(im.finalidade || '') === 'locacao';
 const precoTexto = (im) => {
   try {
     if (signature(im) && require('../tenant').signatureOcultarValor()) return 'Valor sob consulta';
   } catch { /* sem tenant: segue o valor */ }
+  if (soLocacao(im)) return im.valor_locacao ? `${reais(im.valor_locacao)}/mês` : 'Aluguel sob consulta';
   return im.valor ? reais(im.valor) : 'Valor sob consulta';
 };
+/** Onde o texto de baixo termina: no story (9:16) sobe, para não ficar embaixo da barra de resposta do Instagram. */
+const piso = (W, H, m) => (H / W > 1.5 ? H - Math.round(H * 0.15) : H - m - 8);
 const dominio = () => { const u = String(cfg.PUBLIC_URL || cfg.LINK_ONLINE || '').replace(/^https?:\/\//, '').replace(/\/+$/, ''); return u || ''; };
 
 async function fundoFoto(buf, W, H) {
@@ -166,12 +171,12 @@ async function capaImovel(x, W, H, o = {}) {
   const m = Math.round(W * 0.065);
   const larg = W - m * 2;
   const sig = signature(im);
-  const tag = etiqueta(o.etiqueta || (sig ? `${cfg.CLIENTE_NOME} Signature` : 'À venda'), m, m, sig ? '#EAD9AE' : P.escuro, sig ? '#141414' : '#FFFFFF');
+  const tag = etiqueta(o.etiqueta || (sig ? `${cfg.CLIENTE_NOME} Signature` : soLocacao(im) ? 'Para alugar' : 'À venda'), m, m, sig ? '#EAD9AE' : P.escuro, sig ? '#141414' : '#FFFFFF');
   const tituloTam = Math.round(W * (H > W ? 0.064 : 0.052));
   const titulo = quebra('titulo', p.titulo, tituloTam, larg, 3);
   const linhaSpecs = specs(im);
   const preco = precoTexto(im);
-  let y = H - m - 8;
+  let y = piso(W, H, m);
   const partes = [];
   partes.push(texto('texto', `Código ${im.codigo}  ·  ${o.rodape || 'link na bio'}`, m, y, Math.round(W * 0.021), '#FFFFFF', { opacidade: 0.82 }));
   y -= Math.round(W * 0.06);
@@ -222,7 +227,7 @@ async function capaBlog(a, W, H) {
   const m = Math.round(W * 0.065);
   const tag = etiqueta(a.formato === 'dica' ? 'Dica' : (a.categoriaNome || cfg.BLOG_NOME), m, m, P.escuro, '#FFFFFF');
   const tam = Math.round(W * (H > W ? 0.07 : 0.056));
-  let y = H - m - 8;
+  let y = piso(W, H, m);
   const partes = [texto('texto', `Leia no ${cfg.BLOG_NOME}  ·  link na bio`, m, y, Math.round(W * 0.022), '#FFFFFF', { opacidade: 0.85 })];
   y -= Math.round(W * 0.06);
   if (a.resumo) { const r = quebra('texto', a.resumo, Math.round(W * 0.028), W - m * 2, 2); for (let i = r.length - 1; i >= 0; i--) { partes.push(texto('texto', r[i], m, y, Math.round(W * 0.028), '#FFFFFF', { opacidade: 0.92 })); y -= Math.round(W * 0.04); } y -= Math.round(W * 0.02); }
@@ -230,11 +235,11 @@ async function capaBlog(a, W, H) {
   for (let i = t.length - 1; i >= 0; i--) { partes.push(texto('titulo', t[i], m, y, tam, '#FFFFFF')); y -= tam * 1.05; }
   const sel = await selo(Math.round(W * 0.085));
   const meta = await sharp(sel).metadata();
-  return montar(base, W, H, degrade(W, H, 0.25, 0.92) + tag.svg + partes.join('') + aviso(W, H, a.capa && a.capa.src ? 'Imagem ilustrativa gerada por IA' : ''), [{ input: sel, left: W - m - meta.width, top: m - 6 }]);
+  return montar(base, W, H, degrade(W, H, 0.25, 0.92) + tag.svg + partes.join('') + aviso(W, H, a.capa && a.capa.src ? (a.capa.credito || 'Imagem ilustrativa gerada por IA') : ''), [{ input: sel, left: W - m - meta.width, top: m - 6 }]);
 }
 
 /** Capa da revista da semana: o nome da revista e uma grade com as fotos dos imóveis. */
-async function capaRevista(itens, rotulo, W, H) {
+async function capaRevista(itens, rotulo, W, H, o = {}) {
   const P = paleta();
   const base = await sharp({ create: { width: W, height: H, channels: 3, background: P.claro } }).png().toBuffer();
   const m = Math.round(W * 0.06);
@@ -255,12 +260,81 @@ async function capaRevista(itens, rotulo, W, H) {
   const meta = await sharp(sel).metadata();
   const tamT = Math.round(W * 0.11);
   const svg = texto('forte', rotulo.toUpperCase(), m, m + Math.round(W * 0.03), Math.round(W * 0.021), P.apoio, { ls: 0.18 })
-    + texto('titulo', 'Revista', m, m + Math.round(W * 0.03) + tamT, tamT, P.escuro)
-    + texto('italico', cfg.CLIENTE_NOME, m + largura('titulo', 'Revista ', tamT), m + Math.round(W * 0.03) + tamT, tamT, P.destaque)
-    + texto('texto', 'Casa, arquitetura e bem-estar, com os imóveis da semana', m, topo - Math.round(W * 0.03), Math.round(W * 0.027), P.escuro, { opacidade: 0.72 })
+    + texto('titulo', o.titulo || 'Revista', m, m + Math.round(W * 0.03) + tamT, tamT, P.escuro)
+    + texto('italico', o.destaque || cfg.CLIENTE_NOME, m + largura('titulo', `${o.titulo || 'Revista'} `, tamT), m + Math.round(W * 0.03) + tamT, tamT, P.destaque)
+    + texto('texto', o.linha || 'Casa, arquitetura e bem-estar, com os imóveis da semana', m, topo - Math.round(W * 0.03), Math.round(W * 0.027), P.escuro, { opacidade: 0.72 })
     + `<rect x="${m}" y="${topo - Math.round(W * 0.016) - 2}" width="${W - m * 2}" height="2" fill="${P.escuro}" fill-opacity=".14"/>`;
   const comp = await sharp(base).composite(camadas).png().toBuffer();
   return montar(comp, W, H, svg + aviso(W, H), [{ input: sel, left: W - m - meta.width, top: m }]);
+}
+
+/**
+ * Cartão de texto da marca (dicas, checklists, perguntas, mito ou verdade). Sem foto: nada de imagem
+ * inventada de imóvel. s = { modelo, etiqueta, titulo, texto, itens[], rodape, selo }
+ *   modelo "claro" (fundo cal) · "escuro" (fundo grafite) · "ouro" (resposta / destaque)
+ */
+async function cartao(s, W, H) {
+  const P = paleta();
+  const modelo = ['claro', 'escuro', 'ouro'].includes(s.modelo) ? s.modelo : 'claro';
+  const fundo = modelo === 'escuro' ? P.escuro : modelo === 'ouro' ? P.destaque : P.claro;
+  const tinta = modelo === 'claro' ? P.escuro : '#FFFFFF';
+  const acento = modelo === 'claro' ? P.destaque : modelo === 'ouro' ? P.escuro : P.destaque;
+  const base = await sharp({ create: { width: W, height: H, channels: 3, background: fundo } }).png().toBuffer();
+  const alto = H / W > 1.5; // story
+  const m = Math.round(W * 0.075);
+  const larg = W - m * 2;
+  const partes = [];
+  // moldura fina e o detalhe da marca
+  partes.push(`<rect x="${Math.round(m / 2)}" y="${Math.round(m / 2)}" width="${W - m}" height="${H - m}" rx="18" fill="none" stroke="${tinta}" stroke-opacity=".12" stroke-width="2"/>`);
+  let y = Math.round(alto ? H * 0.14 : m + W * 0.02);
+  if (s.etiqueta) {
+    const tg = etiqueta(s.etiqueta, m, y, modelo === 'claro' ? '#FFFFFF' : P.escuro, modelo === 'claro' ? P.escuro : '#FFFFFF', Math.round(W * 0.02));
+    partes.push(tg.svg); y += tg.h + Math.round(W * 0.07);
+  } else y += Math.round(W * 0.05);
+  const temItens = Array.isArray(s.itens) && s.itens.length;
+  const corpo = [];
+  const y0 = y;
+  const tamT = Math.round(W * (temItens ? (alto ? 0.085 : 0.074) : (alto ? 0.098 : 0.088)));
+  const t = paragrafo('forte', s.titulo || '', m, y + tamT * 0.8, tamT, tinta, larg, temItens ? 3 : 5, { entre: 1.08 });
+  corpo.push(t.svg); y += t.altura + Math.round(W * 0.03);
+  corpo.push(`<rect x="${m}" y="${y}" width="${Math.round(W * 0.12)}" height="4" fill="${acento}"/>`);
+  y += Math.round(W * 0.06);
+  if (s.texto) {
+    const tamX = Math.round(W * (alto ? 0.036 : 0.033));
+    const p = paragrafo('texto', s.texto, m, y + tamX, tamX, tinta, larg, temItens ? 3 : 7, { entre: 1.38, opacidade: 0.9 });
+    corpo.push(p.svg); y += p.altura + Math.round(W * 0.04);
+  }
+  if (temItens) {
+    const tamI = Math.round(W * (alto ? 0.034 : 0.031));
+    const r = Math.round(tamI * 0.78);
+    const maxY = H - m - Math.round(W * 0.16);
+    for (let i = 0; i < Math.min(s.itens.length, 6); i++) {
+      const linhas = quebra('media', s.itens[i], tamI, larg - r * 2 - Math.round(W * 0.03), 2);
+      const h = linhas.length * tamI * 1.25 + Math.round(W * 0.03);
+      if (y + h > maxY) break;
+      const cx = m + r, cy = y + tamI * 0.62;
+      corpo.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${acento}"/>`);
+      corpo.push(texto('forte', String(i + 1), cx, cy + tamI * 0.36, Math.round(tamI * 0.9), modelo === 'ouro' ? '#FFFFFF' : modelo === 'claro' ? '#FFFFFF' : P.escuro, { ancora: 'middle' }));
+      linhas.forEach((l, k) => corpo.push(texto('media', l, m + r * 2 + Math.round(W * 0.03), y + tamI * (0.95 + k * 1.25), tamI, tinta)));
+      y += h;
+    }
+  }
+  // sem lista, o bloco de texto fica no meio do espaço livre (o cartão não fica com um vazio embaixo)
+  const livre = H - m - Math.round(W * 0.14) - y;
+  const dy = !temItens && livre > W * 0.08 ? Math.round(livre / 2) : 0;
+  partes.push(`<g transform="translate(0 ${dy})">${corpo.join('')}</g>`);
+  void y0;
+  // o detalhe da marca: um arco grande na cor de destaque, saindo do canto
+  partes.push(`<circle cx="${W - m * 0.2}" cy="${H - m * 0.2}" r="${Math.round(W * 0.26)}" fill="none" stroke="${acento}" stroke-opacity="${modelo === 'ouro' ? 0.25 : 0.16}" stroke-width="${Math.round(W * 0.05)}"/>`);
+  // rodapé: o chamado e o site
+  const tamR = Math.round(W * 0.024);
+  const yr = H - m - Math.round(W * 0.02);
+  partes.push(`<rect x="${m}" y="${yr - Math.round(W * 0.075)}" width="${larg}" height="1.5" fill="${tinta}" fill-opacity=".18"/>`);
+  partes.push(texto('forte', limpo(s.rodape || 'Salve para consultar depois').toUpperCase(), m, yr - Math.round(W * 0.02), tamR, acento, { ls: 0.12 }));
+  if (dominio()) partes.push(texto('texto', dominio(), W - m, yr - Math.round(W * 0.02), tamR, tinta, { ancora: 'end', opacidade: 0.75 }));
+  const sel = await selo(Math.round(W * 0.075));
+  const meta = await sharp(sel).metadata();
+  return montar(base, W, H, partes.join(''), [{ input: sel, left: W - m - meta.width, top: alto ? Math.round(H * 0.14) - 8 : m + Math.round(W * 0.02) - 8 }]);
 }
 
 /** Guia do bairro: a foto real (crédito junto), o nome do bairro e o título do guia. */
@@ -274,7 +348,7 @@ async function capaBairro(x, W, H) {
   const m = Math.round(W * 0.065);
   const tag = etiqueta('Guia do bairro', m, m, P.escuro, '#FFFFFF');
   const tamN = Math.round(W * (H > W ? 0.1 : 0.08));
-  let y = H - m - 40;
+  let y = piso(W, H, m) - 32;
   const partes = [texto('texto', 'Guia completo no site  ·  link na bio', m, y, Math.round(W * 0.022), '#FFFFFF', { opacidade: 0.85 })];
   y -= Math.round(W * 0.06);
   const t = quebra('texto', x.pagina.titulo, Math.round(W * 0.03), W - m * 2, 2);
@@ -287,4 +361,4 @@ async function capaBairro(x, W, H) {
   return montar(base, W, H, degrade(W, H, 0.3, 0.9) + tag.svg + partes.join('') + aviso(W, H, credito), [{ input: sel, left: W - m - meta.width, top: m - 6 }]);
 }
 
-module.exports = { FORMATOS, capaImovel, fotoImovel, fim, capaBlog, capaRevista, capaBairro, paleta, specs, precoTexto, signature, dominio, quebra, limpo };
+module.exports = { soLocacao, FORMATOS, capaImovel, fotoImovel, fim, capaBlog, capaRevista, capaBairro, cartao, paleta, specs, precoTexto, signature, dominio, quebra, limpo };

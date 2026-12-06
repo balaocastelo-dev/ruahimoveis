@@ -34,9 +34,22 @@ async function artigo(slug) {
     return { ...a, categoriaNome };
   } catch { return null; }
 }
+/** Texto do blog agendado (ainda não está no ar): só para a prévia da arte na tela do sistema. */
+async function artigoAgendado(slug) {
+  try {
+    const l = await require('../blog/diario').listar({ todos: true });
+    const r = l.find((a) => a.slug === slug && a.capa && a.capa.src);
+    if (!r) return null;
+    let categoriaNome = null;
+    try { categoriaNome = require('../blog/categorias').nomeDaCategoria(r.categoria); } catch { /* sem nome */ }
+    return { ...r, categoriaNome };
+  } catch { return null; }
+}
 async function bairro(slug) { try { return await require('../bairros/fonte').porSlug(slug); } catch { return null; } }
 const ehSignature = (im) => arte.signature(im);
 const valorFechado = (im) => ehSignature(im) && require('../tenant').signatureOcultarValor();
+/** O valor ao vivo para o marcador {{valor}} dos textos do calendário (o preço do dia, nunca um número guardado). */
+const valorTexto = (im) => { const t = !im || valorFechado(im) ? 'sob consulta' : arte.precoTexto(im); return /sob consulta/i.test(t) ? 'sob consulta' : t; };
 const valorNaLegenda = (im) => (valorFechado(im) ? `${cfg.CLIENTE_NOME} Signature · valor para membros` : im.valor ? `Valor: ${arte.precoTexto(im)}` : '');
 
 
@@ -109,15 +122,34 @@ function rotuloSemana(dia) {
  * Monta o conteúdo AO VIVO de um post (para desenhar e para publicar). null = não existe mais
  * (imóvel vendido ou retirado, texto fora do ar…).
  */
-async function vivo(post) {
+// Tipos do calendário editorial (origem 'calendario'): o texto de cada rede já vem escrito e revisado no
+// próprio post; a arte é desenhada na hora com o modelo da marca (cartão) ou com as fotos reais do imóvel.
+const CARTOES = new Set(['dica', 'engajamento', 'mitos']);
+const TIPOS_IMOVEL = new Set(['imovel', 'signature']);
+
+async function vivo(post, { previa = false } = {}) {
   const slides = JSON.parse(post.slides || '[]');
+  if (CARTOES.has(post.tipo)) {
+    return { tipo: post.tipo, slides, link: post.link || '/imoveis', legenda: post.legenda || '', hashtags: post.hashtags || '' };
+  }
+  if (post.tipo === 'novidades') {
+    const itens = [];
+    for (const s of slides.filter((y) => y.k === 'item')) { const x = await imovel(s.codigo); if (x) itens.push(x); }
+    if (!itens.length) return null;
+    return { tipo: 'novidades', itens, slides: [slides[0] || { k: 'mosaico' }, ...itens.map((x) => ({ k: 'item', codigo: x.imovel.codigo })), { k: 'fim' }], link: post.link || '/imoveis', legenda: post.legenda || '', hashtags: post.hashtags || '' };
+  }
+  if (post.tipo === 'signature') {
+    const x = await imovel(post.ref);
+    if (!x) return null;
+    return { tipo: 'imovel', x, slides, link: `/imoveis/${x.pagina.slug}`, ...legendaImovel(x) };
+  }
   if (post.tipo === 'imovel') {
     const x = await imovel(post.ref);
     if (!x) return null;
     return { tipo: 'imovel', x, slides, link: `/imoveis/${x.pagina.slug}`, ...legendaImovel(x) };
   }
   if (post.tipo === 'blog') {
-    const a = await artigo(post.ref);
+    const a = await artigo(post.ref) || (previa ? await artigoAgendado(post.ref) : null);
     if (!a) return null;
     return { tipo: 'blog', a, slides, link: `/blog/${a.slug}`, ...legendaBlog(a) };
   }
@@ -140,10 +172,20 @@ async function vivo(post) {
 /** Desenha o slide n de um post (JPEG). formato: feed | google. */
 async function desenhar(post, n, formato = 'feed') {
   const [W, H] = arte.FORMATOS[formato] || arte.FORMATOS.feed;
-  const v = await vivo(post);
+  const v = await vivo(post, { previa: true });
   if (!v) return null;
   const s = v.slides[n];
   if (!s) return null;
+  if (CARTOES.has(v.tipo)) {
+    if (s.k === 'fim') return arte.fim(W, H, s.titulo || 'Fale com a gente', s.texto || null, v.link.length < 34 ? v.link : '/imoveis');
+    return arte.cartao(s, W, H);
+  }
+  if (v.tipo === 'novidades') {
+    if (s.k === 'item') { const x = v.itens.find((y) => y.imovel.codigo === s.codigo); return x ? arte.capaImovel(x, W, H, { etiqueta: s.etiqueta || 'Novo na HOUSE' }) : null; }
+    if (s.k === 'fim') return arte.fim(W, H, 'Veja todos os imóveis', `Casas, apartamentos, terrenos e salas em Campinas e região, com fotos e ficha completa.`, '/imoveis');
+    const s0 = v.slides[0] || {};
+    return arte.capaRevista(v.itens, s0.rotulo || 'novos imóveis', W, H, { titulo: s0.titulo || 'Novidades', destaque: s0.destaque || cfg.CLIENTE_NOME, linha: s0.linha || 'Os imóveis que chegaram à vitrine nesta semana' });
+  }
   if (v.tipo === 'imovel') {
     if (s.k === 'capa') return arte.capaImovel(v.x, W, H);
     if (s.k === 'foto') return arte.fotoImovel(v.x, s.foto, s.legenda, W, H);
@@ -159,4 +201,4 @@ async function desenhar(post, n, formato = 'feed') {
   return null;
 }
 
-module.exports = { imoveis, blog, bairros, imovel, artigo, bairro, slidesImovel, slidesRevista, legendaImovel, legendaBlog, legendaRevista, legendaBairro, rotuloSemana, vivo, desenhar, ehSignature, hashtags };
+module.exports = { valorTexto, CARTOES, TIPOS_IMOVEL, imoveis, blog, bairros, imovel, artigo, artigoAgendado, bairro, slidesImovel, slidesRevista, legendaImovel, legendaBlog, legendaRevista, legendaBairro, rotuloSemana, vivo, desenhar, ehSignature, hashtags };
