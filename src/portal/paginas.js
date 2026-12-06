@@ -348,15 +348,17 @@ function paginaVitrine(req, lista, guiaDoBairro = null, caixa = {}, doBlog = [],
   const filtrado = ['tipo', 'bairro', 'quartos', 'ate', 'de', 'q'].some((k) => q[k]);
   const link = (n) => { const u = new URLSearchParams(Object.entries(q).filter(([k, v]) => k !== 'pagina' && v)); if (n > 1) u.set('pagina', n); const s = u.toString(); return `/imoveis${s ? `?${s}` : ''}`; };
   const grupo = GRUPOS.find((g) => g.slug === q.tipo);
-  const titulo = grupo ? `${grupo.nome} à venda${q.bairro ? ` no ${q.bairro}` : ''} · ${CLIENTE}` : q.bairro ? `Imóveis à venda no ${q.bairro} · ${CLIENTE}` : `Imóveis à venda em Campinas e região · ${CLIENTE}`;
+  const negocio = q.negocio === 'locacao' ? 'locacao' : 'venda';
+  const oferta = negocio === 'locacao' ? 'para alugar' : 'à venda';
+  const titulo = grupo ? `${grupo.nome} ${oferta}${q.bairro ? ` no ${q.bairro}` : ''} · ${CLIENTE}` : q.bairro ? `Imóveis ${oferta} no ${q.bairro} · ${CLIENTE}` : `Imóveis ${oferta} em Campinas e região · ${CLIENTE}`;
 
   // Abertura em 4 faixas (Casas, Apartamentos, Comerciais, Terrenos): só sem busca, sem filtro, sem
-  // ordem escolhida, na primeira página e na venda. Com qualquer filtro a lista paginada de sempre continua.
-  const emFaixas = !filtrado && !q.ordem && !q.pagina && q.negocio !== 'locacao';
+  // ordem escolhida e na primeira página (venda ou locação). Com qualquer filtro a lista paginada de sempre continua.
+  const emFaixas = !filtrado && !q.ordem && !q.pagina;
   let faixas = [];
   if (emFaixas) {
     // Se algo der errado na escolha das faixas, a abertura volta à lista de sempre em vez de cair.
-    try { faixas = require('./faixas').faixas(lista, GRUPOS, reservado).filter((f) => f.itens.length); } catch (e) { console.error('[portal] faixas da abertura:', e && e.message); }
+    try { faixas = require('./faixas').faixas(lista, GRUPOS, negocio === 'locacao' ? () => false : reservado, negocio).filter((f) => f.itens.length); } catch (e) { console.error('[portal] faixas da abertura:', e && e.message); }
   }
 
   // O corpo da pagina inicial mora em ./vitrine.js: era texto demais para ficar
@@ -368,13 +370,13 @@ function paginaVitrine(req, lista, guiaDoBairro = null, caixa = {}, doBlog = [],
       semPrazo: caixa.semPrazo || 0, maiorDesconto: caixa.maiorDesconto || 0, safra: caixa.safra || null,
     },
     fundo: FUNDO, doBlog, proprios: lista.length, faixas,
-    negocio: q.negocio === 'locacao' ? 'locacao' : 'venda',
+    negocio,
     conhece: cidade.conhece || {}, bairrosGuia: cidade.bairrosGuia || [], alemDaCasa: cidade.alemDaCasa || null,
     achados, daPagina, paginas, pagina, filtrado, guiaDoBairro, q,
     ferramentas: {
       seletor: require('./versoes').seletor('vitrine'),
-      cartao: (x, o) => cartao(x, { ...o, negocio: q.negocio === 'locacao' ? 'locacao' : 'venda' }), cortar, link,
-      filtros: { q, grupos, bairros, faixas: q.negocio === 'locacao' ? FAIXAS_ALUGUEL : FAIXAS, reais },
+      cartao: (x, o) => cartao(x, { ...o, negocio }), cortar, link,
+      filtros: { q, grupos, bairros, faixas: negocio === 'locacao' ? FAIXAS_ALUGUEL : FAIXAS, reais },
     },
   });
 
@@ -395,8 +397,8 @@ function paginaVitrine(req, lista, guiaDoBairro = null, caixa = {}, doBlog = [],
   const extraHead = FUNDO && FUNDO.src && String(FUNDO.src).startsWith('/temas/') ? `<link rel="preload" as="image" href="${esc(FUNDO.src)}" imagesrcset="${esc(FUNDO.srcsetJpeg || FUNDO.srcset || '')}" imagesizes="100vw" fetchpriority="high">` : '';
   return casca(req, {
     titulo, descricao: somenteApartamentos()
-      ? `${lista.length} apartamentos à venda pela ${CLIENTE} em Campinas e região, com fotos, ficha completa e contato direto com o corretor.`
-      : `${lista.length} imóveis à venda pela ${CLIENTE} em Campinas e região: apartamentos, casas em condomínio e terrenos, com fotos, ficha completa e contato direto com o corretor.`,
+      ? `${lista.length} apartamentos ${oferta} pela ${CLIENTE} em Campinas e região, com fotos, ficha completa e contato direto com o corretor.`
+      : `${lista.length} imóveis ${oferta} pela ${CLIENTE} em Campinas e região: apartamentos, casas em condomínio e terrenos, com fotos, ficha completa e contato direto com o corretor.`,
     caminho: link(pagina), imagem: capaOg.caminho, imagemLargura: capaOg.largura, imagemAltura: capaOg.altura, imagemTipo: capaOg.tipo, ld, corpo, classe: 'p-vitrine', semIndice: filtrado && !(grupo && Object.keys(q).length === 1), extraHead,
   });
 }

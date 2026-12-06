@@ -84,7 +84,7 @@ assert.ok(home.includes('Ver todos os 105'), 'contagem do Ver todos de casas');
 assert.equal((home.match(/<article class="p-cartao/g) || []).length, 48 + 48 + 20 + 32, 'todos os cartões estão no HTML');
 assert.equal((home.match(/class="p-cartao v-extra" hidden/g) || []).length, (48 - 8) + (48 - 8) + (20 - 8) + (32 - 8), '8 visíveis por faixa, o resto escondido');
 assert.equal((home.match(/data-faixa-mais/g) || []).length, 4, 'um "Mostrar mais" por faixa');
-for (const t of ['tipo=casa', 'ordem=menor-valor', 'quartos=3', 'q=cambui', 'bairro=Cambu%C3%AD', 'ate=500000', 'pagina=2', 'negocio=locacao']) {
+for (const t of ['tipo=casa', 'ordem=menor-valor', 'quartos=3', 'q=cambui', 'bairro=Cambu%C3%AD', 'ate=500000', 'pagina=2']) {
   const q = Object.fromEntries(new URLSearchParams(t));
   const h = pg(q);
   assert.ok(!h.includes('class="v-faixa"'), `com ${t} a lista de sempre continua`);
@@ -96,5 +96,72 @@ assert.ok(lista18.includes('Página 1 de'), 'filtro: paginação');
 assert.equal(pg({ tipo: 'terreno' }).includes('class="p-cartao'), true);
 const vazia = paginas.paginaVitrine(req({}), []);
 assert.ok(!vazia.includes('class="v-faixa"') && vazia.includes('A carteira está sendo montada'), 'sem imóvel: o estado honesto de sempre');
-console.log('ok · a abertura tem 4 faixas; com filtro, busca, ordem, página ou locação a lista de sempre continua');
+console.log('ok · a abertura de venda tem 4 faixas; com filtro, busca, ordem ou página a lista de sempre continua');
+
+// ---- locação: a mesma lógica, com aluguel, mediana e limites próprios
+const locItens = [];
+for (let i = 0; i < 12; i++) locItens.push(fake('Casa', { finalidade: 'locacao', valor: null, valor_locacao: 2500 + i * 400 }));
+for (let i = 0; i < 10; i++) locItens.push(fake('Apartamento', { finalidade: 'locacao', valor: null, valor_locacao: 1200 + i * 250 }));
+for (let i = 0; i < 3; i++) locItens.push(fake('Sala comercial', { finalidade: 'locacao', valor: null, valor_locacao: 1800 + i * 300, quartos: null }));
+const tambemAluga = fake('Casa', { finalidade: 'venda_locacao', valor: 890000, valor_locacao: 4200 }); locItens.push(tambemAluga);
+const aluguelAbsurdo = fake('Casa', { finalidade: 'locacao', valor: null, valor_locacao: 999999999 }); locItens.push(aluguelAbsurdo);
+const aluguelBaratoDemais = fake('Apartamento', { finalidade: 'locacao', valor: null, valor_locacao: 200, area_util: 80 }); locItens.push(aluguelBaratoDemais);
+const soVenda = fake('Casa', { finalidade: 'venda', valor: 750000 }); locItens.push(soVenda);
+const listaLoc = [...lista, ...locItens];
+
+const vendaAntes = faixas.calcular(listaLoc, paginas.GRUPOS, reservado, 'venda');
+assert.deepEqual(vendaAntes.map((x) => x.itens.map((i) => i.imovel.codigo)), f.map((x) => x.itens.map((i) => i.imovel.codigo)), 'incluir imóveis de aluguel não muda a ordem da venda');
+assert.equal(vendaAntes.find((x) => x.slug === 'casa').total, casas.total + 2, 'a casa venda_locacao e a só venda entram no total da venda; as só locação não');
+
+const loc = faixas.calcular(listaLoc, paginas.GRUPOS, reservado, 'locacao');
+assert.deepEqual(loc.filter((x) => x.itens.length).map((x) => x.slug), ['casa', 'apartamento', 'comercial'], 'terrenos vazios ficam de fora');
+assert.equal(loc.find((x) => x.slug === 'terreno').itens.length, 0);
+assert.ok(loc.find((x) => x.slug === 'casa').itens.length <= 48);
+assert.equal(loc.find((x) => x.slug === 'casa').itens.length, 13, '12 casas de aluguel + 1 venda_locacao');
+assert.equal(loc.find((x) => x.slug === 'apartamento').itens.length, 11, '10 aptos novos + o soAluguel da lista original');
+assert.equal(loc.find((x) => x.slug === 'comercial').itens.length, 3);
+
+const locados = loc.flatMap((x) => x.itens.map((i) => i.imovel));
+assert.ok(locados.includes(tambemAluga.imovel), 'venda_locacao entra na locação');
+assert.ok(!locados.includes(soVenda.imovel), 'só venda não entra na locação');
+assert.ok(!locados.includes(aluguelAbsurdo.imovel) && !locados.includes(aluguelBaratoDemais.imovel), 'aluguel absurdo ou abaixo do mínimo fica fora');
+assert.ok(locados.every((m) => (m.valor_locacao || 0) >= 400), 'na faixa, aluguel dentro do limite');
+assert.ok(!loc.find((x) => x.slug === 'casa').itens.some((i) => i.imovel === reservada.imovel), 'casa Signature de venda não entra na locação (sem aluguel)');
+
+assert.ok(faixas.precoAbsurdo({ valor_locacao: 200 }, 'casa', 'locacao'));
+assert.ok(faixas.precoAbsurdo({ valor_locacao: 999999999 }, 'casa', 'locacao'));
+assert.ok(!faixas.precoAbsurdo({ valor_locacao: 2500, area_util: 80 }, 'apartamento', 'locacao'));
+assert.ok(faixas.precoAbsurdo({ valor_locacao: 2500, area_util: 80 }, 'apartamento'), 'sem negócio, usa limite de venda e 2500 é absurdo');
+assert.ok(!faixas.precoAbsurdo({ valor: 4900000, area_util: 2421 }, 'comercial'));
+const refAluguel = { valor: 2500, m2: 25 };
+const baseAluguel = { ...base, valor: null, valor_locacao: 3000 };
+const notaLoc = (o) => faixas.pontuar({ ...baseAluguel, ...o }, 'casa', refAluguel, 'locacao');
+assert.ok(notaLoc({ valor_locacao: 1800 }) > notaLoc({ valor_locacao: 3000 }), 'aluguel menor, mais nota');
+assert.ok(notaLoc({ valor_locacao: 8000 }) < notaLoc({ valor_locacao: 3000 }) - 20, 'aluguel acima de 3× a mediana: penalizado');
+const cacheVenda = faixas.faixas(listaLoc, paginas.GRUPOS, reservado, 'venda');
+const cacheLoc = faixas.faixas(listaLoc, paginas.GRUPOS, reservado, 'locacao');
+assert.strictEqual(faixas.faixas(listaLoc, paginas.GRUPOS, reservado, 'venda'), cacheVenda);
+assert.strictEqual(faixas.faixas(listaLoc, paginas.GRUPOS, reservado, 'locacao'), cacheLoc);
+assert.notStrictEqual(cacheVenda, cacheLoc, 'venda e locação não compartilham o mesmo cache');
+console.log('ok · locação tem faixas próprias, limites de aluguel e cache separado da venda');
+
+const homeLoc = paginas.paginaVitrine(req({ negocio: 'locacao' }), listaLoc);
+const secoesLoc = [...homeLoc.matchAll(/<section class="v-faixa" id="faixa-([a-z]+)"/g)].map((m) => m[1]);
+assert.deepEqual(secoesLoc, ['casa', 'apartamento', 'comercial'], 'faixa vazia de terrenos não aparece');
+assert.ok(homeLoc.includes('para alugar') && homeLoc.includes('em três vitrines'), 'cabeça de locação');
+assert.ok(homeLoc.includes('href="/imoveis?negocio=locacao&amp;tipo=casa#resultado"') || homeLoc.includes('href="/imoveis?negocio=locacao&tipo=casa#resultado"'), 'Ver todos já na locação');
+assert.ok(homeLoc.includes('Aluguel') && homeLoc.includes('/mês'), 'cartões mostram o aluguel');
+assert.ok(!homeLoc.includes('id="faixa-terreno"'));
+assert.ok(homeLoc.includes('Casas para alugar pelo preço certo'));
+const homeVendaDepois = paginas.paginaVitrine(req({}), listaLoc);
+assert.deepEqual([...homeVendaDepois.matchAll(/<section class="v-faixa" id="faixa-([a-z]+)"/g)].map((m) => m[1]), ['casa', 'apartamento', 'comercial', 'terreno']);
+assert.ok(homeVendaDepois.includes('href="/imoveis?tipo=casa#resultado"') && !homeVendaDepois.includes('negocio=locacao&tipo=casa'), 'a venda não mudou o Ver todos');
+assert.ok(homeVendaDepois.includes('imóveis à venda, em quatro vitrines'));
+for (const t of ['tipo=casa', 'ordem=menor-valor', 'quartos=3', 'ate=5000']) {
+  const h = paginas.paginaVitrine(req({ negocio: 'locacao', ...Object.fromEntries(new URLSearchParams(t)) }), listaLoc);
+  assert.ok(!h.includes('class="v-faixa"'), `locação com ${t}: lista de sempre`);
+}
+const locVazia = paginas.paginaVitrine(req({ negocio: 'locacao' }), lista.filter((x) => x.imovel.finalidade !== 'locacao'));
+assert.ok(!locVazia.includes('class="v-faixa"') && locVazia.includes('Ainda não há imóvel para alugar'), 'sem imóvel para alugar: o estado honesto de sempre');
+console.log('ok · a abertura de locação tem as faixas; com filtro a lista de sempre continua; a venda não muda');
 console.log('\nFaixas do portal: ok.');
