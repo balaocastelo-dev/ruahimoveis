@@ -162,6 +162,8 @@ function casca(req, { titulo, descricao, caminho, imagem, imagemLargura, imagemA
 <title>${esc(titulo)}</title>
 <meta name="description" content="${esc(descricao)}">
 <link rel="canonical" href="${esc(canonico)}">
+<link rel="alternate" hreflang="pt-BR" href="${esc(canonico)}">
+<link rel="alternate" hreflang="x-default" href="${esc(canonico)}">
 ${semIndice || DEMONSTRACAO ? '<meta name="robots" content="noindex">' : ''}
 <meta property="og:site_name" content="${esc(empresaVisivel())}">
 <meta property="og:locale" content="pt_BR">
@@ -196,7 +198,7 @@ ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('
 <main id="conteudo">${corpo}</main>
 <footer class="p-rodape">
   <div><p class="p-rodape-n">${require('../tema').logo(CLIENTE, 'p-rodape-logo')}${esc(empresaVisivel())}</p><p class="p-rodape-tel">${linhaRodape(rodape)}</p><p>Imobiliária de venda em Campinas, SP.${creciCidade}</p></div>
-  <nav aria-label="${esc(CLIENTE)}"><a href="/imoveis">Imóveis à venda</a><a href="/bairros">Bairros de Campinas</a><a href="/condominios">Condomínios</a><a href="/blog">${esc(cfg.BLOG_NOME)}</a>${INSTAGRAM_CLIENTE ? `<a href="${esc(INSTAGRAM_CLIENTE)}" target="_blank" rel="noopener">Instagram</a>` : ''}${SITE_CLIENTE ? `<a href="${esc(SITE_CLIENTE)}" target="_blank" rel="noopener">Site da ${esc(CLIENTE)}</a>` : ''}<a href="/privacidade">Privacidade e seus dados</a><a href="/termos">Termos de uso</a><a href="/entrar" rel="nofollow">Área da equipe</a></nav>
+  <nav aria-label="${esc(CLIENTE)}"><a href="/imoveis">Imóveis à venda</a><a href="/bairros">Bairros de Campinas</a><a href="/condominios">Condomínios</a><a href="/blog">${esc(cfg.BLOG_NOME)}</a><a href="/sobre">Sobre a ${esc(CLIENTE)}</a>${INSTAGRAM_CLIENTE ? `<a href="${esc(INSTAGRAM_CLIENTE)}" target="_blank" rel="noopener">Instagram</a>` : ''}${SITE_CLIENTE ? `<a href="${esc(SITE_CLIENTE)}" target="_blank" rel="noopener">Site da ${esc(CLIENTE)}</a>` : ''}<a href="/privacidade">Privacidade e seus dados</a><a href="/termos">Termos de uso</a><a href="/entrar" rel="nofollow">Área da equipe</a></nav>
   <p class="p-rodape-p">Valores, áreas e condições conferidos na ficha do imóvel e sujeitos a alteração sem aviso; confirme com o corretor antes de qualquer decisão. Os textos das páginas foram escritos a partir das fotos e da ficha de cada imóvel. O endereço exato é informado pelo corretor.</p>${DEMONSTRACAO ? `
   <p class="p-rodape-p"><strong>Portal de demonstração.</strong> As fotos são imagens ilustrativas, criadas para esta demonstração: não mostram os imóveis reais.</p>` : ''}
   ${marcaOc.avisoRodape()}
@@ -383,6 +385,12 @@ function paginaVitrine(req, lista, guiaDoBairro = null, caixa = {}, doBlog = [],
     '@context': 'https://schema.org', '@type': 'ItemList', name: titulo, numberOfItems: faixas.length ? noLd.length : achados.length,
     itemListElement: noLd.map((x, i) => ({ '@type': 'ListItem', position: (faixas.length ? 0 : (pagina - 1) * POR_PAGINA) + i + 1, url: `${base}/imoveis/${x.pagina.slug}`, name: x.pagina.titulo })),
   }];
+  if (!filtrado && pagina === 1) {
+    // Abertura do portal: a imobiliária (nome, CRECI, telefone público) e o site com a busca, para o Google e as IAs.
+    const sobre = require('./sobre');
+    ld.push({ '@context': 'https://schema.org', ...sobre.agenteJson(base, sobre.cidadesDe(lista)) });
+    ld.push({ '@context': 'https://schema.org', '@type': 'WebSite', name: empresaVisivel(), url: base, inLanguage: 'pt-BR', publisher: { '@id': `${base}/sobre#imobiliaria` }, potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${base}/imoveis?q={search_term_string}` }, 'query-input': 'required name=search_term_string' } });
+  }
   const capaOg = noLd[0] ? og.metaFotoPortal(noLd[0].pagina.capa.foto) : {};
   const extraHead = FUNDO && FUNDO.src && String(FUNDO.src).startsWith('/temas/') ? `<link rel="preload" as="image" href="${esc(FUNDO.src)}" imagesrcset="${esc(FUNDO.srcsetJpeg || FUNDO.srcset || '')}" imagesizes="100vw" fetchpriority="high">` : '';
   return casca(req, {
@@ -491,8 +499,8 @@ function parecidos(x, lista) {
     .sort((a, b) => b.pts - a.pts).slice(0, 3).map((a) => a.y);
 }
 
-function ofertaJson(im) {
-  const vendedor = { '@type': 'RealEstateAgent', name: empresaVisivel(), url: SITE_CLIENTE };
+function ofertaJson(im, base = '') {
+  const vendedor = { '@type': 'RealEstateAgent', name: empresaVisivel(), url: SITE_CLIENTE || base || undefined };
   if (ehLocacao(im)) {
     if (!im.valor_locacao) return {};
     return { offers: { '@type': 'Offer', price: im.valor_locacao, priceCurrency: 'BRL', availability: 'https://schema.org/InStock', businessFunction: 'http://purl.org/goodrelations/v1#LeaseOut', seller: vendedor } };
@@ -524,7 +532,7 @@ function paginaImovel(req, x, lista) {
       '@context': 'https://schema.org', '@type': 'RealEstateListing', name: p.titulo, description: p.resumo, url,
       ...(p.publicadoEm ? { datePosted: p.publicadoEm } : {}),
       image: ordem.slice(0, 8).map((f) => `${base}${fotoUrl(f)}`),
-      ...ofertaJson(im),
+      ...ofertaJson(im, base),
       about: {
         '@type': residencia, name: `${im.tipo} ${im.codigo}`,
         address: { '@type': 'PostalAddress', ...(im.bairro ? { streetAddress: im.bairro } : {}), addressLocality: im.cidade, addressRegion: im.uf, addressCountry: 'BR' },
@@ -596,7 +604,8 @@ ${formulario(im, p)}
 ${(() => { const ps = parecidos(x, lista); return ps.length ? `<section class="p-parecidos" aria-labelledby="parecidos"><h2 id="parecidos">Imóveis parecidos</h2><div class="p-grade">${ps.map((y) => cartao(y)).join('')}</div></section>` : ''; })()}
 <div class="p-barra" aria-label="Contato rápido"><span class="p-barra-preco">${ehLocacao(im) ? esc(textoAluguel(im)) : esc(reservado(im) ? `${CLIENTE} Signature` : valorTexto(im))}</span><a class="p-botao" href="#contato" data-contato="interesse">Tenho interesse</a>${zap ? `<a class="p-botao zap" href="${esc(zap)}" target="_blank" rel="noopener" aria-label="WhatsApp">WhatsApp</a>` : ''}</div>`;
 
-  const titulo = `${(p.seo && p.seo.titulo) || p.titulo} · ${CLIENTE}`;
+  // O código no título evita dezenas de fichas iguais (ex.: terrenos do mesmo bairro) com o mesmo <title> para o Google.
+  const titulo = `${(p.seo && p.seo.titulo) || p.titulo}${im.codigo ? ` (${im.codigo})` : ''} · ${CLIENTE}`;
   const capaOg = og.metaFotoPortal(capa.foto);
   return casca(req, { titulo, descricao: p.resumo, caminho: `/imoveis/${p.slug}`, imagem: capaOg.caminho, imagemLargura: capaOg.largura, imagemAltura: capaOg.altura, imagemTipo: capaOg.tipo, ld, corpo, classe: 'p-pagina-imovel', semIndice: ehDemonstracao(im) });
 }

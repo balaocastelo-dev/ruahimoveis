@@ -213,6 +213,14 @@ function paginaLegal(req, tipo, { aviso = '' } = {}) {
 </div>`;
   return paginas.casca(req, { titulo: `${titulo} · ${empresaVisivel()}`, descricao: `${titulo} de ${empresaVisivel()}: dados tratados, bases legais da LGPD e os seus direitos.`, caminho: `/${tipo}`, corpo, classe: 'p-pagina-legal' });
 }
+// /sobre: resumo factual da imobiliária (Google e IAs de busca). Só dados públicos do rodapé e números ao vivo.
+router.get('/sobre', async (req, res, next) => {
+  try {
+    const [imoveis, bairros, artigos] = await Promise.all([fonte.noAr().catch(() => []), require('../bairros/fonte').noAr().catch(() => []), require('../blog/diario').listar().catch(() => [])]);
+    const sem = (imoveis || []).filter((x) => !(x.imovel && x.imovel.origem === 'radar-demo'));
+    html(res, require('../portal/sobre').paginaSobre(req, { imoveis: sem, bairros: bairros || [], artigos: tenant.semCaixa(artigos || []) }));
+  } catch (e) { next(e); }
+});
 router.get('/privacidade', (req, res) => html(res, paginaLegal(req, 'privacidade')));
 router.get('/termos', (req, res) => html(res, paginaLegal(req, 'termos')));
 router.post('/privacidade/pedido', express.urlencoded({ extended: false, limit: '20kb' }), (req, res) => {
