@@ -12,7 +12,7 @@ const RS_ST = {
   agendado: ['Agendado', 'info'], aguardando: ['Para aprovar', 'warn'], pausado: ['Pausado', ''], publicando: ['Publicando…', 'info'], publicado: ['Publicado', 'ok'],
   parcial: ['Saiu em parte', 'warn'], erro: ['Erro', 'bad'], pronto_manual: ['Pronto para postar', 'gold'], cancelado: ['Fora do calendário', ''],
 };
-const RS_REDE = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', threads: 'Threads', linkedin: 'LinkedIn', telegram: 'Telegram' };
+const RS_REDE = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', threads: 'Threads', linkedin: 'LinkedIn', telegram: 'Telegram' , pinterest: 'Pinterest' };
 const RS_LISTA = Object.keys(RS_REDE);
 const RS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const RS_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -276,6 +276,9 @@ async function rsContas(qs) {
   ${bloco('threads', 'O perfil da imobiliária no Threads (@house.gestaoimobiliaria). Sai a foto (ou o carrossel) com um texto curto e o link do imóvel.')}
   ${bloco('telegram', 'Canal público da imobiliária. Sai o álbum de fotos com a legenda e o link para a página do imóvel.')}</div>
   ${await rsLinkedin(disp, por('linkedin'), bloco)}
+  <div class="grid g3" style="margin-top:16px">${bloco('pinterest', 'Conta comercial no Pinterest. Cada imóvel, texto do blog e guia de bairro vira um pin, num board por tipo e cidade (ex.: Casas em condomínio em Campinas), com o link para a página do site. Máximo de 3 pins por dia. No acesso Trial do Pinterest os pins só você vê: a conta conecta, mas fica desligada até o acesso Standard.')}</div>
+  ${!disp.pinterest && !disp.demonstracao ? '<div class="banner warn">A conexão com o Pinterest depende do app da plataforma no Pinterest (em análise por eles).</div>' : ''}
+  ${veTudo() && disp.pinterest && !disp.demonstracao ? '<div class="row" style="margin-top:10px"><button class="btn pri" data-act="rs-conectar" data-rede="pinterest">Conectar o Pinterest</button></div>' : ''}
   <div class="card" style="margin-top:16px"><h2>Link da bio do Instagram</h2><p class="muted small" style="margin:0 0 8px">No Instagram o link da legenda não abre. Coloque este endereço na bio: ele mostra as últimas publicações e cada uma leva à página certa, sem sair do site.</p>
     <div class="row"><span class="mono">${esc(location.origin)}/links</span><button class="btn sm" data-act="copiar" data-txt="${esc(location.origin)}/links">Copiar</button><a class="btn sm" href="/links" target="_blank" rel="noopener">Abrir</a></div></div>`;
 }

@@ -71,11 +71,20 @@ Endereço público assinado: `/social/arte/<id>/<n>.jpg?f=feed|google&v=<versão
   Entra DESLIGADO (`ajustes.redes.linkedin=false`); ao conectar, `aoConectar()` liga a rede, põe o LinkedIn nos posts agendados, cria uma cópia só-LinkedIn (chave `<chave>#linkedin`, status
   `pausado` até conectar) dos já publicados e dos "prontos para postar", em horários livres (07:00, 13:00, 17:00; no máximo 3 por dia na rede), e solta as cópias.
   Preparar antes de conectar: `POST /api/social/linkedin/preparar` (`{"simular":true}` só mostra o plano). Reexecutar não duplica.
+- **Pinterest** (`src/social/redes/pinterest.js`): conta comercial da imobiliária, API v5. Variáveis `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET`
+  e `PINTEREST_ACESSO` (`trial`, o padrão, ou `standard`); opcionais `PINTEREST_MAX_DIA` (padrão 3) e `PINTEREST_SANDBOX=1`. Escopos `boards:read`,
+  `boards:write`, `pins:read`, `pins:write`, `user_accounts:read`. Retorno: `https://<imobiliária>/redes/retorno/pinterest`. No **Trial** os pins e boards
+  só o dono vê (sandbox): a conta conecta, mas fica DESLIGADA e a rede desligada nos Ajustes. Com o **Standard** aprovado (`PINTEREST_ACESSO=standard`),
+  reconectar liga a conta e a rede, põe o Pinterest nos posts agendados com página própria (imóvel, Signature, blog, bairro, revista) e cria uma cópia
+  (origem `pinterest`, chave `pin:<id>`) dos já publicados, um por imóvel/texto, em horário livre, no máximo 3 pins por dia contando os do calendário.
+  Um pin por post, com a arte do Facebook (original, até 2048 px), board por tipo e cidade (ex.: "Casas em condomínio em Campinas"), link `/r/<id>p`
+  (UTM `utm_source=pinterest`). O mesmo imóvel/texto não gera um segundo pin. Conferir: `GET /api/social/pinterest/status`; reexecutar as cópias:
+  `POST /api/social/pinterest/retroativos` (`{"simular":true}` só mostra).
 - Tokens cifrados no banco (chave derivada do DATABASE_URL, igual no PC e no link). Uma conta ativa por rede.
 
 ## Visibilidade e retorno
 
-- Link rastreado `/r/<id><i|f|g|h|l>`: conta o clique (`social_cliques`), guarda a origem por 30 dias e leva à página com UTM.
+- Link rastreado `/r/<id><i|f|g|h|n|p|l>`: conta o clique (`social_cliques`), guarda a origem por 30 dias e leva à página com UTM.
   O cliente que pedir visita no portal entra no CRM como "Portal <cliente> · redes (Instagram/Facebook/Google/link na bio)".
 - **Link na bio**: `/links` mostra as últimas publicações, cada uma levando à página certa (o visitante não sai do site).
 - Painel do gestor: posts nas redes no mês e contas conectadas de cada imobiliária.

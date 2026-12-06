@@ -30,7 +30,7 @@ function inserir(p) {
 /** Quando cada imóvel/bairro sai (passado e futuro): ref → lista de "AAAA-MM-DD HH:MM". */
 function usos(tipo) {
   const m = new Map();
-  for (const r of all(`SELECT ref, agendado_para FROM social_posts WHERE tipo=? AND status<>'cancelado' AND ref IS NOT NULL`, tipo)) {
+  for (const r of all(`SELECT ref, agendado_para FROM social_posts WHERE tipo=? AND status<>'cancelado' AND origem NOT IN ('pinterest','threads') AND ref IS NOT NULL`, tipo)) {
     if (!m.has(r.ref)) m.set(r.ref, []);
     m.get(r.ref).push(r.agendado_para);
   }

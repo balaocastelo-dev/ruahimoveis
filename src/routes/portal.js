@@ -262,8 +262,8 @@ function limite(req, max) {
 
 /** Cookie deixado pelo link das redes (/r/<id><rede>): { rede, post } ou null. */
 function redesOrigem(req) {
-  const m = String(req.headers.cookie || '').match(/(?:^|;\s*)redes_origem=(instagram|facebook|google|linkedin|links|redes)\.(\d{1,9})/);
-  return m ? { rede: { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', linkedin: 'LinkedIn', links: 'link na bio', redes: 'redes' }[m[1]], post: Number(m[2]) } : null;
+  const m = String(req.headers.cookie || '').match(/(?:^|;\s*)redes_origem=(instagram|facebook|google|threads|linkedin|pinterest|links|redes)\.(\d{1,9})/);
+  return m ? { rede: { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', threads: 'Threads', linkedin: 'LinkedIn', pinterest: 'Pinterest', links: 'link na bio', redes: 'redes' }[m[1]], post: Number(m[2]) } : null;
 }
 
 const api = express.Router();
