@@ -61,10 +61,11 @@ global.fetch = async (url, op) => {
   const l0 = ok(await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&ord=menor'), 'lista direta: imóveis já no primeiro pedido');
   assert.equal(l0.total, 5); assert.deepEqual(l0.itens.map((x) => x.valor_min || x.valor), [800000, 1200000, 1450000, 2500000, 3000000], 'menor preço primeiro');
   assert.ok(l0.itens.every((x) => x.foto && x.ref && x.situ && x.cidade === 'Campinas'), 'cartões com foto, referência, situação e cidade');
+  assert.equal(l0.localizaveis, 5, 'os 5 de Campinas têm rua e número');
   const l1 = (await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&ord=maior')).j; assert.equal(l1.itens[0].valor, 3000000, 'maior preço primeiro');
   const pg = (await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&ord=menor&off=2&lim=2')).j; assert.equal(pg.total, 5); assert.equal(pg.itens.length, 2); assert.equal(pg.itens[0].id, l0.itens[2].id, 'paginação por off/lim');
   const fx = (await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=1000000&max=2000000&ord=menor')).j; assert.deepEqual(fx.itens.map((x) => x.valor_min || x.valor), [1200000, 1450000], 'faixa de preço (mín. e máx.)');
-  assert.equal((await req('GET', '/api/mercado/lista?cidade=VALINHOS&min=0')).j.total, 1, 'cada cidade na sua lista');
+  const val = (await req('GET', '/api/mercado/lista?cidade=VALINHOS&min=0')).j; assert.equal(val.total, 1, 'cada cidade na sua lista'); assert.equal(val.localizaveis, 0, 'Valinhos sem rua e número');
   assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&bairro=CAMBUI')).j.total, 3, 'bairro é filtro opcional');
   assert.equal((await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&rua=quirino')).j.total, 2, 'rua é filtro opcional (parte do nome)');
   const bR = (await req('GET', '/api/mercado/resumo?cidade=CAMPINAS&min=0&bairro=CAMBUI')).j, bL = (await req('GET', '/api/mercado/lista?cidade=CAMPINAS&min=0&bairro=CAMBUI')).j;
@@ -253,7 +254,32 @@ global.fetch = async (url, op) => {
   const galR = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos&min=0&rua=galeria&sem_capas=1'), 'resumo da rua da galeria');
   assert.equal(galR.total, gal.total, 'resumo e lista batem na rua da galeria');
 
-
+  // ---------- com endereço completo (dá para localizar o dono) vem primeiro; a ordem escolhida vale dentro de cada grupo ----------
+  run(`INSERT INTO fisguei_anuncios(fisgar_id,tipo,logradouro,numero,bairro,cidade,valor,area_util,anunciante_tipo,status,fotos)
+    VALUES('end1','Apartamento','Rua Com Numero','10','Jardim Teste Ordem','Campinas',2100000,80,'imobiliaria','novo',?)`, JSON.stringify(['https://exemplo.com/f.jpg']));
+  run(`INSERT INTO fisguei_anuncios(fisgar_id,tipo,logradouro,numero,bairro,cidade,valor,area_util,anunciante_tipo,status,fotos)
+    VALUES('end2','Apartamento','Rua Com Numero','20','Jardim Teste Ordem','Campinas',900000,70,'imobiliaria','novo',?)`, JSON.stringify(['https://exemplo.com/f.jpg']));
+  run(`INSERT INTO fisguei_anuncios(fisgar_id,tipo,logradouro,bairro,cidade,valor,area_util,anunciante_tipo,status,fotos)
+    VALUES('sem1','Apartamento','Rua Sem Numero','Jardim Teste Ordem','Campinas',800000,60,'imobiliaria','novo',?)`, JSON.stringify(['https://exemplo.com/f.jpg']));
+  run(`INSERT INTO fisguei_anuncios(fisgar_id,tipo,bairro,cidade,valor,area_util,anunciante_tipo,status,fotos)
+    VALUES('sem2','Apartamento','Jardim Teste Ordem','Campinas',3000000,90,'imobiliaria','novo',?)`, JSON.stringify(['https://exemplo.com/f.jpg']));
+  const taq = ok(await req('GET', '/api/mercado/lista?cat=apartamentos&min=0&bairro=JARDIM%20TESTE%20ORDEM&ord=menor'), 'bairro isolado: localizáveis primeiro, menor preço dentro do grupo');
+  assert.equal(taq.total, taq.itens.length);
+  const taqR = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos&min=0&bairro=JARDIM%20TESTE%20ORDEM&sem_capas=1'), 'resumo do bairro isolado');
+  assert.equal(taqR.total, taq.total, 'resumo e lista batem');
+  assert.equal(taq.localizaveis, 2);
+  assert.deepEqual(taq.itens.map((x) => [!!(x.logradouro && x.numero), x.valor]), [[true, 900000], [true, 2100000], [false, 800000], [false, 3000000]], 'sem número fica depois, mesmo sendo mais barato');
+  assert.ok(taq.itens.slice(0, taq.localizaveis).every((x) => x.situ && x.situ.estado !== 'sem_endereco'), 'os primeiros liberam Localizar proprietário');
+  assert.ok(taq.itens.slice(taq.localizaveis).every((x) => x.situ && x.situ.estado === 'sem_endereco'), 'o resto é "sem número no anúncio"');
+  const taqMaior = (await req('GET', '/api/mercado/lista?cat=apartamentos&min=0&bairro=JARDIM%20TESTE%20ORDEM&ord=maior')).j;
+  assert.deepEqual(taqMaior.itens.map((x) => [!!(x.logradouro && x.numero), x.valor]), [[true, 2100000], [true, 900000], [false, 3000000], [false, 800000]], 'maior preço também vale dentro de cada grupo');
+  const p1 = (await req('GET', '/api/mercado/lista?cat=apartamentos&min=0&bairro=JARDIM%20TESTE%20ORDEM&ord=menor&off=0&lim=2')).j;
+  const p2 = (await req('GET', '/api/mercado/lista?cat=apartamentos&min=0&bairro=JARDIM%20TESTE%20ORDEM&ord=menor&off=2&lim=2')).j;
+  assert.equal(p1.localizaveis, 2); assert.equal(p1.total, 4); assert.equal(p2.total, 4);
+  const ids = [...p1.itens, ...p2.itens].map((x) => x.id);
+  assert.equal(ids.length, 4); assert.equal(new Set(ids).size, 4, 'paginação não repete');
+  assert.deepEqual(p1.itens.map((x) => x.valor), [900000, 2100000]);
+  assert.deepEqual(p2.itens.map((x) => x.valor), [800000, 3000000], 'a 2ª página começa nos sem número, sem pular');
 
   srv.close();
   console.log('\nMercado: tudo certo.');

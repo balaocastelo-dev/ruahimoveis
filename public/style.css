@@ -1652,6 +1652,7 @@ body.embutido h1{font-size:26px;margin-top:0}
 .mk-cid{margin:4px 0 22px}
 .mk-cid-h{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .mk-cid-h h2{margin:0;font-size:22px}
+.mk-sep-end{grid-column:1/-1;margin:6px 0 2px;padding:10px 0 4px;border-top:1px dashed var(--line);color:var(--muted);font-size:12.5px}
 .mk-mais{display:flex;flex-direction:column;align-items:center;margin:14px 0 4px}
 @media (max-width:640px){.mk-faixas{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.mk-faixas .ord-b{flex:none}.cd-filtros .mk-f input{width:110px}}
 .mk-lead{margin:2px 0 10px}
