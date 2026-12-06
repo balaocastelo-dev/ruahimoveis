@@ -15,7 +15,7 @@ function pool() {
   POOL = new Pool({
     connectionString: url.replace(/[?&]sslmode=[^&]*/, ''),
     ssl: /sslmode=disable|localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false },
-    max: Number(process.env.PG_POOL_ASYNC_MAX || 3), idleTimeoutMillis: 20000, connectionTimeoutMillis: 15000, types: tipos,
+    max: Number(process.env.PG_POOL_ASYNC_MAX || 6), idleTimeoutMillis: 20000, connectionTimeoutMillis: 15000, types: tipos,
   });
   POOL.on('error', () => {});
   return POOL;
