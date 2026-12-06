@@ -130,8 +130,9 @@ async function mkCarrega(i) {
     const r = await api('GET', '/api/mercado/lista?' + new URLSearchParams({ ...MK.qlista, cidade: s.k, ord: MK.ord, off: s.itens.length, lim }));
     if (tok !== MK.tok) return;
     const ja = new Set(s.itens.map((x) => x.id)), novos = r.itens.filter((x) => !ja.has(x.id));
-    s.itens.push(...novos); s.total = r.total; s.carregando = false; MK.l = MK.secs.flatMap((y) => y.itens);
-    const g = $('#mk-g-' + i); if (g) g.insertAdjacentHTML('beforeend', novos.map(mkCartao).join(''));
+    const de = s.itens.length;
+    s.itens.push(...novos); s.total = r.total; s.localizaveis = r.localizaveis; s.carregando = false; MK.l = MK.secs.flatMap((y) => y.itens);
+    const g = $('#mk-g-' + i); if (g) g.insertAdjacentHTML('beforeend', mkFaixaHtml(s, de));
     const h = $('#mk-n-' + i); if (h) h.textContent = `${r.total.toLocaleString('pt-BR')} imóve${r.total > 1 ? 'is' : 'l'}`;
     mkSecMais(i); mkTopbar();
   } catch (er) { if (tok !== MK.tok) return; s.carregando = false; s.erro = er.message || 'Não foi possível carregar.'; mkSecMais(i); }
@@ -140,12 +141,12 @@ ACT['mk-mais'] = (el) => mkCarrega(+el.dataset.i);
 function mkDesenhaCards() {
   const box = $('#mk-cards'); if (!box) return;
   MK.l = MK.secs.flatMap((s) => s.itens);
-  MK.secs.forEach((s, i) => { const g = $('#mk-g-' + i); if (g) g.innerHTML = s.itens.map(mkCartao).join(''); });
+  MK.secs.forEach((s, i) => { const g = $('#mk-g-' + i); if (g) g.innerHTML = mkFaixaHtml(s, 0); });
   mkTopbar(); mkBarra();
 }
 function mkIniciaLista() {
   MK.tok = (MK.tok || 0) + 1;
-  MK.secs.forEach((s) => { s.itens = []; s.total = null; s.carregando = false; s.erro = ''; });
+  MK.secs.forEach((s) => { s.itens = []; s.total = null; s.localizaveis = null; s.carregando = false; s.erro = ''; });
   MK.l = []; MK.sel = new Set(); mkBarra();
   MK.secs.forEach((s, i) => { const g = $('#mk-g-' + i); if (g) g.innerHTML = ''; mkCarrega(i); });
   mkTopbar();
@@ -181,6 +182,16 @@ function mkAcoes(x) {
   return `<span class="pill ${c}">${t}</span>`;
 }
 const mkLivre = (x) => !x.situ || ['livre', 'erro', 'sem_resultado'].includes(x.situ.estado);
+// faixa da lista: no primeiro imóvel sem rua e número, uma linha discreta separa os dois grupos
+function mkFaixaHtml(s, de) {
+  const loc = s.localizaveis, itens = s.itens || [];
+  return itens.slice(de).map((x, j) => {
+    const i = de + j;
+    const sep = (loc != null && i === loc && loc < (s.total != null ? s.total : itens.length))
+      ? '<div class="mk-sep-end" role="separator">Sem número no anúncio</div>' : '';
+    return sep + mkCartao(x);
+  }).join('');
+}
 function mkCartao(x) {
   const m2txt = (v) => (v ? `R$ ${v.toLocaleString('pt-BR')}/m²` : '');
   const lote = x.vitrine ? x.vitrine === 'terrenos' : MK.ehLote;

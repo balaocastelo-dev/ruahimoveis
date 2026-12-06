@@ -362,14 +362,18 @@ const ORDENS = {
   recentes: [(x) => x.publicado_em || null, -1, true], menor: [(x) => x.valor || null, 1], maior: [(x) => x.valor || null, -1],
   area: [(x) => x.area_util || null, -1], m2: [(x) => (x.valor && x.area_util > 20 ? x.valor / x.area_util : null), 1], quartos: [(x) => x.quartos || null, -1],
 };
+// o mesmo critério da situação "livre" vs "sem_endereco" (e do botão Localizar proprietário): tem rua e número no anúncio
+const temEndereco = (x) => !!(x.logradouro && x.numero);
 function listaBase(q, ord) {
   const k = 'L0|' + ['cat', 'neg', 'min', 'max', 'sub', 'quartos', 'particular', 'tipo'].map((c) => `${c}=${q[c] ?? ''}`).join('&') + '|' + ord;
   const m = BASE.memo; if (m.has(k)) return m.get(k);
   const [fn, dir, txt] = ORDENS[ord];
   // junta os repetidos (como o resumo) e já deixa na ordem; cidade, bairro e rua filtram depois, reusando esta lista
+  // prioridade: com endereço completo (dá para localizar o dono) primeiro; dentro de cada grupo, a ordem escolhida
   const l = unicos(naVitrine(filtra(baseVitrine(q), { ...q, cidade: '', bairro: '', rua: '' }), q))
-    .map((x, i) => ({ x, i, v: fn(x) }))
+    .map((x, i) => ({ x, i, v: fn(x), e: temEndereco(x) ? 0 : 1 }))
     .sort((a, b) => {
+      if (a.e !== b.e) return a.e - b.e;
       const fa = a.v === null, fb = b.v === null;
       if (fa || fb) return fa === fb ? a.i - b.i : fa ? 1 : -1; // sem o dado, por último
       const c = txt ? String(a.v).localeCompare(String(b.v)) : a.v - b.v;
@@ -391,6 +395,7 @@ function listaOrdenada(q) {
 r.get('/mercado/lista', comBase((req, res) => {
   const off = Math.max(0, int(req.query.off || 0)), lim = Math.min(60, Math.max(1, int(req.query.lim || 24)));
   const ordenada = listaOrdenada(req.query), pag = ordenada.slice(off, off + lim);
+  let localizaveis = 0; while (localizaveis < ordenada.length && temEndereco(ordenada[localizaveis])) localizaveis++;
   const ids = pag.flatMap((g) => (g.iguais || [g]).map((y) => y.id));
   const pos = new Map(); pag.forEach((g, i) => { for (const y of g.iguais || [g]) pos.set(y.id, i); });
   const fg = ids.filter((i) => i > 0), op = new Set(ids.filter((i) => i < 0));
@@ -400,7 +405,7 @@ r.get('/mercado/lista', comBase((req, res) => {
   const l = unicos(naVitrine(ehLoc(req.query) ? cheios.map(paraLocacao) : cheios, req.query));
   const ordem = (g) => Math.min(...(g.iguais || [g]).map((y) => pos.has(y.id) ? pos.get(y.id) : 1e9));
   l.sort((a, b) => ordem(a) - ordem(b));
-  res.json({ total: ordenada.length, off, itens: situacao(l.map(cartao)) });
+  res.json({ total: ordenada.length, off, localizaveis, itens: situacao(l.map(cartao)) });
 }));
 // Em que pé está cada cartão: na carteira, buscando o dono no Fisgar, esperando escolha (prédio), sem resultado ou livre.
 function situacao(cards) {
