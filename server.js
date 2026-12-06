@@ -124,6 +124,8 @@ app.post('/escritorio-ciclo', require('./src/routes/escritorio').ciclo);
 // Redes e publicações: artes (/social/arte), links rastreados (/r/…), página "link na bio" (/links),
 // volta da conexão com Facebook/Google (/redes/retorno/…) e o ciclo do agendador (/social-ciclo).
 app.use(require('./src/routes/social').publico);
+// Google Ads: volta do Google ao conectar a conta de anúncios (/ads/retorno/google).
+app.use(require('./src/routes/ads').publico);
 
 // Extensão do Chrome "Fisguei → Corretor do Futuro": entra com a chave própria (fora de /api, sem sessão).
 app.use('/fisguei-api', require('./src/routes/fisguei').receber);
@@ -181,6 +183,7 @@ app.use('/api', require('./src/routes/escritorio'));
 app.use('/api', require('./src/routes/lgpd')); // aceite dos termos, pedidos de titulares, não contatar
 // Redes e publicações (#/redes): calendário, aprovação e contas do Instagram, Facebook e Google Meu Negócio.
 app.use('/api', require('./src/routes/social').api);
+app.use('/api', require('./src/routes/ads').api); // Google Ads: anúncio de 1 clique do imóvel, sempre pausado
 app.use('/api', require('./src/estacao/servidor').api); // PCs virtuais dos agentes: passe, tarefas, cérebro
 // Páginas de bairros: a lista, a situação de cada página e o que a imobiliária (cliente) quer em cada uma.
 app.use('/api', require('./src/routes/bairros').tela);
