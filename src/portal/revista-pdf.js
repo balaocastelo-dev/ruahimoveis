@@ -29,8 +29,8 @@ const LINHA = '#E7E3DC';
 const OURO = '#A8823C';
 const OURO_ESC = '#86672C';
 const FONTS = path.join(__dirname, 'fonts');
-const PASTA_TMP = path.join(os.tmpdir(), 'revista-pdf-v2');
-const VERSAO_BLOB = 'v2';
+const PASTA_TMP = path.join(os.tmpdir(), 'revista-pdf-v3');
+const VERSAO_BLOB = 'v3';
 
 function urlPublica() {
   return String(process.env.PORTAL_URL || process.env.BLOG_URL || cfg.PUBLIC_URL || cfg.BASE_URL || '').replace(/\/+$/, '');
