@@ -27,8 +27,28 @@ const linkRastreado = (post, rede) => `${base()}/r/${post.id}${LETRA[rede] || ''
 
 const semTelefone = (t) => String(t || '').replace(/(\+?55\s*)?\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4}/g, '').replace(/[ \t]+\n/g, '\n');
 
+/** Textos próprios de cada rede (posts do calendário editorial): ficam no primeiro slide. */
+function textosDe(post) {
+  const s0 = slidesDe(post)[0];
+  const t = s0 && s0.textos;
+  return t && typeof t.instagram === 'string' && typeof t.facebook === 'string' && typeof t.google === 'string' ? t : null;
+}
+const CHAMADA_FB = { blog: 'Leia o texto completo', revista: 'Leia a revista', bairro: 'Veja o guia completo', novidades: 'Veja os imóveis novos', dica: 'Saiba mais', engajamento: 'Veja os imóveis', mitos: 'Saiba mais' };
+
 /** A legenda de cada rede. */
-function legendas(post, legenda, tags) {
+const preencher = (t, v) => String(t || '').replace(/\{\{valor\}\}/g, () => C.valorTexto(v && v.x ? v.x.imovel : null));
+function legendas(post, legenda, tags, v = null) {
+  legenda = preencher(legenda, v);
+  const t0 = textosDe(post);
+  const tx = t0 && { instagram: preencher(t0.instagram, v), facebook: preencher(t0.facebook, v), google: preencher(t0.google, v) };
+  if (tx) {
+    const curtas6 = String(tags || '').split(' ').filter(Boolean).slice(0, 6).join(' ');
+    return {
+      instagram: `${tx.instagram}\n\n${tags || ''}`.trim().slice(0, 2150),
+      facebook: `${tx.facebook}\n\n${CHAMADA_FB[post.tipo] || 'Veja todas as fotos e agende a visita'}: ${linkRastreado(post, 'facebook')}\n\n${curtas6}`.trim(),
+      google: semTelefone(tx.google).replace(/#\S+/g, '').trim().slice(0, 1450),
+    };
+  }
   const site = `${base().replace(/^https?:\/\//, '')}/links`;
   const ig = `${legenda}\n\nMais fotos e todos os detalhes: link na bio (${site}).\n\n${tags}`.trim().slice(0, 2150);
   const curtas = tags.split(' ').slice(0, 6).join(' ');
@@ -61,7 +81,7 @@ async function publicar(post, { forcar = false } = {}) {
     const tags = post.editado ? (post.hashtags || '') : v.hashtags;
     const n = Math.max(1, v.slides.length);
     const imagens = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'feed'));
-    const L = legendas(post, legenda, tags);
+    const L = legendas(post, legenda, tags, v);
     const aj = planos.ajustes();
     const res = resultadoDe(post);
     const alvo = redesDe(post).filter((r) => aj.redes[r] !== false);
@@ -123,4 +143,4 @@ async function ciclo({ forcarPlano = false, agora = tempo.local() } = {}) {
   return saida;
 }
 
-module.exports = { ciclo, publicar, arteUrl, linkRastreado, legendas, confereAssinatura, base, slidesDe, redesDe, resultadoDe };
+module.exports = { ciclo, publicar, arteUrl, linkRastreado, legendas, preencher, textosDe, confereAssinatura, base, slidesDe, redesDe, resultadoDe };

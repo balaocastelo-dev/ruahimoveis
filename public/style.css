@@ -1326,7 +1326,13 @@ a{text-underline-offset:.18em}
 .rs-leg{display:flex;gap:6px;flex-wrap:wrap}
 .rs-leg-i{font-size:11px;padding:2px 8px 2px 6px;border-radius:999px;background:var(--panel);border:1px solid var(--line);border-left-width:4px}
 .rs-t-imovel{--rs-c:#a8823c}.rs-t-blog{--rs-c:#2f5f8a}.rs-t-revista{--rs-c:#8a3f6b}.rs-t-bairro{--rs-c:#2f7d4f}
+.rs-t-signature{--rs-c:#141414}.rs-t-novidades{--rs-c:#c2571f}.rs-t-dica{--rs-c:#5b6b2f}.rs-t-mitos{--rs-c:#6b3fa0}.rs-t-engajamento{--rs-c:#b23a48}
 .rs-leg-i.rs-t-imovel,.rs-leg-i.rs-t-blog,.rs-leg-i.rs-t-revista,.rs-leg-i.rs-t-bairro{border-left-color:var(--rs-c)}
+.rs-leg-i[class*="rs-t-"]{border-left-color:var(--rs-c)}
+.rs-mini-txt{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:var(--rs-c,#555);color:#fff;font-weight:700;font-size:18px}
+.rs-prog-dia{margin-top:10px;padding-top:6px}.rs-prog-dia h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:6px 0}
+.rs-prog-dia.hoje h3{color:var(--gold)}.rs-filtros{margin:12px 0}.rs-prog-i .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-artes figure.rs-s{width:150px}
 .rs-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .rs-sem{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:0 4px}
 .rs-dia{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:118px;padding:6px;display:flex;flex-direction:column;gap:5px}

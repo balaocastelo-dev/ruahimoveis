@@ -23,15 +23,20 @@ const R = require('../social/redes');
 const api = express.Router();
 const gestor = A.exigePerfil('adm', 'gestor');
 const postOu404 = (id) => one('SELECT * FROM social_posts WHERE id=?', Number(id)) || falha(404, 'Publicação não encontrada.');
-const ESTADOS = ['agendado', 'aguardando', 'publicando', 'publicado', 'parcial', 'erro', 'pronto_manual', 'cancelado'];
+const ESTADOS = ['agendado', 'aguardando', 'pausado', 'publicando', 'publicado', 'parcial', 'erro', 'pronto_manual', 'cancelado'];
 
 function resumo(p) {
   const slides = P.slidesDe(p);
   return {
     id: p.id, tipo: p.tipo, ref: p.ref, titulo: p.titulo, agendado_para: p.agendado_para, status: p.status, origem: p.origem,
     redes: P.redesDe(p), resultado: P.resultadoDe(p), slides: slides.length, motivo: p.motivo, editado: !!p.editado,
-    thumb: P.arteUrl(p, 0, 'feed', false), publicado_em: p.publicado_em,
+    thumb: thumbRapida(p) || P.arteUrl(p, 0, 'feed', false), publicado_em: p.publicado_em,
   };
+}
+/** Miniatura leve para as listas longas (a foto de origem, sem desenhar a arte); null = cartão de texto. */
+function thumbRapida(p) {
+  const s0 = P.slidesDe(p)[0] || {};
+  return typeof s0.thumb === 'string' && /^\/(?!\/)/.test(s0.thumb) ? s0.thumb : null;
 }
 function garanteToken() {
   if (!getConfig('social_ciclo_token')) setConfig('social_ciclo_token', A.tokenAleatorio(24));
@@ -79,15 +84,18 @@ api.get('/social/resumo', (req, res) => {
 // ---------- um post
 api.get('/social/posts/:id', async (req, res) => {
   const p = postOu404(req.params.id);
-  const v = await C.vivo(p);
+  const v = await C.vivo(p, { previa: true });
   const legenda = p.editado || !v ? p.legenda : v.legenda;
   const tags = p.editado || !v ? (p.hashtags || '') : v.hashtags;
   const slides = v ? v.slides : P.slidesDe(p);
   res.json({
-    ...resumo(p), legenda, hashtags: tags, link: v ? v.link : p.link, chave: p.chave,
+    ...resumo(p), legenda: P.preencher(legenda, v), hashtags: tags, link: v ? v.link : p.link, chave: p.chave,
     artes: slides.map((s, i) => ({ url: P.arteUrl(p, i, 'feed', false), tipo: s.k, legenda: s.legenda || '' })),
     google: P.arteUrl(p, 0, 'google', false),
-    previas: P.legendas(p, legenda, tags),
+    story: P.arteUrl(p, 0, 'story', false),
+    textos: P.textosDe(p),
+    alt: (P.slidesDe(p)[0] || {}).alt || null,
+    previas: P.legendas(p, legenda, tags, v),
     existe: !!v,
     cliques: all('SELECT rede, count(*) n FROM social_cliques WHERE post_id=? GROUP BY rede', p.id),
   });
@@ -97,7 +105,14 @@ api.put('/social/posts/:id', (req, res) => {
   if (['publicado', 'publicando'].includes(p.status)) falha(400, 'Esta publicação já saiu.');
   const b = req.body || {};
   const campos = [], vals = [];
-  if (b.legenda !== undefined) { campos.push('legenda=?', 'editado=1'); vals.push(txt(b.legenda, 2000) || ''); }
+  if (b.legenda !== undefined) {
+    campos.push('legenda=?', 'editado=1'); vals.push(txt(b.legenda, 2000) || '');
+    // post do calendário com texto próprio de cada rede: a legenda editada passa a valer para todas
+    if (P.textosDe(p) && (txt(b.legenda, 2000) || '') !== (p.legenda || '')) {
+      const sl = P.slidesDe(p); delete sl[0].textos;
+      campos.push('slides=?'); vals.push(JSON.stringify(sl));
+    }
+  }
   if (b.hashtags !== undefined) { campos.push('hashtags=?', 'editado=1'); vals.push(String(b.hashtags || '').split(/\s+/).filter((h) => /^#?[\p{L}\p{N}_]{2,40}$/u.test(h)).slice(0, 20).map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')); }
   if (b.agendado_para !== undefined) {
     const q = String(b.agendado_para).replace('T', ' ').slice(0, 16);
@@ -157,6 +172,46 @@ api.post('/social/posts/:id/publicar', gestor, async (req, res) => {
   audit(req.usuario.id, 'social_publicou_agora', `#${p.id} → ${r && r.status}`);
   res.json(resumo(r));
 });
+// pausar um post (fica no calendário, mas não sai) e retomar
+api.post('/social/posts/:id/pausar', (req, res) => {
+  const p = postOu404(req.params.id);
+  if (!['agendado', 'aguardando', 'erro'].includes(p.status)) falha(400, 'Só dá para pausar o que ainda vai sair.');
+  run(`UPDATE social_posts SET status='pausado', motivo=?, atualizado_em=datetime('now','localtime') WHERE id=?`, `Pausado por ${req.usuario.nome}.`, p.id);
+  audit(req.usuario.id, 'social_pausou', `#${p.id} ${p.tipo} ${p.ref || ''}`);
+  res.json(resumo(postOu404(p.id)));
+});
+api.post('/social/posts/:id/retomar', (req, res) => {
+  const p = postOu404(req.params.id);
+  if (p.status !== 'pausado') return res.json(resumo(p));
+  if (p.agendado_para <= tempo.local()) falha(400, 'O horário já passou: mude a data antes de retomar.');
+  run(`UPDATE social_posts SET status=?, motivo=NULL, atualizado_em=datetime('now','localtime') WHERE id=?`, planos.ajustes().modo === 'aprovar' ? 'aguardando' : 'agendado', p.id);
+  res.json(resumo(postOu404(p.id)));
+});
+
+// ---------- publicações programadas (o calendário editorial inteiro, em lista por dia)
+const TIPOS_FILA = ['imovel', 'signature', 'novidades', 'blog', 'bairro', 'dica', 'mitos', 'engajamento', 'revista'];
+api.get('/social/programadas', (req, res) => {
+  const q = req.query || {};
+  const de = /^\d{4}-\d{2}-\d{2}$/.test(String(q.de || '')) ? String(q.de) : tempo.hoje();
+  const ate = /^\d{4}-\d{2}-\d{2}$/.test(String(q.ate || '')) ? String(q.ate) : tempo.somaDias(de, 13);
+  const filtros = ['agendado_para >= ?', 'agendado_para <= ?', "status <> 'cancelado'"];
+  const vals = [`${de} 00:00`, `${ate} 23:59`];
+  if (TIPOS_FILA.includes(String(q.tipo || ''))) { filtros.push('tipo = ?'); vals.push(String(q.tipo)); }
+  if (planos.REDES.includes(String(q.rede || ''))) { filtros.push('redes LIKE ?'); vals.push(`%"${q.rede}"%`); }
+  if (ESTADOS.includes(String(q.status || ''))) { filtros.push('status = ?'); vals.push(String(q.status)); }
+  const posts = all(`SELECT id, tipo, ref, titulo, agendado_para, status, origem, redes, resultado, slides, motivo, editado, versao, publicado_em FROM social_posts WHERE ${filtros.join(' AND ')} ORDER BY agendado_para, id LIMIT 400`, ...vals)
+    .map((p) => ({ id: p.id, tipo: p.tipo, titulo: p.titulo, agendado_para: p.agendado_para, status: p.status, origem: p.origem, redes: P.redesDe(p), resultado: P.resultadoDe(p), motivo: p.motivo, thumb: thumbRapida(p), slides: P.slidesDe(p).length }));
+  // contagens do calendário inteiro (daqui para frente), por tipo, rede e situação
+  const agora = tempo.hoje() + ' 00:00';
+  const porTipo = all(`SELECT tipo, count(*) n FROM social_posts WHERE agendado_para >= ? AND status <> 'cancelado' GROUP BY tipo`, agora);
+  const porStatus = all(`SELECT status, count(*) n FROM social_posts WHERE agendado_para >= ? AND status <> 'cancelado' GROUP BY status`, agora);
+  const porRede = Object.fromEntries(planos.REDES.map((r) => [r, (one(`SELECT count(*) n FROM social_posts WHERE agendado_para >= ? AND status <> 'cancelado' AND redes LIKE ?`, agora, `%"${r}"%`) || {}).n || 0]));
+  const faixa = one(`SELECT min(agendado_para) a, max(agendado_para) b, count(*) n FROM social_posts WHERE origem='calendario' AND status <> 'cancelado'`) || {};
+  const contas = R.contas();
+  const conexao = Object.fromEntries(planos.REDES.map((r) => [r, contas.some((c) => c.rede === r) ? 'conectada' : 'aguardando conexão']));
+  res.json({ de, ate, hoje: tempo.hoje(), posts, porTipo, porStatus, porRede, conexao, calendario: { de: faixa.a, ate: faixa.b, total: faixa.n || 0 } });
+});
+
 api.post('/social/posts/:id/postado', (req, res) => {
   const p = postOu404(req.params.id);
   const res0 = P.resultadoDe(p);
@@ -220,13 +275,13 @@ publico.get('/social/arte/:id/:n.jpg', async (req, res) => {
   const p = one('SELECT * FROM social_posts WHERE id=?', Number(req.params.id));
   if (!p || String(p.versao) !== String(req.query.v) || !P.confereAssinatura(p.id, p.versao, String(req.query.s || ''))) { res.setHeader('Cache-Control', 'no-store'); return res.sendStatus(404); }
   try {
-    const jpg = await C.desenhar(p, Number(req.params.n), req.query.f === 'google' ? 'google' : 'feed');
+    const jpg = await C.desenhar(p, Number(req.params.n), ['google', 'story'].includes(req.query.f) ? req.query.f : 'feed');
     if (!jpg) { res.setHeader('Cache-Control', 'no-store'); return res.sendStatus(404); }
     res.setHeader('Content-Type', 'image/jpeg');
     // o preço vem ao vivo: cache curto na Vercel (a Meta busca na hora de publicar)
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=3600');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (req.query.baixar) res.setHeader('Content-Disposition', `attachment; filename="post-${p.id}-${Number(req.params.n) + 1}.jpg"`);
+    if (req.query.baixar) res.setHeader('Content-Disposition', `attachment; filename="post-${p.id}-${Number(req.params.n) + 1}${req.query.f === 'story' ? '-story' : ''}.jpg"`);
     res.end(jpg);
   } catch (e) {
     console.error('[redes] arte', p.id, e.message);
@@ -257,7 +312,7 @@ publico.get('/links', async (req, res) => {
   const posts = all(`SELECT * FROM social_posts WHERE status IN ('publicado','parcial') ORDER BY coalesce(publicado_em, agendado_para) DESC LIMIT 24`);
   const vivos = [];
   for (const p of posts) { if (vivos.length >= 12) break; const v = await C.vivo(p).catch(() => null); if (v) vivos.push({ p, v }); }
-  const NOME = { imovel: 'Imóvel', blog: 'Blog', revista: 'Revista', bairro: 'Guia do bairro' };
+  const NOME = { imovel: 'Imóvel', signature: 'Signature', novidades: 'Novidades', blog: 'Blog', revista: 'Revista', bairro: 'Guia do bairro', dica: 'Dica', mitos: 'Mito ou verdade', engajamento: 'Pergunta' };
   const corpo = `<section class="p-links"><h1>Nas redes da ${esc(cfg.CLIENTE_NOME)}</h1><p class="p-links-l">Toque na publicação que você viu para abrir a página completa.</p>
   <div class="p-links-fixos"><a class="p-botao" href="/imoveis">Todos os imóveis</a><a class="p-botao sec" href="/imoveis/revista">Revista</a><a class="p-botao sec" href="/blog">${esc(cfg.BLOG_NOME)}</a><a class="p-botao sec" href="/bairros">Bairros</a></div>
   ${vivos.length ? `<div class="p-links-grade">${vivos.map(({ p }) => `<a class="p-links-item" href="/r/${p.id}l"><img src="${esc(P.arteUrl(p, 0, 'feed', false))}" alt="${esc(p.titulo)}" width="1080" height="1350" loading="lazy" decoding="async"><span><small>${esc(NOME[p.tipo] || '')}</small>${esc(p.titulo)}</span></a>`).join('')}</div>` : '<p class="p-links-l">As publicações aparecem aqui assim que saírem nas redes.</p>'}</section>`;

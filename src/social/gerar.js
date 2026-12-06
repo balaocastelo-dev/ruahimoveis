@@ -4,7 +4,8 @@
 //
 // Cada horário do calendário tem uma chave (ex.: "imovel:2026-11-03:1"). Rodar de novo não duplica:
 // horário que já tem post fica como está, inclusive se alguém tirou o post do calendário.
-// Só mexe no futuro: o que já passou fica como foi.
+// Só mexe no futuro: o que já passou fica como foi. Dia que tem o calendário editorial (origem 'calendario')
+// fica de fora do rodízio.
 const { one, all, run } = require('../db');
 const tempo = require('./tempo');
 const planos = require('./planos');
@@ -80,8 +81,12 @@ async function planejar({ dias = HORIZONTE, agora = tempo.local(), evitar = new 
   const blogUsados = new Set(all(`SELECT ref FROM social_posts WHERE tipo='blog' AND status<>'cancelado'`).map((r) => r.ref));
   const uBairro = usos('bairro');
 
+  // dia coberto pelo calendário editorial (3 posts por dia, escritos e revisados): o rodízio não põe nada a mais
+  const editorial = new Set(all(`SELECT DISTINCT substr(agendado_para,1,10) AS d FROM social_posts WHERE origem='calendario' AND agendado_para >= ?`, `${hoje} 00:00`).map((r) => r.d));
+
   for (let i = 0; i < dias; i++) {
     const dia = tempo.somaDias(hoje, i);
+    if (editorial.has(dia)) continue;
 
     // imóveis (rodízio)
     horasDoDia(cad.imoveis, dia).forEach((hora, k) => {

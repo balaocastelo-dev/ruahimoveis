@@ -136,7 +136,7 @@ ${formularioDeContato(req)}
 <footer class="rodape">
   <div><p class="rodape-n">${require('../tema').logo(clienteDe(), 'rodape-logo')}${esc(empresaDe())}</p><p>Imobiliária de venda em Campinas, SP.${process.env.BLOG_CRECI ? ` CRECI ${esc(process.env.BLOG_CRECI)}.` : ''}</p></div>
   <nav aria-label="${esc(clienteDe())}"><a href="/imoveis">Imóveis à venda</a><a href="#contato" data-motivo="duvida">Fale com a ${esc(clienteDe())}</a><a href="/blog/rss.xml">RSS</a><a href="/privacidade">Privacidade e seus dados</a><a href="/termos">Termos de uso</a></nav>
-  <p class="rodape-p">Os textos deste blog são informativos e não substituem a orientação de arquiteto, engenheiro, advogado ou contador. As capas são imagens ilustrativas geradas por IA.</p>
+  <p class="rodape-p">Os textos deste blog são informativos e não substituem a orientação de arquiteto, engenheiro, advogado ou contador. Salvo indicação na legenda da capa, as capas são imagens ilustrativas geradas por IA.</p>
   ${require('../portal/marca-oportunidades').avisoRodape()}
 </footer>
 <script src="/blog-assets/blog.js" defer></script>
@@ -204,7 +204,7 @@ function paginaArtigo(req, a, relacionados) {
   <p class="linha-fina">${esc(a.resumo)}</p>
   <p class="meta">Em <a class="cat" href="/blog/categoria/${a.categoria}">${esc(nomeDaCategoria(a.categoria))}${a.formato === 'dica' ? ', dica' : ''}</a>. Por Equipe ${esc(clienteDe())}. <time datetime="${a.publicadoEm}">${dataPorExtenso(a.publicadoEm)}</time>${a.atualizadoEm ? `, atualizado em ${dataPorExtenso(a.atualizadoEm)}` : ''}. Leitura de ${minutos} min.</p>
 </header>
-<figure class="capa"><img src="${esc(urlPublica(a.capa))}" alt="${esc((a.capa && a.capa.alt) || a.titulo)}" width="${(a.capa && a.capa.largura) || 1600}" height="${(a.capa && a.capa.altura) || 900}" fetchpriority="high"><figcaption>${semFoto(a.capa) ? 'Sem foto de capa.' : 'Imagem ilustrativa gerada por IA.'}</figcaption></figure>
+<figure class="capa"><img src="${esc(urlPublica(a.capa))}" alt="${esc((a.capa && a.capa.alt) || a.titulo)}" width="${(a.capa && a.capa.largura) || 1600}" height="${(a.capa && a.capa.altura) || 900}" fetchpriority="high"><figcaption>${semFoto(a.capa) ? 'Sem foto de capa.' : a.capa && a.capa.credito ? esc(a.capa.credito) : 'Imagem ilustrativa gerada por IA.'}</figcaption></figure>
 <div class="art-corpo">
 ${sumario.filter((s) => s.nivel === 2).length >= 3 ? `<details class="sumario" open><summary>Neste texto</summary><ol>${sumario.filter((s) => s.nivel === 2).map((s) => `<li><a href="#${esc(s.id)}">${esc(s.texto)}</a></li>`).join('')}</ol></details>` : ''}
 <div class="texto">
