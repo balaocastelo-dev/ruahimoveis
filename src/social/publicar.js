@@ -23,7 +23,7 @@ const confereAssinatura = (id, versao, s) => { const e = assinatura(id, versao);
 /** Endereço público da arte (a Meta e o Google buscam a imagem nele). */
 const arteUrl = (post, n, formato = 'feed', completo = true) => `${completo ? base() : ''}/social/arte/${post.id}/${n}.jpg?f=${formato}&v=${post.versao}&s=${assinatura(post.id, post.versao)}`;
 /** Link rastreado (conta o clique e marca a origem do cliente): /r/<id><letra da rede>. */
-const LETRA = { instagram: 'i', facebook: 'f', google: 'g', threads: 'h', linkedin: 'n' };
+const LETRA = { instagram: 'i', facebook: 'f', google: 'g', threads: 'h', linkedin: 'n', telegram: 't' };
 const linkRastreado = (post, rede) => `${base()}/r/${post.id}${LETRA[rede] || ''}`;
 
 const semTelefone = (t) => String(t || '').replace(/(\+?55\s*)?\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4}/g, '').replace(/[ \t]+\n/g, '\n');
@@ -48,6 +48,7 @@ function legendas(post, legenda, tags, v = null) {
       instagram: `${tx.instagram}\n\n${tags || ''}`.trim().slice(0, 2150),
       facebook: `${tx.facebook}\n\n${CHAMADA_FB[post.tipo] || 'Veja todas as fotos e agende a visita'}: ${linkRastreado(post, 'facebook')}\n\n${curtas6}`.trim(),
       google: semTelefone(tx.google).replace(/#\S+/g, '').trim().slice(0, 1450),
+      telegram: semTelefone(`${tx.telegram || tx.facebook || tx.instagram}\n\n${linkRastreado(post, 'telegram')}\n\n${curtas6}`).trim().slice(0, 1024),
     };
   }
   const site = `${base().replace(/^https?:\/\//, '')}/links`;
@@ -55,7 +56,8 @@ function legendas(post, legenda, tags, v = null) {
   const curtas = tags.split(' ').slice(0, 6).join(' ');
   const fb = `${legenda}\n\n${post.tipo === 'blog' ? 'Leia o texto completo' : post.tipo === 'revista' ? 'Leia a revista' : post.tipo === 'bairro' ? 'Veja o guia completo' : 'Veja todas as fotos e agende a visita'}: ${linkRastreado(post, 'facebook')}\n\n${curtas}`.trim();
   const google = semTelefone(legenda).replace(/#\S+/g, '').trim();
-  return { instagram: ig, facebook: fb, google };
+  const telegram = semTelefone(`${legenda}\n\n${post.tipo === 'blog' ? 'Leia o texto completo' : post.tipo === 'revista' ? 'Leia a revista' : post.tipo === 'bairro' ? 'Veja o guia completo' : 'Veja todas as fotos e agende a visita'}: ${linkRastreado(post, 'telegram')}\n\n${curtas}`).trim().slice(0, 1024);
+  return { instagram: ig, facebook: fb, google, telegram };
 }
 
 const resultadoDe = (p) => { try { return JSON.parse(p.resultado || '{}'); } catch { return {}; } };
@@ -101,7 +103,9 @@ async function publicar(post, { forcar = false } = {}) {
         else if (rede === 'facebook') r = await R.publicarFacebook(conta, { imagens: imagensFacebook, legenda: L.facebook });
         else if (rede === 'threads') r = await R.publicarThreads(conta, { imagens: imagensFacebook, texto: R.textoThreads(L.google, linkRastreado(post, 'threads')) });
         else if (rede === 'linkedin') r = await LI.publicar(conta, { imagens: imagensFacebook, texto: LI.texto({ resumo: L.google, link: linkRastreado(post, 'linkedin'), tags }), alt: post.titulo });
-        else r = await R.publicarGoogle(conta, { imagem: arteUrl(post, 0, 'google'), resumo: L.google, link: linkRastreado(post, 'google') });
+        else if (rede === 'google') r = await R.publicarGoogle(conta, { imagem: arteUrl(post, 0, 'google'), resumo: L.google, link: linkRastreado(post, 'google') });
+        else if (rede === 'telegram') r = await R.publicarTelegram(conta, { imagens: imagensFeed, legenda: L.telegram });
+        else throw new Error(`Rede não suportada: ${rede}`);
         res[rede] = { ok: true, id: r.id, url: r.url, em: tempo.local(), conta: conta.nome };
         run('UPDATE social_contas SET ultimo_erro=NULL WHERE id=?', conta.id);
       } catch (e) {

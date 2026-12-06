@@ -269,6 +269,21 @@ api.post('/social/conectar-token', gestor, async (req, res) => {
   audit(req.usuario.id, 'social_conectou', `meta (token) ${JSON.stringify(r)}`);
   res.json({ ok: true, ...r });
 });
+api.post('/social/telegram/testar', gestor, async (req, res) => {
+  if (R.disponivel().demonstracao) falha(400, 'Esta é uma imobiliária de demonstração: as contas de verdade não são ligadas aqui.');
+  const b = req.body || {};
+  let r;
+  try { r = await R.testarTelegram(b.token, b.canal); } catch (e) { falha(400, e.message); }
+  res.json({ ok: true, nome: r.nome, usuario: r.usuario, bot: r.bot });
+});
+api.post('/social/telegram/conectar', gestor, async (req, res) => {
+  if (R.disponivel().demonstracao) falha(400, 'Esta é uma imobiliária de demonstração: as contas de verdade não são ligadas aqui.');
+  const b = req.body || {};
+  let r;
+  try { r = await R.conectarTelegram(b.token, b.canal, req.usuario.id); } catch (e) { falha(400, e.message); }
+  audit(req.usuario.id, 'social_conectou', `telegram ${r.usuario || r.nome} agendados=${r.agendados} repasses=${r.repasses}`);
+  res.json({ ok: true, ...r });
+});
 api.post('/social/contas/:id/ativar', gestor, (req, res) => { const c = R.ativar(Number(req.params.id)) || falha(404, 'Conta não encontrada.'); audit(req.usuario.id, 'social_conta_ativa', `${c.rede} ${c.nome}`); res.json({ ok: true }); });
 api.delete('/social/contas/:id', gestor, (req, res) => {
   const c = one('SELECT * FROM social_contas WHERE id=?', Number(req.params.id)) || falha(404, 'Conta não encontrada.');
@@ -301,10 +316,10 @@ publico.get('/social/arte/:id/:n.jpg', async (req, res) => {
   }
 });
 
-// link rastreado: /r/123i (Instagram), /r/123f (Facebook), /r/123g (Google)
-const REDE = { i: 'instagram', f: 'facebook', g: 'google', h: 'threads', n: 'linkedin', l: 'links' };
+// link rastreado: /r/123i (Instagram), /r/123f (Facebook), /r/123g (Google), /r/123h (Threads), /r/123n (LinkedIn), /r/123t (Telegram)
+const REDE = { i: 'instagram', f: 'facebook', g: 'google', h: 'threads', n: 'linkedin', l: 'links', t: 'telegram' };
 publico.get('/r/:cod', (req, res) => {
-  const m = String(req.params.cod).match(/^(\d{1,9})([ifglhn]?)$/);
+  const m = String(req.params.cod).match(/^(\d{1,9})([ifglhnt]?)$/);
   const p = m && one('SELECT id, tipo, link FROM social_posts WHERE id=?', Number(m[1]));
   if (!p || !p.link || !p.link.startsWith('/')) return res.redirect(302, '/imoveis');
   const rede = REDE[m[2]] || 'redes';

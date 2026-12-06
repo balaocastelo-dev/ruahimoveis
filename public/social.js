@@ -12,7 +12,7 @@ const RS_ST = {
   agendado: ['Agendado', 'info'], aguardando: ['Para aprovar', 'warn'], pausado: ['Pausado', ''], publicando: ['Publicando…', 'info'], publicado: ['Publicado', 'ok'],
   parcial: ['Saiu em parte', 'warn'], erro: ['Erro', 'bad'], pronto_manual: ['Pronto para postar', 'gold'], cancelado: ['Fora do calendário', ''],
 };
-const RS_REDE = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', threads: 'Threads', linkedin: 'LinkedIn' };
+const RS_REDE = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', threads: 'Threads', linkedin: 'LinkedIn', telegram: 'Telegram' };
 const RS_LISTA = Object.keys(RS_REDE);
 const RS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const RS_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -30,7 +30,7 @@ let RS = null; // última resposta do calendário
 function rsTopo(aba, d) {
   const n = d ? d.numeros : {};
   return `<div class="eyebrow">Conteúdo</div><h1>Redes e publicações</h1>
-  <p class="lead">Os posts do Instagram, do Facebook e do Google Meu Negócio são gerados sozinhos com os imóveis do portal, os textos do ${esc(MARCA.blog || MARCA.cliente + ' Blog')}, a revista da semana e os guias de bairro, no ritmo do plano. Tudo fica neste calendário: dá para mudar o horário, a legenda, trocar o imóvel ou tirar um post antes de sair.</p>
+  <p class="lead">Os posts do Instagram, do Facebook, do Google Meu Negócio, do Threads, do LinkedIn e do Telegram são gerados sozinhos com os imóveis do portal, os textos do ${esc(MARCA.blog || MARCA.cliente + ' Blog')}, a revista da semana e os guias de bairro, no ritmo do plano. Tudo fica neste calendário: dá para mudar o horário, a legenda, trocar o imóvel ou tirar um post antes de sair.</p>
   <div class="tabs rs-abas">${RS_ABAS.map(([k, l]) => `<a href="#/redes${k ? '/' + k : ''}" class="${aba === k ? 'on' : ''}">${l}${k === 'fila' && n && (n.pronto_manual || n.erros) ? ` <span class="pill ${n.erros ? 'bad' : 'gold'}">${(n.pronto_manual || 0) + (n.erros || 0)}</span>` : ''}</a>`).join('')}</div>`;
 }
 
@@ -111,7 +111,7 @@ async function rsAbrePost(id) {
     <label class="f">Hashtags<input name="hashtags" value="${esc(p.hashtags || '')}" ${podeEditar ? '' : 'readonly'}></label>
     <div class="grid g2"><label class="f">Data e hora<input type="datetime-local" name="agendado_para" value="${esc(quando)}" ${podeEditar ? '' : 'readonly'}></label>
     <fieldset class="f rs-redes"><legend>Onde sai</legend>${RS_LISTA.map((r) => `<label class="chk"><input type="checkbox" name="rede_${r}" ${p.redes.includes(r) ? 'checked' : ''} ${podeEditar ? '' : 'disabled'}> ${RS_REDE[r]}</label>`).join('')}</fieldset></div>
-    <details class="rs-prev"><summary>Como a legenda sai em cada rede</summary>${RS_LISTA.map((r) => `<div><b>${RS_REDE[r]}</b> <button type="button" class="btn sm" data-act="copiar" data-txt="${esc(p.previas[r])}">Copiar</button><pre>${esc(p.previas[r])}</pre></div>`).join('')}</details>
+    <details class="rs-prev"><summary>Como a legenda sai em cada rede</summary>${RS_LISTA.map((r) => `<div><b>${RS_REDE[r]}</b> <button type="button" class="btn sm" data-act="copiar" data-txt="${esc(p.previas[r] || '')}">Copiar</button><pre>${esc(p.previas[r] || '')}</pre></div>`).join('')}</details>
     <div class="row rs-acoes" style="flex-wrap:wrap">
       ${p.link ? `<a class="btn sm" href="${esc(p.link)}" target="_blank" rel="noopener">Abrir a página</a>` : ''}
       <button type="button" class="btn sm" data-act="copiar" data-txt="${esc(p.previas.instagram)}">Copiar legenda</button>
@@ -264,14 +264,17 @@ async function rsContas(qs) {
     <button class="btn pri" data-act="rs-conectar" data-rede="google" ${disp.google ? '' : 'disabled'}>Conectar o Google Meu Negócio</button>
     <button class="btn pri" data-act="rs-conectar" data-rede="threads" ${disp.threads ? '' : 'disabled'}>Conectar o Threads</button>` : ''}
   </div>
-  ${veTudo() && !disp.demonstracao ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Conectar com token (Facebook + Instagram)</h2><p class="muted small" style="margin:0 0 8px">Alternativa ao botão acima: cole o token de acesso de longa duração do usuário (ou da Página). O token fica cifrado e nunca é mostrado de novo.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-token" type="password" autocomplete="off" placeholder="Token de acesso" style="flex:1;min-width:240px"><button class="btn pri" data-act="rs-conectar-token">Conectar</button></div></div>` : ''}
+  ${veTudo() && !disp.demonstracao ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Conectar com token (Facebook + Instagram)</h2><p class="muted small" style="margin:0 0 8px">Alternativa ao botão acima: cole o token de acesso de longa duração do usuário (ou da Página). O token fica cifrado e nunca é mostrado de novo.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-token" type="password" autocomplete="off" placeholder="Token de acesso" style="flex:1;min-width:240px"><button class="btn pri" data-act="rs-conectar-token">Conectar</button></div></div>
+  <div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Conectar o canal no Telegram</h2><p class="muted small" style="margin:0 0 8px">Crie um bot com o @BotFather, crie o canal público (sugerimos <b>@housegestaoimobiliaria</b>) e coloque o bot como administrador com permissão para postar. Cole o token do bot e o @ do canal. O token fica cifrado e nunca é mostrado de novo. O botão Testar só confere o acesso, sem publicar nada.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-tg-token" type="password" autocomplete="off" placeholder="Token do bot (BotFather)" style="flex:1;min-width:240px"><input id="rs-tg-canal" type="text" autocomplete="off" placeholder="@housegestaoimobiliaria" style="flex:1;min-width:200px"><button class="btn" data-act="rs-telegram-testar">Testar conexão</button><button class="btn pri" data-act="rs-telegram-conectar">Conectar</button></div></div>` : ''}
   ${!disp.meta && !disp.demonstracao ? '<div class="banner warn">A conexão com Facebook e Instagram está sendo liberada pela Meta para a plataforma. Até lá, os posts ficam prontos para postar à mão.</div>' : ''}
   ${!disp.google && !disp.demonstracao ? '<div class="banner warn">A conexão com o Google Meu Negócio está sendo liberada pelo Google para a plataforma.</div>' : ''}
   ${veTudo() && !disp.demonstracao ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Conectar o Threads com token</h2><p class="muted small" style="margin:0 0 8px">${disp.threads ? 'Alternativa ao botão "Conectar o Threads":' : 'Enquanto o botão não está liberado:'} cole o token do Threads gerado no app da Meta (conta de Testador do Threads). O token fica cifrado, nunca é mostrado de novo e é renovado sozinho. Ao conectar, o Threads entra nas publicações automáticas e os posts que já saíram ganham uma cópia, um por dia.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-token-threads" type="password" autocomplete="off" placeholder="Token do Threads" style="flex:1;min-width:240px"><button class="btn pri" data-act="rs-conectar-threads-token">Conectar</button></div></div>` : ''}
   <div class="grid g3">${bloco('instagram', 'Conta profissional (empresa ou criador) ligada à Página do Facebook. Os imóveis saem em carrossel, com a capa, as fotos e o convite para a visita.')}
   ${bloco('facebook', 'A Página da imobiliária. Sai o mesmo carrossel, com o link direto para a página do imóvel.')}
   ${bloco('google', 'O perfil da imobiliária no Google (Meu Negócio). Sai a capa em formato do Google com o botão "Saiba mais".')}
-  ${bloco('threads', 'O perfil da imobiliária no Threads (@house.gestaoimobiliaria). Sai a foto (ou o carrossel) com um texto curto e o link do imóvel.')}</div>
+  ${bloco('threads', 'O perfil da imobiliária no Threads (@house.gestaoimobiliaria). Sai a foto (ou o carrossel) com um texto curto e o link do imóvel.')}
+  ${bloco('telegram', 'Canal público da imobiliária. Sai o álbum de fotos com a legenda e o link para a página do imóvel.')}</div>
   ${await rsLinkedin(disp, por('linkedin'), bloco)}
   <div class="card" style="margin-top:16px"><h2>Link da bio do Instagram</h2><p class="muted small" style="margin:0 0 8px">No Instagram o link da legenda não abre. Coloque este endereço na bio: ele mostra as últimas publicações e cada uma leva à página certa, sem sair do site.</p>
     <div class="row"><span class="mono">${esc(location.origin)}/links</span><button class="btn sm" data-act="copiar" data-txt="${esc(location.origin)}/links">Copiar</button><a class="btn sm" href="/links" target="_blank" rel="noopener">Abrir</a></div></div>`;
@@ -297,6 +300,18 @@ async function rsLinkedin(disp, contas, bloco) {
 }
 ACT['rs-conectar-li'] = (el) => comBotao(el, async () => { const r = await api('GET', `/api/social/conectar/linkedin${el.dataset.modo ? '?modo=' + el.dataset.modo : ''}`); location.href = r.url; });
 ACT['rs-conectar-li-token'] = (el) => comBotao(el, async () => { const t = $('#rs-li-token'), o = $('#rs-li-org'); await api('POST', '/api/social/linkedin/token', { token: t.value, organizacao: o.value }); t.value = ''; location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota(); });
+
+const rsTelegramDados = () => ({ token: ($('#rs-tg-token') || {}).value, canal: ($('#rs-tg-canal') || {}).value });
+ACT['rs-telegram-testar'] = (el) => comBotao(el, async () => {
+  const r = await api('POST', '/api/social/telegram/testar', rsTelegramDados());
+  toast(`Conexão ok: ${r.nome}${r.usuario ? ' (' + r.usuario + ')' : ''}${r.bot ? ' · bot ' + r.bot : ''}`);
+});
+ACT['rs-telegram-conectar'] = (el) => comBotao(el, async () => {
+  const r = await api('POST', '/api/social/telegram/conectar', rsTelegramDados());
+  const i = $('#rs-tg-token'); if (i) i.value = '';
+  toast(`Canal conectado${r.usuario ? ': ' + r.usuario : ''}.`);
+  location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota();
+});
 ACT['rs-conta-ativar'] = (el) => comBotao(el, async () => { await api('POST', `/api/social/contas/${el.dataset.id}/ativar`); rota(); });
 ACT['rs-conta-remover'] = (el) => { if (confirm('Remover esta conta? As publicações param de sair nela.')) comBotao(el, async () => { await api('DELETE', `/api/social/contas/${el.dataset.id}`); rota(); }); };
 

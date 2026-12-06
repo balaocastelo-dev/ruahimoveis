@@ -4,6 +4,7 @@
 //   com o Facebook dela, escolhe a Página; o Instagram profissional ligado à Página vem junto.
 //   Google Meu Negócio: o mesmo projeto do Google usado pelo Drive (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET),
 //   com a permissão business.manage (precisa do acesso à API liberado pelo Google).
+//   Telegram: token do bot e @ do canal colados na tela (src/social/redes/telegram.js). Sem app nem OAuth.
 //
 // Os tokens ficam cifrados no banco (cifra derivada da conexão do banco, igual no PC e no link).
 // Sem as chaves do app, os botões "Conectar" explicam o que falta e os posts saem como "pronto para postar".
@@ -36,6 +37,7 @@ function disponivel() {
     meta: !!(process.env.META_APP_ID && process.env.META_APP_SECRET),
     google: !!(cfg.GOOGLE_CLIENT_ID && cfg.GOOGLE_CLIENT_SECRET),
     threads: require('./redes/threads').disponivel(),
+    telegram: true,
     demonstracao: demonstracao(),
   };
 }
@@ -207,10 +209,14 @@ async function publicarGoogle(conta, { imagem, resumo, link }) {
   return { id: r.name, url: r.searchUrl || null };
 }
 
+const telegram = require('./redes/telegram');
+
 module.exports = {
   disponivel, contas, contaAtiva, ativar, salvarConta, cifra, decifra, confereEstado,
   linkMeta, retornoMeta, conectarComToken, publicarInstagram, publicarFacebook,
   linkGoogle, retornoGoogle, publicarGoogle, retorno, estado,
   publicarThreads: (...a) => require('./redes/threads').publicar(...a), textoThreads: (...a) => require('./redes/threads').texto(...a), // Threads: src/social/redes/threads.js
+  testarTelegram: telegram.testar, conectarTelegram: telegram.conectar, publicarTelegram: telegram.publicar,
+  prepararTelegram: telegram.prepararCalendario,
 };
 module.exports.estado = estado; // state assinado do OAuth (usado pelo LinkedIn)
