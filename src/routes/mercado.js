@@ -163,11 +163,23 @@ const CHAVE_BASE = CHAVE + ', a.aluguel';
 const COLS = 'a.id, a.tipo, a.finalidade, a.titulo, a.area_total, a.logradouro, a.numero, a.complemento, a.bairro, a.valor, a.aluguel, a.negocio, a.quartos, a.suites, a.vagas, a.area_util, a.lat, a.lon, a.anunciante_tipo, a.anunciante_nome, a.status, a.fotos, a.condominio_id, a.publicado_em';
 const refDe = (x) => (x.origem === 'op' ? 'OP-' + String(x.oid).padStart(4, '0') : 'FG-' + String(x.id).padStart(5, '0'));
 const hrefDe = (x) => (x.origem === 'op' ? `#/fisguei` : `#/fisguei/${x.id}`);
+// até 10 fotos por cartão, sem repetir (o mesmo imóvel pode ter anúncios com álbuns diferentes)
+function fotosDo(x) {
+  const visto = new Set(), out = [];
+  for (const y of [x, ...(x.iguais || [])]) {
+    for (const u of fotosDe(y.fotos)) {
+      if (!u || visto.has(u)) continue;
+      visto.add(u); out.push(u);
+      if (out.length >= 10) return out;
+    }
+  }
+  return out;
+}
 const cartao = (x) => {
-  // foto: a do próprio anúncio; se não tiver, a de outro anúncio do mesmo imóvel
-  const f = [x, ...(x.iguais || [])].map((y) => fotosDe(y.fotos)[0]).find(Boolean) || null;
-  const { fotos, iguais, ...y } = x;
-  return { ...y, origem: x.origem || 'fg', foto: f, ref: refDe(x), href: hrefDe(x), por_mes: x._loc ? 1 : undefined,
+  // foto: a do próprio anúncio; se não tiver, a de outro anúncio do mesmo imóvel. fotos[] só vai no payload se houver mais de uma (a lista não fica mais pesada no caso comum).
+  const fotos = fotosDo(x);
+  const { fotos: _f, iguais, ...y } = x;
+  return { ...y, origem: x.origem || 'fg', foto: fotos[0] || null, ...(fotos.length > 1 ? { fotos } : {}), ref: refDe(x), href: hrefDe(x), por_mes: x._loc ? 1 : undefined,
     outros: (iguais || []).slice(1).map((o) => ({ id: o.id, ref: refDe(o), href: hrefDe(o), valor: o.valor, anunciante: o.anunciante_nome, portal: o.portal, publicado_em: o.publicado_em })) };
 };
 

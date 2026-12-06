@@ -15,7 +15,35 @@ const mkArea = (v) => (v ? Math.round(v).toLocaleString('pt-BR') + ' m²' : '');
 let MAPAS = null;
 const mapasCfg = () => (MAPAS ? Promise.resolve(MAPAS) : api('GET', '/api/mapas/config').then((c) => (MAPAS = c)).catch(() => (MAPAS = {})));
 // foto do anúncio primeiro; se não abrir, a fachada do Google; se não houver, o quadro "Foto em breve"
-const mkFoto = (x, cfg, alt) => fotoCadeia([x.foto, cfg.fachada && x.lat ? (x.origem === 'op' ? (x.condominio_id ? `/api/fachada?ref=cd${x.condominio_id}` : null) : `/api/fachada?ref=fg${x.id}`) : null], alt);
+const mkFotoCadeia = (x, cfg) => [x.foto, cfg.fachada && x.lat ? (x.origem === 'op' ? (x.condominio_id ? `/api/fachada?ref=cd${x.condominio_id}` : null) : `/api/fachada?ref=fg${x.id}`) : null];
+const mkFoto = (x, cfg, alt) => fotoCadeia(mkFotoCadeia(x, cfg), alt);
+// galeria no cartão: setas e 1/8; uma foto só fica sem setas. A capa já veio no payload; as demais (até 10) também.
+const mkFotosLista = (x) => [...new Set([...(x.fotos || []), x.foto].filter(Boolean))];
+function mkFotoBox(x, alt) {
+  const fotos = mkFotosLista(x);
+  const img = fotoCadeia(fotos.length ? [fotos[0], ...mkFotoCadeia(x, MK.cfg).slice(1)] : mkFotoCadeia(x, MK.cfg), alt);
+  const badges = `<span class="imst">${x.anunciante_tipo === 'particular' ? '<span class="pill ok">particular</span>' : x.anunciante_tipo === 'imobiliaria' ? '<span class="pill info">imobiliária</span>' : ''}${x.origem === 'op' ? '<span class="pill warn" title="Veio do Radar (portais)">Radar</span>' : ''}</span>${x.subtipo ? `<span class="imbadge"><span class="pill gold">${esc(x.subtipo)}</span></span>` : ''}`;
+  if (fotos.length < 2) return `<div class="imfoto">${img}${badges}</div>`;
+  return `<div class="imfoto" data-fotos="${esc(JSON.stringify(fotos))}" data-i="0">
+    ${img}
+    <button type="button" class="imfoto-btn prev" data-act="mk-foto" data-d="-1" aria-label="Foto anterior">‹</button>
+    <button type="button" class="imfoto-btn next" data-act="mk-foto" data-d="1" aria-label="Próxima foto">›</button>
+    <span class="imfoto-n" aria-live="polite">1/${fotos.length}</span>
+    ${badges}</div>`;
+}
+const mkFotoPre = (url) => { if (!url) return; const i = new Image(); i.referrerPolicy = 'no-referrer'; i.decoding = 'async'; i.src = url; };
+function mkFotoVai(box, dir) {
+  let fotos; try { fotos = JSON.parse(box.dataset.fotos || '[]'); } catch { return; }
+  if (fotos.length < 2) return;
+  const i = (Number(box.dataset.i || 0) + dir + fotos.length) % fotos.length;
+  box.dataset.i = String(i);
+  const img = box.querySelector('img');
+  if (img) { img.removeAttribute('data-cadeia'); img.src = fotos[i]; img.alt = `Foto ${i + 1} de ${fotos.length}`; }
+  const n = box.querySelector('.imfoto-n'); if (n) n.textContent = `${i + 1}/${fotos.length}`;
+  mkFotoPre(fotos[(i + 1) % fotos.length]); // só a próxima
+}
+ACT['mk-foto'] = (el, ev) => { if (ev) { ev.preventDefault(); ev.stopPropagation(); } const box = el.closest('.imfoto'); if (box) mkFotoVai(box, +el.dataset.d); };
+
 
 // abas das vitrines + Condomínios (com a contagem de cada vitrine quando já se sabe)
 function mkAbas(on, cats, neg) {
@@ -160,8 +188,7 @@ function mkCartao(x) {
     : [x.quartos && `${x.quartos} quartos`, x.suites && `${x.suites} suítes`, x.vagas && `${x.vagas} vagas`, x.area_util && mkArea(x.area_util)];
   const livre = mkLivre(x) && x.situ && x.situ.estado !== 'sem_endereco';
   return `<div class="imcardw com-acoes${MK.sel.has(x.id) ? ' mk-on' : ''}" data-mkid="${x.id}">${livre ? `<label class="mk-chk" title="Selecionar para localizar o dono"><input type="checkbox" data-mksel="${x.id}" ${MK.sel.has(x.id) ? 'checked' : ''} aria-label="Selecionar ${esc(x.ref)}"></label>` : ''}<a class="imcard" href="${x.href || '#/fisguei/' + x.id}">
-    <div class="imfoto">${mkFoto(x, MK.cfg, `${x.subtipo || x.tipo || 'Imóvel'} na ${x.logradouro || ''}`)}
-      <span class="imst">${x.anunciante_tipo === 'particular' ? '<span class="pill ok">particular</span>' : x.anunciante_tipo === 'imobiliaria' ? '<span class="pill info">imobiliária</span>' : ''}${x.origem === 'op' ? '<span class="pill warn" title="Veio do Radar (portais)">Radar</span>' : ''}</span>${x.subtipo ? `<span class="imbadge"><span class="pill gold">${esc(x.subtipo)}</span></span>` : ''}</div>
+    ${mkFotoBox(x, `${x.subtipo || x.tipo || 'Imóvel'} na ${x.logradouro || ''}`)}
     <div class="imcorpo"><div class="row" style="justify-content:space-between"><span class="mono small muted">${esc(x.ref)}</span><span class="small muted">${esc(x.publicado_em ? new Date(x.publicado_em + 'T12:00').toLocaleDateString('pt-BR') : '')}</span></div>
       <div class="imtit">${esc(x.subtipo || x.tipo || 'Imóvel')} · nº ${esc(x.numero || 's/n')}</div><div class="muted small">${esc(x.complemento || x.anunciante_nome || '')}</div>${x.vitrine || x.logradouro || x.bairro ? `<div class="muted small">${esc([x.vitrine && MK_VITRINE[x.vitrine], x.logradouro, x.bairro].filter(Boolean).join(' · '))}</div>` : ''}${x.motivo ? `<div class="mk-motivo small">${esc(x.motivo)}</div>` : ''}
       <div class="imspecs">${specs.filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('')}</div>
@@ -210,6 +237,24 @@ document.addEventListener('change', (e) => {
   const w = e.target.closest('.imcardw'); if (w) w.classList.toggle('mk-on', e.target.checked);
   mkBarra();
 });
+// arrastar com o dedo (ou o mouse) troca a foto; o clique depois do gesto não abre o anúncio nem marca o checkbox
+let mkSwipe = null;
+document.addEventListener('pointerdown', (e) => {
+  const box = e.target.closest && e.target.closest('.imfoto[data-fotos]');
+  if (!box || e.button || (e.target.closest && e.target.closest('.imfoto-btn, .mk-chk, input, button'))) return;
+  mkSwipe = { box, x: e.clientX, y: e.clientY, ok: false };
+}, true);
+document.addEventListener('pointerup', (e) => {
+  if (!mkSwipe) return;
+  const dx = e.clientX - mkSwipe.x, dy = e.clientY - mkSwipe.y;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) { mkSwipe.ok = true; mkFotoVai(mkSwipe.box, dx < 0 ? 1 : -1); }
+  const s = mkSwipe; mkSwipe = s.ok ? s : null;
+}, true);
+document.addEventListener('click', (e) => {
+  if (!mkSwipe || !mkSwipe.ok) return;
+  e.preventDefault(); e.stopPropagation();
+  mkSwipe = null;
+}, true);
 
 async function telaMercado(qs, cat = 'casas') {
   const C = MK_CATS.find((c) => c[0] === cat) || MK_CATS[1];
