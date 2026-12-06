@@ -251,6 +251,39 @@ function memo(req, fn) {
   if (BASE_MS > 0) { if (m.size > 300) m.clear(); m.set(k, v); }
   return v;
 }
+// ---------- preços absurdos: só esconde na leitura das vitrines (não apaga nem edita o anúncio) ----------
+// Limites conservadores, com base na distribuição de Campinas (dez/2026): o teto fica bem acima do percentil 99,9
+// para não esconder imóvel real de alto padrão (cobertura no Cambuí, casa no Alphaville/Gramado, galpão em Viracopos).
+// Fora: overflow int32 (2.147.483.647), valores sentinela, typo de zeros, venda no campo de aluguel, R$/m² impossível.
+const SENTINELA = new Set([99999999, 111111111, 123456789, 222222222, 333333333, 444444444, 555555555, 666666666, 777777777, 888888888, 999999999]);
+// [mín, máx, R$/m² mín, R$/m² máx] — a metragem só entra na conta se houver mais de 20 m²
+const PRECO_OK = {
+  venda: {
+    apartamentos: [50000, 50e6, 500, 40000],
+    casas: [50000, 50e6, 400, 40000],
+    terrenos: [30000, 120e6, 10, 25000],
+    comerciais: [30000, 200e6, 200, 80000],
+  },
+  locacao: {
+    apartamentos: [400, 80000, 5, 300],
+    casas: [400, 250000, 4, 400],
+    terrenos: [400, 400000, 0.2, 200],
+    comerciais: [400, 1.5e6, 2, 1500],
+  },
+};
+function precoFora(x) {
+  const v = Number(x.valor) || 0;
+  if (v >= 1e9 || SENTINELA.has(v)) return true;
+  const cat = x._cat || categoria(x);
+  const lim = PRECO_OK[x._loc ? 'locacao' : 'venda'][cat];
+  if (!lim) return false;
+  const [mn, mx, m2n, m2x] = lim;
+  if (v < mn || v > mx) return true;
+  const a = area(x, cat);
+  if (a > 20) { const m2 = v / a; if (m2 < m2n || m2 > m2x) return true; }
+  return false;
+}
+
 // os filtros da tela (valor mínimo e máximo, quartos, tipo, só particular), aplicados em memória
 function filtra(linhas, q, cat = catDe(q)) {
   const min = q.min !== undefined && q.min !== '' ? Number(q.min) || 0 : minPadrao(q, cat);
@@ -258,7 +291,7 @@ function filtra(linhas, q, cat = catDe(q)) {
   const tipo = q.tipo ? sem(String(q.tipo).slice(0, 30)) : '', part = q.particular === '1';
   // cidade, bairro e rua são filtros opcionais (a tela abre com tudo, agrupado por cidade); a rua casa por parte do nome
   const kc = q.cidade ? G.chave(q.cidade) : '', kb = q.bairro ? G.chave(q.bairro) : '', kr = q.rua ? ruaChave(String(q.rua).slice(0, 80)) : '';
-  return linhas.filter((x) => (!cat || x._cat === cat) && (x.valor || 0) >= min && (!max || x.valor <= max) && (!qt || (x.quartos || 0) >= qt)
+  return linhas.filter((x) => !precoFora(x) && (!cat || x._cat === cat) && (x.valor || 0) >= min && (!max || x.valor <= max) && (!qt || (x.quartos || 0) >= qt)
     && (!tipo || sem(x.tipo).includes(tipo)) && (!part || x.anunciante_tipo === 'particular')
     && (!kc || x._cidade === kc) && (!kb || x._bairro === kb) && (!kr || (x._rua || '').includes(kr)));
 }
@@ -482,7 +515,7 @@ function busca(req) {
     const comAluguel = x.aluguel > 0, comValor = x.valor > 0;
     if (loc ? comAluguel : !comValor && comAluguel) linhas.push(paraLocacao(x)); else linhas.push(x);
   }
-  const prontos = linhas.map((x) => { const cat = categoria(x); return { ...x, area_util: area(x, cat), subtipo: subtipo(x, cat), vitrine: cat }; });
+  const prontos = linhas.map((x) => { const cat = categoria(x); return { ...x, area_util: area(x, cat), subtipo: subtipo(x, cat), vitrine: cat, _cat: cat }; }).filter((x) => !precoFora(x));
   const l = unicos(prontos);
   const nDe = (x) => Math.max(...[x, ...(x.iguais || [])].map((y) => (nota.get(y.id) || { n: 0 }).n));
   const motivoDe = (x) => { const v = [x, ...(x.iguais || [])].map((y) => nota.get(y.id)).filter(Boolean).sort((a, b) => b.n - a.n)[0]; return v ? v.motivo : ''; };

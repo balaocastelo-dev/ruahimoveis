@@ -184,6 +184,58 @@ global.fetch = async (url, op) => {
   assert.ok(!(await req('GET', '/api/mercado/busca?q=' + encodeURIComponent('palmeiras 77'))).j.imoveis.length, 'nem na busca da base');
   const lote = ok(await req('POST', '/api/imoveis/localizar-dono', { ids: [imId, sem.id] }), 'localizar vários pela carteira'); assert.equal(lote.ja, 1); assert.equal(lote.sem_endereco, 1);
 
+  // ---------- preços absurdos: só esconde na leitura (nada é apagado no banco) ----------
+  const antesAp = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos&min=0'), 'resumo aptos antes dos absurdos');
+  const antesCa = ok(await req('GET', '/api/mercado/resumo?cat=casas&min=0'), 'resumo casas antes');
+  const addAbs = (id, tipo, valor, area, aluguel) => run(`INSERT INTO fisguei_anuncios(fisgar_id,tipo,logradouro,numero,bairro,cidade,valor,aluguel,area_util,anunciante_tipo,status,fotos)
+    VALUES(?,?,?,?,?,'Campinas',?,?,?,'imobiliaria','novo',?)`, id, tipo, 'Rua Teste Absurdo', '1', 'Cambuí', valor, aluguel, area, JSON.stringify(['https://exemplo.com/f.jpg']));
+  addAbs('abs1', 'Apartamento', 435000000, 57, null); // typo de zeros
+  addAbs('abs2', 'Casa Padrão', 2147483647, 125, null); // overflow int32
+  addAbs('abs3', 'Casa Padrão', 639, 82, null);
+  addAbs('abs4', 'Apartamento', 20000, 37, null);
+  addAbs('abs5', 'Apartamento', 22000000, 365, null); // R$ 60 mil/m², typo
+  addAbs('abs6', 'Apartamento', null, 76, 930000); // venda no campo de aluguel
+  addAbs('abs7', 'Quitinete', null, 30, 270000);
+  addAbs('abs8', 'Galpão', 999999999, 1000, null); // sentinela
+  addAbs('ok1', 'Apartamento', 15500000, 711, null); // cobertura real no Cambuí: permanece
+  addAbs('ok2', 'Casa em Condomínio', 22300000, 3900, 125000); // Alphaville: permanece na venda e na locação
+  addAbs('ok3', 'Apartamento', 9000000, 317, 40000); // locação real de cobertura
+
+  const ap = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos&min=0'), 'resumo esconde aptos absurdos e mantém a cobertura');
+  assert.equal(ap.total, antesAp.total + 2, 'só entram 15,5 mi (711 m²) e 9 mi (317 m²)');
+  const listaAp = ok(await req('GET', '/api/mercado/lista?cat=apartamentos&min=0&ord=maior&lim=8'), 'lista de aptos bate com o resumo');
+  assert.equal(listaAp.total, ap.total);
+  assert.equal(listaAp.itens[0].valor, 15500000, 'maior preço é a cobertura real, não os 435 mi');
+  assert.ok(listaAp.itens.every((x) => x.valor >= 50000 && x.valor <= 50e6));
+
+  const cas = ok(await req('GET', '/api/mercado/resumo?cat=casas&min=0'), 'casas: esconde sentinela e R$ 639');
+  assert.equal(cas.total, antesCa.total + 1, 'só entra a casa de 22,3 mi');
+  const listaCa = ok(await req('GET', '/api/mercado/lista?cat=casas&min=0&ord=maior&lim=3'), 'lista de casas bate com o resumo');
+  assert.equal(listaCa.total, cas.total);
+  assert.equal(listaCa.itens[0].valor, 22300000);
+
+  const locAp = ok(await req('GET', '/api/mercado/resumo?cat=apartamentos&neg=locacao&min=0'), 'locação de apto esconde R$ 930 mil/mês');
+  const locLista = ok(await req('GET', '/api/mercado/lista?cat=apartamentos&neg=locacao&min=0&ord=maior'), 'lista de locação bate');
+  assert.equal(locLista.total, locAp.total);
+  assert.ok(locLista.itens.every((x) => x.valor <= 80000));
+  assert.ok(locLista.itens.some((x) => x.valor === 40000), 'aluguel de R$ 40 mil da cobertura permanece');
+
+  const locCa = ok(await req('GET', '/api/mercado/lista?cat=casas&neg=locacao&min=0&ord=maior'), 'locação de casa');
+  const locCaR = ok(await req('GET', '/api/mercado/resumo?cat=casas&neg=locacao&min=0'), 'resumo locação casa');
+  assert.equal(locCa.total, locCaR.total);
+  assert.ok(locCa.itens.some((x) => x.valor === 125000), 'aluguel de R$ 125 mil no Alphaville permanece');
+  assert.ok(locCa.itens.every((x) => x.valor <= 250000 && x.valor !== 270000), 'quitinete de R$ 270 mil/mês some');
+
+  const comR = ok(await req('GET', '/api/mercado/resumo?cat=comerciais&min=0'), 'galpão sentinela não entra nos comerciais');
+  const comL = ok(await req('GET', '/api/mercado/lista?cat=comerciais&min=0'), 'lista comerciais');
+  assert.equal(comR.total, comL.total);
+  assert.ok(!(comL.itens || []).some((x) => x.valor === 999999999));
+
+  const busc = ok(await req('GET', '/api/mercado/busca?q=' + encodeURIComponent('Teste Absurdo')), 'busca também esconde o absurdo');
+  assert.ok(!(busc.imoveis || []).some((x) => [435000000, 2147483647, 639, 20000, 22000000, 930000, 270000, 999999999].includes(x.valor)));
+  assert.ok((busc.imoveis || []).some((x) => x.valor === 15500000), 'a cobertura real aparece na busca');
+
+
   srv.close();
   console.log('\nMercado: tudo certo.');
   process.exit(0);
