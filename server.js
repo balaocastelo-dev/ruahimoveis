@@ -17,6 +17,21 @@ app.disable('x-powered-by');
 // IP real do visitante: atrás da Vercel (link online) ou de túnel local (cloudflared).
 app.set('trust proxy', process.env.VERCEL ? 1 : 'loopback');
 
+// Diagnóstico de velocidade: em /api, o cabeçalho Server-Timing diz quantas consultas ao banco a resposta fez e quanto
+// tempo elas levaram (só números; a tela do navegador mostra em Rede > Tempo). Só existe com o Postgres online.
+app.use('/api', (req, res, next) => {
+  const st = require('./src/db').stats;
+  if (!st) return next();
+  const n0 = st.n, m0 = st.ms, t0 = performance.now(), wh = res.writeHead;
+  res.writeHead = function (...a) {
+    try {
+      if (!res.headersSent) res.setHeader('Server-Timing', `db;dur=${Math.round(st.ms - m0)};desc="${st.n - n0} consultas", app;dur=${Math.round(performance.now() - t0)}`);
+    } catch { /* o diagnóstico nunca derruba a resposta */ }
+    return wh.apply(this, a);
+  };
+  next();
+});
+
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN'); // só a própria tela se embute (painel do lugar no escritório 3D); quem manda é o frame-ancestors da CSP

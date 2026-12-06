@@ -130,7 +130,8 @@ function carregaJs(src) {
 async function carrega(...nomes) {
   const lista = [];
   for (const n of nomes) for (const src of MODULOS[n] || []) if (!lista.includes(src)) lista.push(src);
-  for (const src of lista) await carregaJs(src);
+  // todos os arquivos baixam ao mesmo tempo; como entram com async=false, rodam na ordem da lista
+  await Promise.all(lista.map(carregaJs));
 }
 function modulosDaRota(p) {
   const a = p[0];
