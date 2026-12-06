@@ -220,6 +220,15 @@ function renova() {
     .catch((e) => console.error('[vitrines] releitura', e.message)).finally(() => { RENOVANDO = null; });
   return RENOVANDO;
 }
+// Primeira leitura no banco online: espera a leitura por trás (não trava as outras telas).
+async function pronta() {
+  if (!BASE && require('../db').PG) await renova();
+}
+function comBase(fn) {
+  return async (req, res, next) => {
+    try { await pronta(); await fn(req, res, next); } catch (e) { next(e); }
+  };
+}
 function baseVitrine(q) {
   const pega = () => (ehLoc(q) ? BASE.loc : BASE.linhas);
   if (BASE && Date.now() - BASE.em < BASE_MS) return pega();
@@ -254,7 +263,7 @@ function filtra(linhas, q, cat = catDe(q)) {
     && (!kc || x._cidade === kc) && (!kb || x._bairro === kb) && (!kr || (x._rua || '').includes(kr)));
 }
 
-r.get('/mercado/resumo', (req, res) => res.json(memo(req, () => resumo(req))));
+r.get('/mercado/resumo', comBase((req, res) => res.json(memo(req, () => resumo(req)))));
 function resumo(req) {
   const cat = catDe(req.query);
   const tudo = baseVitrine(req.query);
@@ -281,12 +290,12 @@ function resumo(req) {
     // a foto de capa de cada bairro só é buscada se pedirem (a tela nova não usa)
     bairros: req.query.sem_capas === '1' ? bairros.map(({ tops, ...g }) => g) : capas(bairros) };
 }
-r.get('/mercado/ruas', (req, res) => res.json(memo(req, () => {
+r.get('/mercado/ruas', comBase((req, res) => res.json(memo(req, () => {
   const k = G.chave(req.query.bairro || '');
   const l = unicos(naVitrine(filtra(baseVitrine(req.query), req.query).filter((x) => x._bairro === k), req.query));
   return capas(agrupa(l, 'logradouro', ruaChave).sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome)));
-})));
-r.get('/mercado/imoveis', (req, res) => {
+}))));
+r.get('/mercado/imoveis', comBase((req, res) => {
   const kb = G.chave(req.query.bairro || ''), kr = ruaChave(req.query.rua || '');
   let sel = filtra(baseVitrine(req.query), req.query);
   if (kb) sel = sel.filter((x) => x._bairro === kb);
@@ -300,7 +309,7 @@ r.get('/mercado/imoveis', (req, res) => {
   const l = unicos(naVitrine(ehLoc(req.query) ? cheios.map(paraLocacao) : cheios, req.query));
   l.sort((a, b) => (parseInt(a.numero, 10) || 0) - (parseInt(b.numero, 10) || 0) || (b.valor || 0) - (a.valor || 0));
   res.json(situacao(l.slice(0, 600).map(cartao)));
-});
+}));
 // ---------- lista da tela "Imóveis da região": cartões direto, por cidade, ordenados no servidor e em páginas ----------
 // Sem bairro nem rua: eles são só filtros opcionais. A ordenação roda sobre a base em memória (guardada por filtro);
 // só os cartões da página pedida buscam fotos e dados completos no banco.
@@ -308,16 +317,12 @@ const ORDENS = {
   recentes: [(x) => x.publicado_em || null, -1, true], menor: [(x) => x.valor || null, 1], maior: [(x) => x.valor || null, -1],
   area: [(x) => x.area_util || null, -1], m2: [(x) => (x.valor && x.area_util > 20 ? x.valor / x.area_util : null), 1], quartos: [(x) => x.quartos || null, -1],
 };
-function listaOrdenada(q) {
-  baseVitrine(q);
-  const ord = ORDENS[q.ord] ? q.ord : 'recentes';
-  const k = 'L|' + ['cat', 'neg', 'min', 'max', 'sub', 'quartos', 'particular', 'cidade', 'bairro', 'rua', 'tipo'].map((c) => `${c}=${q[c] ?? ''}`).join('&') + '|' + ord;
+function listaBase(q, ord) {
+  const k = 'L0|' + ['cat', 'neg', 'min', 'max', 'sub', 'quartos', 'particular', 'tipo'].map((c) => `${c}=${q[c] ?? ''}`).join('&') + '|' + ord;
   const m = BASE.memo; if (m.has(k)) return m.get(k);
   const [fn, dir, txt] = ORDENS[ord];
-  // junta os repetidos antes de filtrar cidade, bairro e rua (como o resumo faz): as contagens da tela e da lista batem
-  const kc = q.cidade ? G.chave(q.cidade) : '', kb = q.bairro ? G.chave(q.bairro) : '', kr = q.rua ? ruaChave(String(q.rua).slice(0, 80)) : '';
+  // junta os repetidos (como o resumo) e já deixa na ordem; cidade, bairro e rua filtram depois, reusando esta lista
   const l = unicos(naVitrine(filtra(baseVitrine(q), { ...q, cidade: '', bairro: '', rua: '' }), q))
-    .filter((x) => (!kc || x._cidade === kc) && (!kb || x._bairro === kb) && (!kr || (x._rua || '').includes(kr)))
     .map((x, i) => ({ x, i, v: fn(x) }))
     .sort((a, b) => {
       const fa = a.v === null, fb = b.v === null;
@@ -328,7 +333,17 @@ function listaOrdenada(q) {
   if (BASE_MS > 0) { if (m.size > 300) m.clear(); m.set(k, l); }
   return l;
 }
-r.get('/mercado/lista', (req, res) => {
+function listaOrdenada(q) {
+  baseVitrine(q);
+  const ord = ORDENS[q.ord] ? q.ord : 'recentes';
+  const k = 'L|' + ['cat', 'neg', 'min', 'max', 'sub', 'quartos', 'particular', 'cidade', 'bairro', 'rua', 'tipo'].map((c) => `${c}=${q[c] ?? ''}`).join('&') + '|' + ord;
+  const m = BASE.memo; if (m.has(k)) return m.get(k);
+  const kc = q.cidade ? G.chave(q.cidade) : '', kb = q.bairro ? G.chave(q.bairro) : '', kr = q.rua ? ruaChave(String(q.rua).slice(0, 80)) : '';
+  const l = listaBase(q, ord).filter((x) => (!kc || x._cidade === kc) && (!kb || x._bairro === kb) && (!kr || (x._rua || '').includes(kr)));
+  if (BASE_MS > 0) { if (m.size > 300) m.clear(); m.set(k, l); }
+  return l;
+}
+r.get('/mercado/lista', comBase((req, res) => {
   const off = Math.max(0, int(req.query.off || 0)), lim = Math.min(60, Math.max(1, int(req.query.lim || 24)));
   const ordenada = listaOrdenada(req.query), pag = ordenada.slice(off, off + lim);
   const ids = pag.flatMap((g) => (g.iguais || [g]).map((y) => y.id));
@@ -341,7 +356,7 @@ r.get('/mercado/lista', (req, res) => {
   const ordem = (g) => Math.min(...(g.iguais || [g]).map((y) => pos.has(y.id) ? pos.get(y.id) : 1e9));
   l.sort((a, b) => ordem(a) - ordem(b));
   res.json({ total: ordenada.length, off, itens: situacao(l.map(cartao)) });
-});
+}));
 // Em que pé está cada cartão: na carteira, buscando o dono no Fisgar, esperando escolha (prédio), sem resultado ou livre.
 function situacao(cards) {
   const fgIds = new Set(), opIds = new Set();
@@ -475,13 +490,13 @@ function busca(req) {
   const cards = situacao(l.slice(0, 60).map((x) => ({ ...cartao(x), motivo: motivoDe(x) })));
   return { q, total: l.length, imoveis: cards, carteira };
 }
-r.get('/mercado/busca', (req, res) => res.json(busca(req)));
+r.get('/mercado/busca', comBase((req, res) => res.json(busca(req))));
 
-r.get('/mercado/mapa', (req, res) => {
+r.get('/mercado/mapa', comBase((req, res) => {
   res.setHeader('Cache-Control', 'private, max-age=120');
   res.json(memo(req, () => unicos(naVitrine(filtra(baseVitrine(req.query), req.query).filter((x) => x.lat != null), req.query))
     .map((x) => [x.id, Math.round(x.lat * 1e5) / 1e5, Math.round(x.lon * 1e5) / 1e5, (ehLoc(req.query) ? Math.round((x.valor || 0) / 100) / 10 : Math.round((x.valor || 0) / 1000)), x.anunciante_tipo === 'particular' ? 1 : 0, `${x.subtipo || x.tipo || 'Imóvel'} · ${[x.logradouro, x.numero].filter(Boolean).join(', ')}`])));
-});
+}));
 
 // 3D da rua de um imóvel do Fisguei: o mesmo 3D dos condomínios, centrado no imóvel.
 r.get('/mercado/3d/:id', async (req, res) => {
@@ -537,7 +552,25 @@ module.exports = r;
 module.exports.unicos = unicos;
 module.exports.esqueceBase = esqueceBase;
 // deixa a base das vitrines pronta (aquecimento agendado): lê se ainda não tem e espera a releitura por trás terminar
-module.exports.aquece = async () => { baseVitrine({}); if (RENOVANDO) await RENOVANDO; };
+module.exports.aquece = async () => {
+  if (require('../db').PG) {
+    if (!BASE || Date.now() - BASE.em >= BASE_MS) await renova();
+  } else {
+    baseVitrine({});
+  }
+  if (!BASE) return;
+  // resumo e ordem da lista das quatro vitrines, no jeito em que a tela abre (primeiro clique)
+  for (const query of [
+    { cat: 'apartamentos', min: '0', sem_capas: '1' },
+    { cat: 'casas', min: '1000000', sem_capas: '1' },
+    { cat: 'terrenos', min: '1000000', sem_capas: '1' },
+    { cat: 'comerciais', min: '1000000', sem_capas: '1' },
+  ]) {
+    const req = { path: '/mercado/resumo', query };
+    memo(req, () => resumo(req));
+    listaOrdenada({ ...query, ord: 'recentes' });
+  }
+};
 module.exports.marcaGrupos = marcaGrupos;
 module.exports.categoria = categoria;
 module.exports.subtipo = subtipo;
