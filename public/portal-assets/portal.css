@@ -1021,7 +1021,6 @@ input[type=checkbox],input[type=radio]{width:22px;height:22px;accent-color:var(-
 .p-fale .p-contato{margin:0}
 @media (min-width:860px){
   .p-fale{padding:48px 20px 88px}
-  .p-fale-grade{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:48px}
-  .p-fale-cards{grid-template-columns:1fr 1fr}
-  .p-fale-card-zap{grid-column:1/-1}
+  .p-fale-grade{grid-template-columns:minmax(0,.92fr) minmax(0,1.2fr);gap:48px}
+  .p-fale-cards{grid-template-columns:1fr}
 }
