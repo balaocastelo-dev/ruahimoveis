@@ -9,7 +9,7 @@ Saída: o MP4 pronto para o YouTube.
 Ferramentas: ffmpeg (com libass) e edge-tts (voz neural pt-BR gratuita). Sem trilha: só a narração.
 Uso: python3 render.py trabalho.json saida.mp4
 """
-import asyncio, json, os, re, shutil, subprocess, sys, tempfile, urllib.request
+import asyncio, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -49,13 +49,15 @@ async def _tts(texto, voz, ritmo, destino):
 
 
 def tts(texto, voz, ritmo, destino):
-    for tentativa in range(3):
+    erro = 'arquivo de áudio vazio'
+    for tentativa in range(5):
         try:
             asyncio.run(_tts(texto, voz, ritmo, destino))
             if Path(destino).stat().st_size > 1000:
                 return destino
-        except Exception as e:  # rede instável: tenta de novo
+        except Exception as e:  # serviço instável ("No audio was received" no Actions): espera e tenta de novo
             erro = e
+        time.sleep(2 + 3 * tentativa)
     raise RuntimeError(f'edge-tts falhou: {erro}')
 
 
