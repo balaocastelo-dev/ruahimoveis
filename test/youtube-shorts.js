@@ -13,7 +13,7 @@ process.env.BAIRROS_CONTEUDO_URL = 'http://127.0.0.1:9/nada';
 delete process.env.DATABASE_URL; delete process.env.PORTAL_DEMONSTRACAO;
 for (const k of ['YOUTUBE_CLIENT_ID', 'YOUTUBE_CLIENT_SECRET', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) delete process.env[k];
 
-const { roteiro, recursos, ESTILOS } = require('../src/video/roteiro');
+const { roteiro, recursos, ESTILOS, capa, valorCurto } = require('../src/video/roteiro');
 
 // ================================================================== roteiro
 const casa = {
@@ -23,6 +23,28 @@ const casa = {
 };
 const ap = { codigo: 'AP9002', tipo: 'Apartamento', bairro: 'Cambuí', cidade: 'Campinas', quartos: 2, suites: 1, vagas: 1, area_util: 68, descricao: 'Apartamento com varanda e preparação para energia fotovoltaica.' };
 const vazio = { codigo: 'TE9003', tipo: 'Casa', cidade: 'Campinas', descricao: '' };
+
+// ================================================================== capa (primeiros 1,5 s e miniatura)
+{
+  assert.strictEqual(valorCurto(2500000), 'R$ 2,5 MILHÕES');
+  assert.strictEqual(valorCurto(1000000), 'R$ 1 MILHÃO');
+  assert.strictEqual(valorCurto(850000), 'R$ 850 MIL');
+  const c1 = capa(casa, { preco: casa.valor });
+  assert.strictEqual(c1.gancho, 'CASA DE R$ 5,9 MILHÕES EM VALINHOS?', 'bairro comprido: usa a cidade');
+  assert.strictEqual(c1.preco, 'R$ 5.900.000');
+  assert.strictEqual(capa(ap, { preco: 950000 }).gancho, 'APARTAMENTO DE R$ 950 MIL NO CAMBUÍ?');
+  assert.strictEqual(capa({ tipo: 'Cobertura', bairro: 'Centro', cidade: 'Campinas' }, { preco: 4500, locacao: true }).preco, 'R$ 4.500/mês');
+  assert.match(capa({ tipo: 'Cobertura', bairro: 'Centro', cidade: 'Campinas' }, { preco: 4500, locacao: true }).gancho, /PRA ALUGAR NO CENTRO\?$/);
+  // sem preço: outro gancho, escolhido pelo tipo; sem inventar valor
+  const semPreco = capa({ tipo: 'Cobertura', bairro: 'Cambuí', cidade: 'Campinas' });
+  assert.strictEqual(semPreco.gancho, 'VEJA ESSA COBERTURA');
+  assert.strictEqual(semPreco.preco, null);
+  assert.strictEqual(capa(ap).gancho, 'VEJA ESSE APARTAMENTO');
+  assert.strictEqual(capa({ tipo: 'Casa', cidade: 'Valinhos', descricao: 'com piscina' }).gancho, 'CASA COM PISCINA EM VALINHOS');
+  // nunca endereço nem telefone: o objeto da capa só tem estes campos
+  assert.deepStrictEqual(Object.keys(c1).sort(), ['bairro', 'cidade', 'gancho', 'preco', 'tipo']);
+  assert.ok(!JSON.stringify(c1).includes('Secreta') && !JSON.stringify(c1).includes('77'), 'sem endereço');
+}
 
 assert.strictEqual(recursos(ap).fotovoltaica, false, '"preparação para fotovoltaica" não é ter placas');
 assert.strictEqual(recursos(ap).piscina, false);

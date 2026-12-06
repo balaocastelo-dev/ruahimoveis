@@ -6,7 +6,7 @@
 //   documentario   documentário da natureza sobre o "habitat do rico"
 //
 // Só entram características que estão na ficha (quartos, suítes, vagas, áreas, bairro, cidade) ou escritas
-// na descrição do imóvel (piscina, churrasqueira, closet...). Nunca o endereço, nunca o preço, nunca o dono.
+// na descrição do imóvel (piscina, churrasqueira, closet...). Nunca o endereço nem o dono; o preço só na capa (função capa), igual ao do portal.
 // Cada cena tem a FALA (o que a voz lê; o domínio por extenso) e a LEGENDA (o que aparece na tela).
 const ESTILOS = ['faria-limer', 'sincerao', 'documentario'];
 const VOZES = { 'faria-limer': 'pt-BR-AntonioNeural', sincerao: 'pt-BR-FranciscaNeural', documentario: 'pt-BR-AntonioNeural' };
@@ -202,4 +202,49 @@ function roteiro(im, estilo, { site = 'house.corretordofuturo.app', link = null,
   return { estilo, nome: NOMES[estilo], voz: VOZES[estilo], ritmo: RITMO[estilo], cenas, titulo, descricao, tags, palavras: conta() };
 }
 
-module.exports = { ESTILOS, VOZES, NOMES, recursos, roteiro, MAX_PALAVRAS };
+// ------------------------------------------------------------------ a CAPA (primeiros ~1,5 s e miniatura)
+// Só campos da ficha: tipo, bairro, cidade, preço (o mesmo que o portal mostra). Nunca endereço, nunca telefone.
+const tipoBase = (tipo) => {
+  const t = semAcento(tipo);
+  if (/cobertura/.test(t)) return { nome: 'COBERTURA', esse: 'ESSA' };
+  if (/apartamento|apto|flat|studio|loft/.test(t)) return { nome: 'APARTAMENTO', esse: 'ESSE' };
+  if (/chacara|sitio|fazenda/.test(t)) return { nome: 'CHÁCARA', esse: 'ESSA' };
+  if (/terreno|lote/.test(t)) return { nome: 'TERRENO', esse: 'ESSE' };
+  if (/sobrado/.test(t)) return { nome: 'SOBRADO', esse: 'ESSE' };
+  if (/casa/.test(t)) return { nome: 'CASA', esse: 'ESSA' };
+  return { nome: 'IMÓVEL', esse: 'ESSE' };
+};
+/** "R$ 2,5 MILHÕES" / "R$ 850 MIL" (para o gancho; o valor exato vai na faixa de preço). */
+function valorCurto(v) {
+  const n = num(v);
+  if (!n) return null;
+  if (n >= 1e6) {
+    const m = Math.round((n / 1e6) * 100) / 100;
+    return `R$ ${String(m).replace('.', ',')} ${m === 1 ? 'MILHÃO' : 'MILHÕES'}`;
+  }
+  if (n >= 1000) return `R$ ${Math.round(n / 1000)} MIL`;
+  return `R$ ${n}`;
+}
+/**
+ * O texto da capa. `preco`: valor em reais (venda) ou aluguel mensal; null quando não há preço
+ * (ou quando o portal reserva o valor aos membros). `locacao`: o preço é aluguel.
+ */
+function capa(im, { preco = null, locacao = false } = {}) {
+  const t = tipoBase(im.tipo);
+  const bairro = String(im.bairro || '').trim(), cidade = String(im.cidade || '').trim();
+  const v = num(preco);
+  // bairro comprido não cabe no gancho: usa a cidade
+  const onde = bairro && bairro.length <= 16 ? noBairro(bairro) : cidade ? `em ${cidade}` : bairro ? noBairro(bairro) : '';
+  let gancho;
+  if (v && locacao) gancho = `${t.nome} PRA ALUGAR${onde ? ' ' + onde : ''}?`;
+  else if (v) gancho = `${t.nome} DE ${valorCurto(v)}${onde ? ' ' + onde : ''}?`;
+  else {
+    const r = recursos(im);
+    if (t.nome === 'CASA' && r.piscina && cidade) gancho = `CASA COM PISCINA EM ${cidade}`;
+    else gancho = `VEJA ${t.esse} ${t.nome}`;
+  }
+  const reais = v ? `R$ ${milhar(v)}${locacao ? '/mês' : ''}` : null;
+  return { gancho: gancho.toUpperCase(), preco: reais, bairro: bairro || null, cidade: cidade || null, tipo: t.nome };
+}
+
+module.exports = { ESTILOS, VOZES, NOMES, recursos, roteiro, MAX_PALAVRAS, capa, valorCurto };

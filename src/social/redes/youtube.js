@@ -13,7 +13,7 @@ const cfg = require('../../config');
 const { one, all, run, getConfig, setConfig } = require('../../db');
 const R = require('../redes');
 const tempo = require('../tempo');
-const { roteiro, ESTILOS, NOMES } = require('../../video/roteiro');
+const { capa: textoCapa, roteiro, ESTILOS, NOMES } = require('../../video/roteiro');
 
 const ESCOPO = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly'].join(' ');
 const PRIVACIDADES = ['public', 'unlisted', 'private'];
@@ -168,8 +168,14 @@ async function trabalho(v) {
   const tema = cfg.TEMA ? `${base}/temas/${cfg.TEMA}/logo-claro.png` : null;
   let cor = '#F4682B';
   try { cor = require('../arte').paleta().destaque || cor; } catch { /* cor padrão */ }
+  // capa: o mesmo preço que o portal mostra (venda ou aluguel); valor reservado aos membros não aparece
+  let reservado = false;
+  try { reservado = !!require('../../portal/paginas').reservado(im); } catch { /* sem a regra, não mostra preço por segurança */ reservado = true; }
+  const locacao = String(im.finalidade || '') === 'locacao';
+  const preco = reservado ? null : (locacao ? im.valor_locacao : im.valor) || null;
+  const capaTxt = { ...textoCapa(im, { preco, locacao }), foto: fotoUrl(capa) };
   return {
-    id: v.id, codigo: im.codigo, estilo: r.estilo, nome: r.nome, voz: r.voz, ritmo: r.ritmo, site, cor, logo_url: tema,
+    id: v.id, codigo: im.codigo, capa: capaTxt, estilo: r.estilo, nome: r.nome, voz: r.voz, ritmo: r.ritmo, site, cor, logo_url: tema,
     cabecalho: `${im.tipo || 'Imóvel'}${[im.bairro, im.cidade].filter(Boolean).length ? ` · ${[im.bairro, im.cidade].filter(Boolean).join(', ')}` : ''}`,
     cenas, youtube: { titulo: r.titulo, descricao: r.descricao, tags: r.tags, privacidade: ajustes().privacidade, categoria: '19' },
   };

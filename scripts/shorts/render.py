@@ -12,12 +12,17 @@ Uso: python3 render.py trabalho.json saida.mp4
 import asyncio, json, os, re, shutil, subprocess, sys, tempfile, urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import capa as capa_mod  # noqa: E402
+
 W, H, FPS = 1080, 1920, 30
 RAIZ = Path(__file__).resolve().parents[2]
 FONTES = RAIZ / 'src' / 'social' / 'fontes'
 MAX_SEG = 58.0      # o Short precisa ficar abaixo de 60 s
 MIN_SEG = 30.0
 XF = 0.45           # duração do cruzamento entre fotos
+CAPA_DUR = 1.5      # a capa de impacto fica 1,5 s na tela (mais 0,25 s de dissolução); a voz entra depois dela
+CAPA_FADE = 0.25
 
 
 def sh(*a, **k):
@@ -136,6 +141,31 @@ def render(trab, saida, pasta=None):
     voz, ritmo = trab.get('voz') or 'pt-BR-AntonioNeural', trab.get('ritmo') or '+5%'
     cenas = trab['cenas']
 
+    # 0) o selo da marca e a CAPA (se algo der errado aqui, o vídeo sai igual, só sem capa)
+    logo = None
+    if trab.get('logo_url'):
+        try:
+            arq = tmp / 'logo.png'
+            if not arq.exists():
+                baixar(trab['logo_url'], arq) if re.match(r'^https?://', trab['logo_url']) else shutil.copy(trab['logo_url'], arq)
+            logo = selo(arq, cor, tmp / 'selo.png')
+        except Exception as e:
+            print('sem logo:', e, file=sys.stderr)
+    cp = None
+    miniatura = None
+    if trab.get('capa') and trab['capa'].get('foto'):
+        try:
+            foto_capa = tmp / 'capa-foto.jpg'
+            if not foto_capa.exists():
+                f0 = trab['capa']['foto']
+                baixar(f0, foto_capa) if re.match(r'^https?://', f0) else shutil.copy(f0, foto_capa)
+            cp = capa_mod.vertical(trab['capa'], foto_capa, cor, tmp / 'capa', logo)
+            miniatura = capa_mod.miniatura(trab['capa'], foto_capa, cor, tmp / 'miniatura.jpg', logo)
+        except Exception as e:
+            cp = None
+            print('sem capa (o vídeo segue sem ela):', e, file=sys.stderr)
+    PRE = CAPA_DUR if cp else 0.35   # silêncio (com um "whoosh" leve na capa) antes da primeira fala
+
     # 1) a narração, cena a cena
     durs = []
     for i, c in enumerate(cenas):
@@ -144,12 +174,13 @@ def render(trab, saida, pasta=None):
             tts(c['fala'], voz, ritmo, a)
         durs.append(duracao(a))
     PAUSA = 0.28
-    total = sum(durs) + PAUSA * len(durs) + 0.6
+    fala_total = sum(durs) + PAUSA * len(durs)
+    limite = MAX_SEG - PRE - 0.5
     tempo = 1.0
-    if total > MAX_SEG:
-        tempo = min(1.18, total / MAX_SEG)  # fala um pouco mais rápido em vez de cortar o fecho
-    if total / tempo > MAX_SEG:
-        raise RuntimeError(f'roteiro longo demais ({total:.1f} s)')
+    if fala_total > limite:
+        tempo = min(1.18, fala_total / limite)  # fala um pouco mais rápido em vez de cortar o fecho
+    if fala_total / tempo > limite + 0.01:
+        raise RuntimeError(f'roteiro longo demais ({fala_total + PRE + 0.5:.1f} s)')
     durs = [d / tempo for d in durs]
     lista = tmp / 'falas.txt'
     with open(lista, 'w') as f:
@@ -166,9 +197,15 @@ def render(trab, saida, pasta=None):
         f.write("file 'silencio.wav'\n")
         for p in partes:
             f.write(f"file '{p.name}'\n")
-    sh('ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '0.35', tmp / 'silencio.wav')
+    if cp:
+        # "whoosh" curto e baixo na entrada da capa, depois silêncio até a primeira fala
+        sh('ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'anoisesrc=d=0.55:c=pink:r=48000:a=0.16',
+           '-af', f'highpass=f=500,lowpass=f=6000,afade=t=in:st=0:d=0.3,afade=t=out:st=0.3:d=0.25,aformat=channel_layouts=stereo,apad=whole_dur={PRE}',
+           '-t', PRE, '-ar', '48000', '-ac', '2', tmp / 'silencio.wav')
+    else:
+        sh('ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', PRE, tmp / 'silencio.wav')
     sh('ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lista, '-c', 'copy', tmp / 'narracao.wav')
-    inicio = [0.35]
+    inicio = [PRE]
     for i in range(len(cenas)):
         inicio.append(inicio[-1] + duracao(partes[i]))
     fim_audio = inicio[-1]
@@ -219,10 +256,11 @@ def render(trab, saida, pasta=None):
         '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     ]
     fade = r'{\fad(180,120)}'
+    t0 = PRE + 0.1 if cp else 0.2   # com capa, o selo e o título entram quando a capa sai
     if trab.get('nome'):
-        linhas.append(f"Dialogue: 2,{ass_tempo(0.2)},{ass_tempo(min(4.5, inicio[1]))},Tag,,0,0,0,,{fade}{ass_txt(trab['nome'].upper())}")
+        linhas.append(f"Dialogue: 2,{ass_tempo(t0)},{ass_tempo(min(t0 + 4.3, inicio[1]))},Tag,,0,0,0,,{fade}{ass_txt(trab['nome'].upper())}")
     if trab.get('cabecalho'):
-        linhas.append(f"Dialogue: 2,{ass_tempo(0.3)},{ass_tempo(min(4.5, inicio[1]))},Tit,,0,0,0,,{fade}{ass_txt(trab['cabecalho'])}")
+        linhas.append(f"Dialogue: 2,{ass_tempo(t0 + 0.1)},{ass_tempo(min(t0 + 4.3, inicio[1]))},Tit,,0,0,0,,{fade}{ass_txt(trab['cabecalho'])}")
     for i, c in enumerate(cenas):
         ini, fim = inicio[i], inicio[i + 1] - 0.05
         blocos = pedacos(c['legenda'])
@@ -238,16 +276,6 @@ def render(trab, saida, pasta=None):
     if trab.get('codigo'):
         linhas.append(f"Dialogue: 2,{ass_tempo(t_fim)},{ass_tempo(dur_total)},Cod,,0,0,0,,{fade}Código {ass_txt(trab['codigo'])}")
     (tmp / 'legenda.ass').write_text('\n'.join(linhas) + '\n', encoding='utf-8')
-
-    logo = None
-    if trab.get('logo_url'):
-        try:
-            arq = tmp / 'logo.png'
-            if not arq.exists():
-                baixar(trab['logo_url'], arq) if re.match(r'^https?://', trab['logo_url']) else shutil.copy(trab['logo_url'], arq)
-            logo = selo(arq, cor, tmp / 'selo.png')
-        except Exception as e:
-            print('sem logo:', e, file=sys.stderr)
 
     # 4) junta tudo: cruzamentos, legenda, selo, áudio normalizado
     ins, fil = [], []
@@ -265,16 +293,31 @@ def render(trab, saida, pasta=None):
     fil.append(f"{ult}trim=duration={dur_total:.3f},setpts=PTS-STARTPTS,ass='{ass_arq}':fontsdir='{fontes}'[comleg]")
     if logo:
         ins += ['-i', logo]
-        fil.append(f"[comleg][{n_in}:v]overlay=(W-w)/2:110[v]")
+        fil.append(f"[comleg][{n_in}:v]overlay=(W-w)/2:110[comlogo]")
         n_in += 1
     else:
-        fil.append('[comleg]null[v]')
+        fil.append('[comleg]null[comlogo]')
+    if cp:
+        # a capa por cima de tudo nos primeiros segundos: foto com leve zoom + gradiente/texto/selo, dissolvendo no fim
+        nc = int(round((CAPA_DUR + CAPA_FADE) * FPS))
+        ins += ['-i', cp['fundo'], '-i', cp['sobre']]
+        fil.append(f"[{n_in}:v]scale={W * 2}:{H * 2}:flags=lanczos,setsar=1,"
+                   f"zoompan=z='1+0.07*on/{nc}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d={nc}:s={W}x{H}:fps={FPS}[cz]")
+        fil.append(f"[cz][{n_in + 1}:v]overlay=0:0:eof_action=repeat,format=yuva420p,fade=t=out:st={CAPA_DUR}:d={CAPA_FADE}:alpha=1[capav]")
+        fil.append("[comlogo][capav]overlay=0:0:eof_action=pass,format=yuv420p[v]")
+        n_in += 2
+    else:
+        fil.append('[comlogo]null[v]')
     ins += ['-i', tmp / 'narracao.wav']
     fil.append(f"[{n_in}:a]loudnorm=I=-14:TP=-1.5:LRA=11,apad,atrim=duration={dur_total:.3f},afade=t=out:st={dur_total - 0.4:.3f}:d=0.4[a]")
     sh('ffmpeg', '-v', 'error', '-y', *ins, '-filter_complex', ';'.join(fil), '-map', '[v]', '-map', '[a]',
        '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-r', FPS,
        '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', '-t', f'{dur_total:.3f}', saida)
-    return {'arquivo': str(saida), 'segundos': round(duracao(saida), 2), 'tempo_fala': round(tempo, 3)}
+    out = {'arquivo': str(saida), 'segundos': round(duracao(saida), 2), 'tempo_fala': round(tempo, 3), 'capa': bool(cp)}
+    if miniatura:
+        out['miniatura'] = miniatura
+        out['capa_jpg'] = cp['jpg']
+    return out
 
 
 if __name__ == '__main__':
