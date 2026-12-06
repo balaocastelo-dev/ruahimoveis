@@ -35,6 +35,7 @@ function disponivel() {
   return {
     meta: !!(process.env.META_APP_ID && process.env.META_APP_SECRET),
     google: !!(cfg.GOOGLE_CLIENT_ID && cfg.GOOGLE_CLIENT_SECRET),
+    threads: require('./redes/threads').disponivel(),
     demonstracao: demonstracao(),
   };
 }
@@ -209,5 +210,6 @@ async function publicarGoogle(conta, { imagem, resumo, link }) {
 module.exports = {
   disponivel, contas, contaAtiva, ativar, salvarConta, cifra, decifra, confereEstado,
   linkMeta, retornoMeta, conectarComToken, publicarInstagram, publicarFacebook,
-  linkGoogle, retornoGoogle, publicarGoogle, retorno,
+  linkGoogle, retornoGoogle, publicarGoogle, retorno, estado,
+  publicarThreads: (...a) => require('./redes/threads').publicar(...a), textoThreads: (...a) => require('./redes/threads').texto(...a), // Threads: src/social/redes/threads.js
 };

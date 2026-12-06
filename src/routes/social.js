@@ -95,7 +95,7 @@ api.get('/social/posts/:id', async (req, res) => {
     story: P.arteUrl(p, 0, 'story', false),
     textos: P.textosDe(p),
     alt: (P.slidesDe(p)[0] || {}).alt || null,
-    previas: P.legendas(p, legenda, tags, v),
+    previas: ((L) => ({ ...L, threads: R.textoThreads(L.google, P.linkRastreado(p, 'threads')) }))(P.legendas(p, legenda, tags, v)),
     existe: !!v,
     cliques: all('SELECT rede, count(*) n FROM social_cliques WHERE post_id=? GROUP BY rede', p.id),
   });
@@ -251,6 +251,7 @@ api.put('/social/ajustes', gestor, (req, res) => {
 
 // ---------- contas
 api.get('/social/contas', (req, res) => res.json({ contas: R.contas({ todas: true }), disponivel: R.disponivel(), retorno: { meta: R.retorno('meta'), google: R.retorno('google') } }));
+require('../social/redes/threads').montarApi({ api, gestor }); // Threads (src/social/redes/threads.js)
 api.get('/social/conectar/:rede', gestor, (req, res) => {
   const d = R.disponivel();
   if (d.demonstracao) falha(400, 'Esta é uma imobiliária de demonstração: as contas de verdade não são ligadas aqui.');
@@ -297,9 +298,9 @@ publico.get('/social/arte/:id/:n.jpg', async (req, res) => {
 });
 
 // link rastreado: /r/123i (Instagram), /r/123f (Facebook), /r/123g (Google)
-const REDE = { i: 'instagram', f: 'facebook', g: 'google', l: 'links' };
+const REDE = { i: 'instagram', f: 'facebook', g: 'google', h: 'threads', l: 'links' };
 publico.get('/r/:cod', (req, res) => {
-  const m = String(req.params.cod).match(/^(\d{1,9})([ifgl]?)$/);
+  const m = String(req.params.cod).match(/^(\d{1,9})([ifglh]?)$/);
   const p = m && one('SELECT id, tipo, link FROM social_posts WHERE id=?', Number(m[1]));
   if (!p || !p.link || !p.link.startsWith('/')) return res.redirect(302, '/imoveis');
   const rede = REDE[m[2]] || 'redes';
@@ -327,6 +328,8 @@ publico.get('/links', async (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
   res.type('html').send(paginas.casca(req, { titulo: `${cfg.CLIENTE_NOME} nas redes · links`, descricao: `As publicações da ${cfg.CLIENTE_NOME} no Instagram e no Facebook, com o link de cada uma.`, caminho: '/links', corpo, classe: 'p-vitrine', semIndice: true }));
 });
+
+require('../social/redes/threads').montarPublico({ publico }); // Threads: retorno e avisos do app
 
 // volta do Facebook / Google ao conectar a conta (navegação comum, com a sessão do sistema)
 publico.get('/redes/retorno/:rede', async (req, res) => {

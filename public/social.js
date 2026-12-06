@@ -12,7 +12,8 @@ const RS_ST = {
   agendado: ['Agendado', 'info'], aguardando: ['Para aprovar', 'warn'], pausado: ['Pausado', ''], publicando: ['Publicando…', 'info'], publicado: ['Publicado', 'ok'],
   parcial: ['Saiu em parte', 'warn'], erro: ['Erro', 'bad'], pronto_manual: ['Pronto para postar', 'gold'], cancelado: ['Fora do calendário', ''],
 };
-const RS_REDE = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google' };
+const RS_REDE = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', threads: 'Threads' };
+const RS_LISTA = Object.keys(RS_REDE);
 const RS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const RS_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const rsPill = (s) => `<span class="pill ${(RS_ST[s] || ['', ''])[1]}">${esc((RS_ST[s] || [s])[0])}</span>`;
@@ -39,7 +40,7 @@ function rsAvisos(d) {
   const tem = (r) => contas.some((c) => c.rede === r);
   if (d.disponivel && d.disponivel.demonstracao) a.push('<div class="banner info"><b>Imobiliária de demonstração.</b> O calendário e as artes funcionam normalmente, mas nada é publicado em redes de verdade.</div>');
   else if (!contas.length) a.push(`<div class="banner warn"><b>Nenhuma rede conectada ainda.</b> Os posts continuam sendo gerados e, na hora marcada, ficam <b>prontos para postar</b> (artes para baixar e legenda para copiar). <a href="#/redes/contas">Conectar Instagram, Facebook e Google</a></div>`);
-  else { const falta = ['instagram', 'facebook', 'google'].filter((r) => !tem(r)); if (falta.length) a.push(`<div class="banner info">Falta conectar: ${falta.map((r) => RS_REDE[r]).join(', ')}. <a href="#/redes/contas">Contas</a></div>`); }
+  else { const falta = RS_LISTA.filter((r) => !tem(r)); if (falta.length) a.push(`<div class="banner info">Falta conectar: ${falta.map((r) => RS_REDE[r]).join(', ')}. <a href="#/redes/contas">Contas</a></div>`); }
   if (d.ajustes && d.ajustes.pausado) a.push('<div class="banner bad"><b>Publicações pausadas.</b> Nada sai até você retomar em <a href="#/redes/ajustes">Ajustes</a>.</div>');
   if (d.numeros.erros) a.push(`<div class="banner bad"><b>${d.numeros.erros}</b> publicação(ões) com erro nos últimos 7 dias. <a href="#/redes/fila">Ver</a></div>`);
   if (d.numeros.pronto_manual) a.push(`<div class="banner warn"><b>${d.numeros.pronto_manual}</b> post(s) pronto(s) para postar à mão. <a href="#/redes/fila">Baixar artes e copiar legendas</a></div>`);
@@ -109,8 +110,8 @@ async function rsAbrePost(id) {
     <label class="f">Legenda${p.editado ? ' <span class="pill info">editada pela equipe</span>' : ' <span class="muted small">(gerada a partir da página; o valor é conferido na hora de sair)</span>'}<textarea name="legenda" rows="8" ${podeEditar ? '' : 'readonly'}>${esc(p.legenda || '')}</textarea></label>
     <label class="f">Hashtags<input name="hashtags" value="${esc(p.hashtags || '')}" ${podeEditar ? '' : 'readonly'}></label>
     <div class="grid g2"><label class="f">Data e hora<input type="datetime-local" name="agendado_para" value="${esc(quando)}" ${podeEditar ? '' : 'readonly'}></label>
-    <fieldset class="f rs-redes"><legend>Onde sai</legend>${['instagram', 'facebook', 'google'].map((r) => `<label class="chk"><input type="checkbox" name="rede_${r}" ${p.redes.includes(r) ? 'checked' : ''} ${podeEditar ? '' : 'disabled'}> ${RS_REDE[r]}</label>`).join('')}</fieldset></div>
-    <details class="rs-prev"><summary>Como a legenda sai em cada rede</summary>${['instagram', 'facebook', 'google'].map((r) => `<div><b>${RS_REDE[r]}</b> <button type="button" class="btn sm" data-act="copiar" data-txt="${esc(p.previas[r])}">Copiar</button><pre>${esc(p.previas[r])}</pre></div>`).join('')}</details>
+    <fieldset class="f rs-redes"><legend>Onde sai</legend>${RS_LISTA.map((r) => `<label class="chk"><input type="checkbox" name="rede_${r}" ${p.redes.includes(r) ? 'checked' : ''} ${podeEditar ? '' : 'disabled'}> ${RS_REDE[r]}</label>`).join('')}</fieldset></div>
+    <details class="rs-prev"><summary>Como a legenda sai em cada rede</summary>${RS_LISTA.map((r) => `<div><b>${RS_REDE[r]}</b> <button type="button" class="btn sm" data-act="copiar" data-txt="${esc(p.previas[r])}">Copiar</button><pre>${esc(p.previas[r])}</pre></div>`).join('')}</details>
     <div class="row rs-acoes" style="flex-wrap:wrap">
       ${p.link ? `<a class="btn sm" href="${esc(p.link)}" target="_blank" rel="noopener">Abrir a página</a>` : ''}
       <button type="button" class="btn sm" data-act="copiar" data-txt="${esc(p.previas.instagram)}">Copiar legenda</button>
@@ -132,7 +133,7 @@ async function rsAbrePost(id) {
 const RS_ORIG = new Map();
 FORM['rs-post'] = async (f) => {
   const d = formJSON(f);
-  const redes = ['instagram', 'facebook', 'google'].filter((r) => d['rede_' + r]);
+  const redes = RS_LISTA.filter((r) => d['rede_' + r]);
   const b = { redes };
   const orig = RS_ORIG.get(+f.dataset.id);
   if (d.legenda !== orig.legenda) b.legenda = d.legenda;
@@ -176,7 +177,7 @@ async function rsProgramadas(qs) {
     <div style="flex:1;min-width:0"><div class="t"><b>${rsHora(p.agendado_para)}</b> · ${esc(p.titulo)}</div><div class="muted small"><span class="rs-leg-i ${RS_TIPO[p.tipo] ? RS_TIPO[p.tipo][1] : ''}">${esc((RS_TIPO[p.tipo] || [p.tipo])[0])}</span> ${rsRedesIcone(p)}${p.slides > 1 ? ` · ${p.slides} imagens` : ''}</div></div>${rsPill(p.status)}</div>`;
   const dias = Object.keys(porDia).sort();
   $('#main').innerHTML = `${rsTopo('programadas', null)}
-  <div class="banner info"><b>${total}</b> publicações programadas${d.calendario.total ? ` no calendário editorial, de ${rsDia(d.calendario.de)} a ${rsDia(d.calendario.ate)}/${String(d.calendario.ate).slice(0, 4)}` : ''}, todos os dias às 7h, 13h e 17h (horário de Brasília). ${['instagram', 'facebook', 'google'].map(conex).join(' ')}
+  <div class="banner info"><b>${total}</b> publicações programadas${d.calendario.total ? ` no calendário editorial, de ${rsDia(d.calendario.de)} a ${rsDia(d.calendario.ate)}/${String(d.calendario.ate).slice(0, 4)}` : ''}, todos os dias às 7h, 13h e 17h (horário de Brasília). ${RS_LISTA.map(conex).join(' ')}
     ${Object.values(d.conexao).some((c) => c !== 'conectada') ? '<br><span class="small">O envio para cada rede começa sozinho quando a conta dela for conectada em <a href="#/redes/contas">Contas conectadas</a>. Até lá, na hora marcada, o post fica <b>pronto para postar</b> (arte para baixar e legenda para copiar). Os textos do blog entram no ar sozinhos na data.</span>' : ''}</div>
   <div class="grid g4 rs-kpis">
     <div class="card kpi"><div class="n">${total}</div><div class="l">Programadas daqui para frente</div></div>
@@ -187,7 +188,7 @@ async function rsProgramadas(qs) {
   <div class="card rs-filtros"><div class="row" style="flex-wrap:wrap;gap:6px">
     <span class="muted small">Tipo:</span><a class="btn sm${!tipo ? ' pri' : ''}" href="${comFiltro('tipo', '')}">Todos</a>${Object.entries(RS_TIPO).filter(([k]) => tipoN[k]).map(([k, [t]]) => `<a class="btn sm${tipo === k ? ' pri' : ''}" href="${comFiltro('tipo', k)}">${esc(t)} <span class="muted">${tipoN[k]}</span></a>`).join('')}
   </div><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">
-    <span class="muted small">Rede:</span><a class="btn sm${!rede ? ' pri' : ''}" href="${comFiltro('rede', '')}">Todas</a>${['instagram', 'facebook', 'google'].map((r) => `<a class="btn sm${rede === r ? ' pri' : ''}" href="${comFiltro('rede', r)}">${RS_REDE[r]} <span class="muted">${d.porRede[r] || 0}</span></a>`).join('')}
+    <span class="muted small">Rede:</span><a class="btn sm${!rede ? ' pri' : ''}" href="${comFiltro('rede', '')}">Todas</a>${RS_LISTA.map((r) => `<a class="btn sm${rede === r ? ' pri' : ''}" href="${comFiltro('rede', r)}">${RS_REDE[r]} <span class="muted">${d.porRede[r] || 0}</span></a>`).join('')}
     <span class="sp"></span><span class="muted small">Situação:</span><a class="btn sm${!status ? ' pri' : ''}" href="${comFiltro('status', '')}">Todas</a>${d.porStatus.map((x) => `<a class="btn sm${status === x.status ? ' pri' : ''}" href="${comFiltro('status', x.status)}">${esc((RS_ST[x.status] || [x.status])[0])} <span class="muted">${x.n}</span></a>`).join('')}
   </div></div>
   <div class="row rs-nav"><a class="btn sm" href="${nav(-14)}" aria-label="Duas semanas antes">‹</a><h2>${rsDia(d.de)} a ${rsDia(d.ate)}</h2><a class="btn sm" href="${nav(14)}" aria-label="Duas semanas depois">›</a>
@@ -260,19 +261,23 @@ async function rsContas(qs) {
   ${disp.demonstracao ? '<div class="banner info">Imobiliária de demonstração: as contas de verdade não são ligadas aqui.</div>' : ''}
   <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:14px">
     ${veTudo() && !disp.demonstracao ? `<button class="btn pri" data-act="rs-conectar" data-rede="meta" ${disp.meta ? '' : 'disabled'}>Conectar com o Facebook (Instagram + Página)</button>
-    <button class="btn pri" data-act="rs-conectar" data-rede="google" ${disp.google ? '' : 'disabled'}>Conectar o Google Meu Negócio</button>` : ''}
+    <button class="btn pri" data-act="rs-conectar" data-rede="google" ${disp.google ? '' : 'disabled'}>Conectar o Google Meu Negócio</button>
+    <button class="btn pri" data-act="rs-conectar" data-rede="threads" ${disp.threads ? '' : 'disabled'}>Conectar o Threads</button>` : ''}
   </div>
   ${veTudo() && !disp.demonstracao ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Conectar com token (Facebook + Instagram)</h2><p class="muted small" style="margin:0 0 8px">Alternativa ao botão acima: cole o token de acesso de longa duração do usuário (ou da Página). O token fica cifrado e nunca é mostrado de novo.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-token" type="password" autocomplete="off" placeholder="Token de acesso" style="flex:1;min-width:240px"><button class="btn pri" data-act="rs-conectar-token">Conectar</button></div></div>` : ''}
   ${!disp.meta && !disp.demonstracao ? '<div class="banner warn">A conexão com Facebook e Instagram está sendo liberada pela Meta para a plataforma. Até lá, os posts ficam prontos para postar à mão.</div>' : ''}
   ${!disp.google && !disp.demonstracao ? '<div class="banner warn">A conexão com o Google Meu Negócio está sendo liberada pelo Google para a plataforma.</div>' : ''}
+  ${veTudo() && !disp.demonstracao ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Conectar o Threads com token</h2><p class="muted small" style="margin:0 0 8px">${disp.threads ? 'Alternativa ao botão "Conectar o Threads":' : 'Enquanto o botão não está liberado:'} cole o token do Threads gerado no app da Meta (conta de Testador do Threads). O token fica cifrado, nunca é mostrado de novo e é renovado sozinho. Ao conectar, o Threads entra nas publicações automáticas e os posts que já saíram ganham uma cópia, um por dia.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-token-threads" type="password" autocomplete="off" placeholder="Token do Threads" style="flex:1;min-width:240px"><button class="btn pri" data-act="rs-conectar-threads-token">Conectar</button></div></div>` : ''}
   <div class="grid g3">${bloco('instagram', 'Conta profissional (empresa ou criador) ligada à Página do Facebook. Os imóveis saem em carrossel, com a capa, as fotos e o convite para a visita.')}
   ${bloco('facebook', 'A Página da imobiliária. Sai o mesmo carrossel, com o link direto para a página do imóvel.')}
-  ${bloco('google', 'O perfil da imobiliária no Google (Meu Negócio). Sai a capa em formato do Google com o botão "Saiba mais".')}</div>
+  ${bloco('google', 'O perfil da imobiliária no Google (Meu Negócio). Sai a capa em formato do Google com o botão "Saiba mais".')}
+  ${bloco('threads', 'O perfil da imobiliária no Threads (@house.gestaoimobiliaria). Sai a foto (ou o carrossel) com um texto curto e o link do imóvel.')}</div>
   <div class="card" style="margin-top:16px"><h2>Link da bio do Instagram</h2><p class="muted small" style="margin:0 0 8px">No Instagram o link da legenda não abre. Coloque este endereço na bio: ele mostra as últimas publicações e cada uma leva à página certa, sem sair do site.</p>
     <div class="row"><span class="mono">${esc(location.origin)}/links</span><button class="btn sm" data-act="copiar" data-txt="${esc(location.origin)}/links">Copiar</button><a class="btn sm" href="/links" target="_blank" rel="noopener">Abrir</a></div></div>`;
 }
 ACT['rs-conectar'] = (el) => comBotao(el, async () => { const r = await api('GET', `/api/social/conectar/${el.dataset.rede}`); location.href = r.url; });
 ACT['rs-conectar-token'] = (el) => comBotao(el, async () => { const i = $('#rs-token'); const r = await api('POST', '/api/social/conectar-token', { token: i.value }); i.value = ''; location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota(); void r; });
+ACT['rs-conectar-threads-token'] = (el) => comBotao(el, async () => { const i = $('#rs-token-threads'); await api('POST', '/api/social/conectar-threads-token', { token: i.value }); i.value = ''; location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota(); });
 ACT['rs-conta-ativar'] = (el) => comBotao(el, async () => { await api('POST', `/api/social/contas/${el.dataset.id}/ativar`); rota(); });
 ACT['rs-conta-remover'] = (el) => { if (confirm('Remover esta conta? As publicações param de sair nela.')) comBotao(el, async () => { await api('DELETE', `/api/social/contas/${el.dataset.id}`); rota(); }); };
 
@@ -288,7 +293,7 @@ async function rsAjustes() {
     <label class="chk"><input type="radio" name="modo" value="automatico" ${a.modo === 'automatico' ? 'checked' : ''} ${ed ? '' : 'disabled'}> <span><b>Saem sozinhas</b> no horário marcado (você ainda pode mudar ou tirar qualquer post antes).</span></label>
     <label class="chk"><input type="radio" name="modo" value="aprovar" ${a.modo === 'aprovar' ? 'checked' : ''} ${ed ? '' : 'disabled'}> <span><b>Aprovar antes</b>: cada post espera o "Aprovar" (ou "Aprovar o mês") de um gestor.</span></label>
     <label class="chk"><input type="checkbox" name="pausado" ${a.pausado ? 'checked' : ''} ${ed ? '' : 'disabled'}> <span>Pausar tudo (nada sai até desmarcar)</span></label>
-    <fieldset class="f"><legend>Redes</legend>${['instagram', 'facebook', 'google'].map((r) => `<label class="chk"><input type="checkbox" name="rede_${r}" ${a.redes[r] ? 'checked' : ''} ${ed ? '' : 'disabled'}> ${RS_REDE[r]}</label>`).join('')}</fieldset>
+    <fieldset class="f"><legend>Redes</legend>${RS_LISTA.map((r) => `<label class="chk"><input type="checkbox" name="rede_${r}" ${a.redes[r] ? 'checked' : ''} ${ed ? '' : 'disabled'}> ${RS_REDE[r]}</label>`).join('')}</fieldset>
     <fieldset class="f"><legend>O que entra no calendário</legend>${[['imovel', 'Imóveis do portal'], ['blog', 'Textos do blog'], ['revista', 'Revista da semana'], ['bairro', 'Guias de bairro']].map(([k, t]) => `<label class="chk"><input type="checkbox" name="tipo_${k}" ${a.tipos[k] ? 'checked' : ''} ${ed ? '' : 'disabled'}> ${t}</label>`).join('')}</fieldset>
     ${ed ? '<div><button class="btn pri" type="submit">Salvar</button></div>' : '<p class="muted small">Só o administrativo e o gestor mudam os ajustes.</p>'}</form>
   <div class="card" style="align-content:start"><h2 style="margin:0 0 6px">Cadência do plano ${esc(c.nome)}</h2><p class="muted small" style="margin:0 0 10px">O ritmo vem do plano contratado. Para publicar mais, fale com o Corretor do Futuro sobre o plano Rede.</p>
@@ -305,7 +310,7 @@ FORM['rs-ajustes'] = async (f) => {
   const d = formJSON(f);
   await api('PUT', '/api/social/ajustes', {
     modo: (f.querySelector('input[name=modo]:checked') || {}).value, pausado: !!d.pausado,
-    redes: Object.fromEntries(['instagram', 'facebook', 'google'].map((r) => [r, !!d['rede_' + r]])),
+    redes: Object.fromEntries(RS_LISTA.map((r) => [r, !!d['rede_' + r]])),
     tipos: Object.fromEntries(['imovel', 'blog', 'revista', 'bairro'].map((t) => [t, !!d['tipo_' + t]])),
   });
   toast('Ajustes salvos'); rota();
