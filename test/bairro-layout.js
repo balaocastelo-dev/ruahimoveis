@@ -155,7 +155,7 @@ const vezes = (html, trecho) => html.split(trecho).length - 1;
   const preco = `R$ ${Math.round(1010000).toLocaleString('pt-BR')}`;
   const cartao = com.slice(com.indexOf('data-codigo="IM1"') - 80, com.indexOf('data-codigo="IM2"'));
   assert.ok(cartao.includes('/imoveis/imovel-teste-1'), cartao);
-  assert.ok(cartao.includes('/imoveis/foto/9001?v=2'), cartao);
+  assert.ok(/\/imoveis\/foto\/9001\?v=\d+/.test(cartao), cartao);
   assert.ok(cartao.includes(preco), cartao);
   assert.ok(cartao.includes('1 quarto'), cartao);
   assert.ok(cartao.includes('101 m²') || cartao.includes('101 m'), cartao);

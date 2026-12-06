@@ -9,6 +9,7 @@ const NOME = cfg.BLOG_NOME;
 // O nome da imobiliária vem da configuração: cliente (curto, a marca) e empresa (nome completo).
 // Lidos a cada página: uma legenda gravada que não cita a marca (ex.: "pela imobiliária inteligência") não entra.
 const pub = require('../catalogo-publico');
+const { enderecoEscritorio, htmlRodape } = require('../portal/endereco-escritorio');
 const { urlPublica, semFoto } = require('./capas');
 const clienteDe = () => pub.clienteVisivel();
 const empresaDe = () => pub.empresaVisivel();
@@ -134,8 +135,8 @@ ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('
 <main id="conteudo">${corpo}</main>
 ${formularioDeContato(req)}
 <footer class="rodape">
-  <div><p class="rodape-n">${require('../tema').logo(clienteDe(), 'rodape-logo')}${esc(empresaDe())}</p><p>Imobiliária de venda em Campinas, SP.${process.env.BLOG_CRECI ? ` CRECI ${esc(process.env.BLOG_CRECI)}.` : ''}</p></div>
-  <nav aria-label="${esc(clienteDe())}"><a href="/imoveis">Imóveis à venda</a><a href="#contato" data-motivo="duvida">Fale com a ${esc(clienteDe())}</a><a href="/blog/rss.xml">RSS</a><a href="/privacidade">Privacidade e seus dados</a><a href="/termos">Termos de uso</a></nav>
+  <div><p class="rodape-n">${require('../tema').logo(clienteDe(), 'rodape-logo')}${esc(empresaDe())}</p><p>Imobiliária de venda em Campinas, SP.${process.env.BLOG_CRECI ? ` CRECI ${esc(process.env.BLOG_CRECI)}.` : ''}</p>${htmlRodape(esc, 'rodape-end')}</div>
+  <nav aria-label="${esc(clienteDe())}"><a href="/imoveis">Imóveis à venda</a><a href="/fale-conosco">Fale Conosco</a><a href="#contato" data-motivo="duvida">Fale com a ${esc(clienteDe())}</a><a href="/blog/rss.xml">RSS</a><a href="/privacidade">Privacidade e seus dados</a><a href="/termos">Termos de uso</a></nav>
   <p class="rodape-p">Os textos deste blog são informativos e não substituem a orientação de arquiteto, engenheiro, advogado ou contador. Salvo indicação na legenda da capa, as capas são imagens ilustrativas geradas por IA.</p>
   ${require('../portal/marca-oportunidades').avisoRodape()}
 </footer>
@@ -167,7 +168,7 @@ ${resto.length ? `<section class="lista-art" aria-label="Mais textos">
 <div class="busca"><label for="busca">Procurar no blog</label><input id="busca" type="search" placeholder="Piscina, mármore, Sousas…" autocomplete="off"></div>
 <div class="grade">${resto.map((a) => cartao(a)).join('')}</div><p class="sem-resultado" hidden>Nada encontrado. Tente outra palavra.</p></section>` : ''}`;
   const base = urlBase(req);
-  const ld = [{ '@context': 'https://schema.org', '@type': 'Blog', name: NOME, description: descricao, url: `${base}/blog`, publisher: { '@type': 'RealEstateAgent', name: empresaDe(), url: SITE_CLIENTE || base, address: { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' } } }];
+  const ld = [{ '@context': 'https://schema.org', '@type': 'Blog', name: NOME, description: descricao, url: `${base}/blog`, publisher: { '@type': 'RealEstateAgent', name: empresaDe(), url: SITE_CLIENTE || base, address: (enderecoEscritorio() && enderecoEscritorio().postalAddress) || { '@type': 'PostalAddress', addressLocality: 'Campinas', addressRegion: 'SP', addressCountry: 'BR' } } }];
   const capaOg = primeiro && !semFoto(primeiro.capa) ? `${base}${urlPublica(primeiro.capa)}` : null;
   return casca(req, { titulo, descricao, caminho: cat ? `/blog/categoria/${cat.slug}` : '/blog', imagem: capaOg, ld, corpo, classe: 'inicio' });
 }
@@ -312,6 +313,8 @@ function llms(req, { imoveis = [], bairros = [], artigos = [] }) {
     if (r.cnpj) fatos.push(`- CNPJ: ${r.cnpj}`);
     if (r.telefone) fatos.push(`- WhatsApp comercial: ${String(r.telefone).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3')}`);
   }
+  const sede = enderecoEscritorio();
+  if (sede) fatos.push(`- Endereço do escritório: ${sede.texto}.`);
   linhas.push('## Sobre a empresa', '', `- [Sobre a ${clienteDe()}](${base}/sobre)`, `- [Fale Conosco](${base}/fale-conosco)`, ...fatos, ...(cidades.length ? [`- Cidades com imóveis à venda no portal: ${cidades.join(', ')}.`] : []), '- Os valores e as áreas de cada imóvel vêm da ficha cadastrada no sistema; confirme com o corretor antes de decidir.', '');
   if (imoveis.length) linhas.push('## Alto padrão', '', `- [${clienteDe()} Signature, imóveis de alto padrão](${base}/imoveis/signature)`, '');
   if (bairros.length) {

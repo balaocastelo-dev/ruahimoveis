@@ -96,6 +96,7 @@ console.log('   destaques:', edicao.destaques.map((d) => d.codigo).join(', '));
 const contato = contatoOficial();
 assert.ok(contato.telefoneFmt.includes('98375-1535'));
 assert.ok(!String(contato.telefoneFmt).includes('88887777'));
+assert.ok(contato.endereco && contato.endereco.includes('13049-900') && contato.endereco.includes('Sala 220'));
 console.log('ok · contato oficial da HOUSE');
 
 const buffersFotos = new Map();
@@ -121,6 +122,7 @@ for (let i = 1001; i <= fid; i++) buffersFotos.set(String(i), jpg);
   assert.ok(/Revista/i.test(corpo) && /dezembro de 2026/i.test(corpo));
   assert.ok(/House Gestão Imobiliária/.test(corpo));
   assert.ok(/47917-J/.test(corpo) && /98375-1535/.test(corpo));
+  assert.ok(/Ant[oô]nio\s+Artioli/.test(corpo) && /Sala 220/.test(corpo) && /13049-900/.test(corpo));
   assert.ok(edicao.destaques.every((d) => corpo.includes(d.codigo)));
   assert.ok(/house\.corretordofuturo\.app\/imoveis\//.test(corpo));
   assert.ok(!/Rua Secreta/.test(corpo) && !/88887777/.test(corpo));

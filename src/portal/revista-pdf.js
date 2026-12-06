@@ -2,7 +2,7 @@
 //
 // Prefere o PDF pré-gerado no Vercel Blob (cron diário). Se ainda não existir,
 // gera na hora e guarda em cache. Fotos vêm do Blob (PR #47), nunca do ProLiant.
-// Só o contato oficial da imobiliária. Sem telefone de proprietário e sem endereço.
+// Só o contato oficial da imobiliária. Sem telefone de proprietário. Sem endereço de imóvel; o endereço, quando entra, é só o do escritório.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,6 +18,7 @@ const fonte = require('./fonte');
 const { urlFotoExterna } = require('./fotos-origem');
 const { montarEdicao, idsFotos, N_DESTAQUES, N_SIMPLES, FOTOS_MIN, FOTOS_DESTAQUE, PAGINAS_EDICAO } = require('./revista');
 const { empresaVisivel } = require('../catalogo-publico');
+const { enderecoEscritorio } = require('./endereco-escritorio');
 
 const A4 = [595.28, 841.89];
 const M = 38;
@@ -45,6 +46,7 @@ function contatoOficial() {
   const r = tenant.rodape() || {};
   const tel = r.telefone || cfg.WHATSAPP_CLIENTE || '';
   const dig = String(tel).replace(/\D/g, '').replace(/^55/, '');
+  const sede = enderecoEscritorio();
   return {
     nome: r.modo === 'configurado' ? (r.nome || empresaVisivel()) : empresaVisivel(),
     creci: r.creci || process.env.BLOG_CRECI || '',
@@ -53,6 +55,8 @@ function contatoOficial() {
     telefoneFmt: tel ? fmtTel(tel) : '',
     whatsapp: dig ? `https://wa.me/55${dig}` : null,
     site: urlPublica(),
+    endereco: sede ? sede.texto : '',
+    enderecoLinhas: sede ? [sede.linha1, sede.linha2, sede.linha3] : [],
   };
 }
 function registrarFontes(doc) {
@@ -582,6 +586,8 @@ function paginaContracapa(doc, estado, fontes, logo, qrSite, qrZap, contato) {
   if (contato.creci) linhas.push(`CRECI ${contato.creci}`);
   if (contato.cnpj) linhas.push(`CNPJ ${contato.cnpj}`);
   if (contato.telefoneFmt) linhas.push(contato.telefoneFmt);
+  if (contato.enderecoLinhas && contato.enderecoLinhas.length) linhas.push(...contato.enderecoLinhas);
+  else if (contato.endereco) linhas.push(contato.endereco);
   if (contato.site) linhas.push(contato.site.replace(/^https:\/\//, ''));
   doc.fillColor(GRAFITE).font(fontes.texto).fontSize(11)
     .text(linhas.join('\n'), M, y, { width: inner * 0.58, lineGap: 4 });
@@ -590,7 +596,7 @@ function paginaContracapa(doc, estado, fontes, logo, qrSite, qrZap, contato) {
     .text('Imobiliária de venda e locação em Campinas e região.', M, y, { width: inner * 0.7 });
   y = doc.y + 16;
   doc.fillColor(PEDRA).font(fontes.texto).fontSize(8.5)
-    .text('Valores, áreas e condições conferidos na ficha do imóvel e sujeitos a alteração; confirme com o corretor antes de qualquer decisão. O endereço exato é informado pelo corretor. Esta revista não publica telefone de proprietário.', M, y, { width: inner * 0.7, lineGap: 2 });
+    .text('Valores, áreas e condições conferidos na ficha do imóvel e sujeitos a alteração; confirme com o corretor antes de qualquer decisão. O endereço exato dos imóveis é informado pelo corretor. Esta revista não publica telefone de proprietário.', M, y, { width: inner * 0.7, lineGap: 2 });
   const qx = A4[0] - M - 86;
   if (qrSite) {
     try { doc.image(qrSite, qx, 16 + CAB + 80, { fit: [80, 80] }); } catch { /* */ }
