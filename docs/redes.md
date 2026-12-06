@@ -84,7 +84,7 @@ Endereço público assinado: `/social/arte/<id>/<n>.jpg?f=feed|google&v=<versão
 
 ## Visibilidade e retorno
 
-- Link rastreado `/r/<id><i|f|g|h|p|l>`: conta o clique (`social_cliques`), guarda a origem por 30 dias e leva à página com UTM.
+- Link rastreado `/r/<id><i|f|g|h|n|p|l>`: conta o clique (`social_cliques`), guarda a origem por 30 dias e leva à página com UTM.
   O cliente que pedir visita no portal entra no CRM como "Portal <cliente> · redes (Instagram/Facebook/Google/link na bio)".
 - **Link na bio**: `/links` mostra as últimas publicações, cada uma levando à página certa (o visitante não sai do site).
 - Painel do gestor: posts nas redes no mês e contas conectadas de cada imobiliária.
