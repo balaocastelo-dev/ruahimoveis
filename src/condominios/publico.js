@@ -75,6 +75,8 @@ function html(res, corpo, status = 200) {
 
 async function pagina(req, c) {
   const noAr = (await fonte.noAr().catch(() => [])).filter((x) => x.imovel.origem !== 'radar-demo' && x.imovel.condominio && G.chave(x.imovel.condominio) === G.chave(c.nome));
+  // a carteira ainda não tem condominio_id: entram também os imóveis que o índice ligou (ponto a até 80 m + nome citado)
+  for (const x of await require('./indice').imoveisDoCondominio(c)) if (!noAr.some((y) => y.imovel.codigo === x.imovel.codigo)) noAr.push(x);
   const ft = filtroTipoSql('tipo');
   const textos = [c.lazer, ...all(`SELECT descricao FROM imoveis WHERE condominio_id=? AND status='publicado'${ft.sql}`, c.id, ...ft.params).map((i) => i.descricao)].filter(Boolean).join(' ');
   const lazer = LAZER.filter(([, re]) => re.test(textos)).map(([n]) => n);
@@ -125,8 +127,10 @@ function indice(req, res, next) {
   // Com a rota folgada do Express, /condominios e /condominios/ caem no mesmo lugar: a barra volta para o endereço limpo.
   const caminho = req.originalUrl.split('?')[0];
   if (caminho.length > 1 && caminho.endsWith('/')) return res.redirect(301, caminho.replace(/\/+$/, ''));
-  try { html(res, paginaLista(req, listarPublicos())); }
-  catch (e) { next(e); }
+  // índice novo (foto, busca, condomínios com imóveis, A–Z) em ./indice.js; se ele falhar, a lista simples de antes segura a página
+  require('./indice').indiceHtml(req)
+    .then((corpo) => html(res, corpo))
+    .catch((e) => { console.error('[condominios] índice novo falhou, uso a lista simples:', e && e.message); try { html(res, paginaLista(req, listarPublicos())); } catch (e2) { next(e2); } });
 }
 router.get(['/condominios', '/condominios/'], indice);
 router.get('/condominios/:slug', async (req, res, next) => {
