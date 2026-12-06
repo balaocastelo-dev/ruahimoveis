@@ -1,0 +1,51 @@
+# Robô dos YouTube Shorts. Não roda no pull request: só no horário e quando alguém dispara à mão.
+# Ele pega a fila no sistema (/social-video/fila), monta o vídeo com ffmpeg + voz edge-tts e envia ao canal.
+# Por que aqui e não na Vercel: montar 1 Short leva 1 a 3 minutos de CPU e precisa do ffmpeg; a função
+# da Vercel tem limite de tempo/memória e não tem ffmpeg. O repositório é público: minutos grátis.
+#
+# Segredo (Settings → Secrets → Actions): YOUTUBE_ROBO_TOKEN (config youtube_robo_token do sistema).
+# Sem o segredo, ou com o YouTube desligado no painel, o job avisa e sai sem fazer nada.
+#
+# A cada 2 horas, de 08:20 às 20:20 em São Paulo (11:20–23:20 UTC).
+name: YouTube Shorts
+
+on:
+  schedule:
+    - cron: '20 11-23/2 * * *'
+  workflow_dispatch:
+    inputs:
+      so_montar:
+        description: 'Só montar (não enviar ao YouTube)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: youtube-shorts
+  cancel-in-progress: false
+
+jobs:
+  shorts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Segredo presente?
+        id: s
+        env:
+          T: ${{ secrets.YOUTUBE_ROBO_TOKEN }}
+        run: |
+          if [ -z "$T" ]; then echo "Segredo YOUTUBE_ROBO_TOKEN ausente. Nada foi feito."; echo "ok=0" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.s.outputs.ok == '1'
+      - name: ffmpeg e edge-tts
+        if: steps.s.outputs.ok == '1'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install --quiet edge-tts==7.3.1 pillow
+      - name: Montar e publicar
+        if: steps.s.outputs.ok == '1'
+        env:
+          SHORTS_SITE: https://house.corretordofuturo.app
+          YOUTUBE_ROBO_TOKEN: ${{ secrets.YOUTUBE_ROBO_TOKEN }}
+          SHORTS_MAX: '2'
+          SHORTS_SO_MONTAR: ${{ inputs.so_montar && '1' || '0' }}
+        run: python3 scripts/shorts/worker.py

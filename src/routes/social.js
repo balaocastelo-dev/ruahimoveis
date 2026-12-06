@@ -374,7 +374,10 @@ publico.post('/social-ciclo', async (req, res) => {
   const token = getConfig('social_ciclo_token');
   const veio = String(req.headers['x-social-ciclo'] || '');
   if (!token || veio.length !== token.length || !crypto.timingSafeEqual(Buffer.from(veio), Buffer.from(token))) return res.status(401).json({ erro: 'não autorizado' });
-  res.json(await P.ciclo());
+  const r = await P.ciclo();
+  // YouTube Shorts: só põe imóveis na fila (o vídeo é montado fora da Vercel, pelo robô do GitHub)
+  try { r.youtube = (await require('../social/redes/youtube').ciclo()).youtube; } catch (e) { r.youtube = `erro: ${e.message}`; }
+  res.json(r);
 });
 
 module.exports = { api, publico, ESTADOS };
