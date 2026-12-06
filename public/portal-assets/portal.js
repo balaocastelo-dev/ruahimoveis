@@ -314,3 +314,19 @@
   tique();
   var relogio = setInterval(tique, 1000);
 })();
+// Abertura em faixas: "Mostrar mais" revela mais 12 cartões da faixa (todos já estão no HTML, escondidos).
+(function () {
+  'use strict';
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-faixa-mais]');
+    if (!b) return;
+    var faixa = b.closest('.v-faixa');
+    if (!faixa) return;
+    var passo = parseInt(b.getAttribute('data-faixa-mais'), 10) || 12;
+    var escondidos = faixa.querySelectorAll('.v-extra[hidden]');
+    for (var i = 0; i < escondidos.length && i < passo; i++) escondidos[i].hidden = false;
+    var resta = faixa.querySelectorAll('.v-extra[hidden]').length;
+    if (!resta) { b.hidden = true; return; }
+    b.textContent = 'Mostrar mais ' + Math.min(passo, resta);
+  });
+})();

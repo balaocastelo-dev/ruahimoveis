@@ -83,11 +83,11 @@ function whatsapp(im, mensagem) {
 
 /** Os grupos de tipo do filtro. */
 const GRUPOS = [
-  { slug: 'apartamento', nome: 'Apartamentos', tipos: ['Apartamento', 'Cobertura', 'Flat', 'Studio', 'Kitnet'] },
+  { slug: 'apartamento', nome: 'Apartamentos', tipos: ['Apartamento', 'Cobertura', 'Flat', 'Studio', 'Kitnet', 'Loft'] },
   { slug: 'casa', nome: 'Casas', tipos: ['Casa', 'Casa em condomínio', 'Sobrado'] },
-  { slug: 'terreno', nome: 'Terrenos', tipos: ['Terreno'] },
+  { slug: 'terreno', nome: 'Terrenos', tipos: ['Terreno', 'Terreno em condomínio', 'Área'] },
   { slug: 'rural', nome: 'Chácaras e sítios', tipos: ['Chácara', 'Sítio', 'Fazenda'] },
-  { slug: 'comercial', nome: 'Comerciais', tipos: ['Sala comercial', 'Loja', 'Galpão', 'Prédio', 'Hotel', 'Ponto comercial'] },
+  { slug: 'comercial', nome: 'Comerciais', tipos: ['Sala comercial', 'Loja', 'Galpão', 'Salão', 'Prédio', 'Hotel', 'Ponto comercial'] },
 ];
 const grupoDo = (tipo) => GRUPOS.find((g) => g.tipos.includes(tipo)) || null;
 const residencial = (tipo) => ['apartamento', 'casa', 'rural'].includes((grupoDo(tipo) || {}).slug);
@@ -348,6 +348,15 @@ function paginaVitrine(req, lista, guiaDoBairro = null, caixa = {}, doBlog = [],
   const grupo = GRUPOS.find((g) => g.slug === q.tipo);
   const titulo = grupo ? `${grupo.nome} à venda${q.bairro ? ` no ${q.bairro}` : ''} · ${CLIENTE}` : q.bairro ? `Imóveis à venda no ${q.bairro} · ${CLIENTE}` : `Imóveis à venda em Campinas e região · ${CLIENTE}`;
 
+  // Abertura em 4 faixas (Casas, Apartamentos, Comerciais, Terrenos): só sem busca, sem filtro, sem
+  // ordem escolhida, na primeira página e na venda. Com qualquer filtro a lista paginada de sempre continua.
+  const emFaixas = !filtrado && !q.ordem && !q.pagina && q.negocio !== 'locacao';
+  let faixas = [];
+  if (emFaixas) {
+    // Se algo der errado na escolha das faixas, a abertura volta à lista de sempre em vez de cair.
+    try { faixas = require('./faixas').faixas(lista, GRUPOS, reservado).filter((f) => f.itens.length); } catch (e) { console.error('[portal] faixas da abertura:', e && e.message); }
+  }
+
   // O corpo da pagina inicial mora em ./vitrine.js: era texto demais para ficar
   // legivel no meio deste arquivo.
   const corpo = require('./vitrine').corpo({
@@ -356,7 +365,7 @@ function paginaVitrine(req, lista, guiaDoBairro = null, caixa = {}, doBlog = [],
       total: caixa.total || 0, financiam: caixa.financiam || 0,
       semPrazo: caixa.semPrazo || 0, maiorDesconto: caixa.maiorDesconto || 0, safra: caixa.safra || null,
     },
-    fundo: FUNDO, doBlog, proprios: lista.length,
+    fundo: FUNDO, doBlog, proprios: lista.length, faixas,
     negocio: q.negocio === 'locacao' ? 'locacao' : 'venda',
     conhece: cidade.conhece || {}, bairrosGuia: cidade.bairrosGuia || [], alemDaCasa: cidade.alemDaCasa || null,
     achados, daPagina, paginas, pagina, filtrado, guiaDoBairro, q,
@@ -368,11 +377,13 @@ function paginaVitrine(req, lista, guiaDoBairro = null, caixa = {}, doBlog = [],
   });
 
   const base = urlBase(req);
+  // Nas faixas, a lista que o Google lê é a dos imóveis escolhidos (faixa por faixa); senão, a da página.
+  const noLd = faixas.length ? faixas.flatMap((f) => f.itens) : daPagina;
   const ld = [{
-    '@context': 'https://schema.org', '@type': 'ItemList', name: titulo, numberOfItems: achados.length,
-    itemListElement: daPagina.map((x, i) => ({ '@type': 'ListItem', position: (pagina - 1) * POR_PAGINA + i + 1, url: `${base}/imoveis/${x.pagina.slug}`, name: x.pagina.titulo })),
+    '@context': 'https://schema.org', '@type': 'ItemList', name: titulo, numberOfItems: faixas.length ? noLd.length : achados.length,
+    itemListElement: noLd.map((x, i) => ({ '@type': 'ListItem', position: (faixas.length ? 0 : (pagina - 1) * POR_PAGINA) + i + 1, url: `${base}/imoveis/${x.pagina.slug}`, name: x.pagina.titulo })),
   }];
-  const capaOg = daPagina[0] ? og.metaFotoPortal(daPagina[0].pagina.capa.foto) : {};
+  const capaOg = noLd[0] ? og.metaFotoPortal(noLd[0].pagina.capa.foto) : {};
   const extraHead = FUNDO && FUNDO.src && String(FUNDO.src).startsWith('/temas/') ? `<link rel="preload" as="image" href="${esc(FUNDO.src)}" imagesrcset="${esc(FUNDO.srcsetJpeg || FUNDO.srcset || '')}" imagesizes="100vw" fetchpriority="high">` : '';
   return casca(req, {
     titulo, descricao: somenteApartamentos()
