@@ -5,6 +5,8 @@
 //   /imoveis/foto/<id>          foto de imóvel à venda
 //   /imoveis/dados.json         a ficha e as fotos de cada imóvel à venda, para a rotina que escreve as páginas
 //   POST /api/publico/portal/interesse   "Tenho interesse" / "Agendar visita" → lead no CRM
+//   POST /api/publico/portal/contato     formulário de /fale-conosco → lead no CRM
+//   /fale-conosco  /contato             página pública de contato da imobiliária
 const express = require('express');
 const { one, all, run, audit } = require('../db');
 const { txt } = require('../util');
@@ -222,6 +224,15 @@ router.get('/sobre', async (req, res, next) => {
     html(res, require('../portal/sobre').paginaSobre(req, { imoveis: sem, bairros: bairros || [], artigos: tenant.semCaixa(artigos || []) }));
   } catch (e) { next(e); }
 });
+// /fale-conosco (e /contato, o mesmo conteúdo com canônico em /fale-conosco): contatos oficiais e formulário de lead.
+function paginaContato(req, res, next) {
+  fonte.noAr().then((imoveis) => {
+    const sem = (imoveis || []).filter((x) => !(x.imovel && x.imovel.origem === 'radar-demo'));
+    html(res, require('../portal/fale-conosco').paginaFaleConosco(req, { imoveis: sem }));
+  }).catch(next);
+}
+router.get('/fale-conosco', paginaContato);
+router.get('/contato', paginaContato);
 router.get('/privacidade', (req, res) => html(res, paginaLegal(req, 'privacidade')));
 router.get('/termos', (req, res) => html(res, paginaLegal(req, 'termos')));
 router.post('/privacidade/pedido', express.urlencoded({ extended: false, limit: '20kb' }), (req, res) => {
@@ -362,6 +373,37 @@ function interesseCondominio(req, res, b) {
   audit(null, 'portal_interesse_condominio', `${c.nome} · lead ${leadId}`);
   res.json({ ok: true });
 }
+
+// Formulário da página Fale Conosco (sem imóvel): vira lead no CRM, com o interesse escolhido.
+const INTERESSE_FALE = { comprar: 'Quer comprar um imóvel', alugar: 'Quer alugar um imóvel', vender: 'Quer vender ou anunciar o imóvel', outro: 'Outro assunto' };
+api.post('/contato', (req, res) => {
+  const b = req.body || {};
+  if (b.empresa) return res.json({ ok: true });
+  if (limite(req, 6)) return res.status(429).json({ erro: 'Muitos envios seguidos. Aguarde alguns minutos ou fale pelo WhatsApp.' });
+  const d = contato(b);
+  if (d.erro) return res.status(400).json({ erro: d.erro });
+  const interesse = INTERESSE_FALE[String(b.interesse || '')] || null;
+  if (!interesse) return res.status(400).json({ erro: 'Escolha o que você procura: comprar, alugar, vender ou outro assunto.' });
+  const linhas = [
+    `${interesse} — contato pela página Fale Conosco (/fale-conosco).`,
+    d.mensagem ? `Mensagem: ${d.mensagem}` : '',
+    d.email ? `E-mail: ${d.email}` : '',
+  ].filter(Boolean).join('\n');
+  const existente = one('SELECT * FROM leads WHERE telefone=?', d.tel);
+  const redes = redesOrigem(req);
+  const origem = redes ? `${ORIGEM_PORTAL} · Fale Conosco · redes (${redes.rede})` : `${ORIGEM_PORTAL} · Fale Conosco`;
+  let leadId;
+  if (existente) {
+    leadId = existente.id;
+    run(`UPDATE leads SET ultimo_contato=datetime('now','localtime'), temperatura='quente', email=coalesce(email,?) WHERE id=?`, d.email, leadId);
+  } else {
+    leadId = Number(run(`INSERT INTO leads(nome,telefone,email,origem,etapa,temperatura,busca,ultimo_contato) VALUES(?,?,?,?,?,?,?,datetime('now','localtime'))`,
+      d.nome, d.tel, d.email, origem, 'novo', 'quente', interesse).lastInsertRowid);
+  }
+  run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', leadId, 'portal', redes ? `${linhas}\nChegou pela publicação #${redes.post} no ${redes.rede}.` : linhas, null);
+  audit(null, 'portal_fale_conosco', `lead ${leadId}${existente ? ' (já existia)' : ''} · ${interesse}`);
+  res.json({ ok: true });
+});
 
 
 // ------------------------------------------------- Oportunidades Caixa (publico)

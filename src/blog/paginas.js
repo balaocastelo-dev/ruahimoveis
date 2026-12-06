@@ -250,6 +250,7 @@ function sitemap(req, artigos, imoveis = [], bairros = []) {
     `<url><loc>${esc(base)}/imoveis</loc>${lm(ultimoImovel)}</url>`,
     ...(imoveis.length ? [`<url><loc>${esc(base)}/imoveis/signature</loc>${lm(ultimoImovel)}</url>`] : []),
     `<url><loc>${esc(base)}/sobre</loc></url>`,
+    `<url><loc>${esc(base)}/fale-conosco</loc></url>`,
     ...(bairros.length ? [`<url><loc>${esc(base)}/bairros</loc>${lm(ultimoBairro)}</url>`] : []),
     ...bairros.map((x) => `<url><loc>${esc(base)}/bairros/${x.bairro.slug}</loc>${lm(dataDoBairro(x))}</url>`),
     ...imoveis.map((x) => `<url><loc>${esc(base)}/imoveis/${x.pagina.slug}</loc>${lm(dataDoImovel(x))}</url>`),
@@ -275,7 +276,7 @@ function robots(req) {
   // Só o blog e o portal são públicos. O sistema (login, cadastro, links off-market) fica fora da busca.
   // Regra do Google: vale a mais específica (a mais longa). Por isso o Disallow: / fecha tudo o que não está liberado aqui.
   const regras = [
-    'Allow: /$', 'Allow: /blog', 'Allow: /blog-assets/', 'Allow: /imoveis', 'Allow: /bairros', 'Allow: /sobre',
+    'Allow: /$', 'Allow: /blog', 'Allow: /blog-assets/', 'Allow: /imoveis', 'Allow: /bairros', 'Allow: /sobre', 'Allow: /fale-conosco', 'Allow: /contato',
     'Allow: /portal-assets/', 'Allow: /temas/', 'Allow: /termos', 'Allow: /privacidade',
     'Allow: /sitemap.xml', 'Allow: /llms.txt', 'Allow: /favicon.ico', 'Allow: /icon.svg', 'Allow: /apple-touch-icon.png',
     'Disallow: /imoveis/favoritos', 'Disallow: /imoveis/dados.json', 'Disallow: /bairros/dados.json', 'Disallow: /bairros/commons/',
@@ -296,7 +297,7 @@ function llms(req, { imoveis = [], bairros = [], artigos = [] }) {
     '',
     '> Imobiliária de venda em Campinas (SP). Publica guias completos dos bairros de Campinas (como é morar, parques, escolas, comércio, prédios e condomínios, com números atualizados), a página de cada imóvel à venda e o blog ' + NOME + ', sobre casa, arquitetura e bem-estar.',
     '',
-    `Os números das páginas (imóveis à venda, valores, áreas, prédios e o que tem perto) vêm do sistema da ${clienteDe()} ao vivo. Para falar com a ${clienteDe()}, use o formulário de qualquer página.`,
+    `Os números das páginas (imóveis à venda, valores, áreas, prédios e o que tem perto) vêm do sistema da ${clienteDe()} ao vivo. Para falar com a ${clienteDe()}, use a página Fale Conosco ou o formulário de qualquer imóvel.`,
     '',
   ];
   // Fatos da empresa para as IAs citarem: só o que já está no rodapé público do portal (nada inventado).
@@ -311,7 +312,7 @@ function llms(req, { imoveis = [], bairros = [], artigos = [] }) {
     if (r.cnpj) fatos.push(`- CNPJ: ${r.cnpj}`);
     if (r.telefone) fatos.push(`- WhatsApp comercial: ${String(r.telefone).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3')}`);
   }
-  linhas.push('## Sobre a empresa', '', `- [Sobre a ${clienteDe()}](${base}/sobre)`, ...fatos, ...(cidades.length ? [`- Cidades com imóveis à venda no portal: ${cidades.join(', ')}.`] : []), '- Os valores e as áreas de cada imóvel vêm da ficha cadastrada no sistema; confirme com o corretor antes de decidir.', '');
+  linhas.push('## Sobre a empresa', '', `- [Sobre a ${clienteDe()}](${base}/sobre)`, `- [Fale Conosco](${base}/fale-conosco)`, ...fatos, ...(cidades.length ? [`- Cidades com imóveis à venda no portal: ${cidades.join(', ')}.`] : []), '- Os valores e as áreas de cada imóvel vêm da ficha cadastrada no sistema; confirme com o corretor antes de decidir.', '');
   if (imoveis.length) linhas.push('## Alto padrão', '', `- [${clienteDe()} Signature, imóveis de alto padrão](${base}/imoveis/signature)`, '');
   if (bairros.length) {
     linhas.push('## Guias de bairro (Campinas)', '', `- [Todos os bairros](${base}/bairros)`);

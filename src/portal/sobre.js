@@ -104,7 +104,7 @@ ${artigos.length ? '<li><a href="/blog">Blog</a>: casa, arquitetura, bem-estar e
 <h2>Como as informações são tratadas</h2>
 <p>Valores, áreas e condições vêm da ficha de cada imóvel e podem mudar sem aviso; confirme com o corretor antes de decidir. Os textos das páginas são escritos a partir das fotos e da ficha. Os dados pessoais de quem entra em contato seguem a página de <a href="/privacidade">privacidade</a>.</p>
 <h2>Fale com a ${esc(nome)}</h2>
-<p>Use o formulário de qualquer imóvel${tel ? ' ou chame no WhatsApp' : ''}.</p>
+<p>Use a página <a href="/fale-conosco">Fale Conosco</a>${tel ? ', o WhatsApp' : ''} ou o formulário de qualquer imóvel.</p>
 </div></div>
 </div>`;
   return paginas.casca(req, { titulo: `Sobre a ${nome} · imobiliária em Campinas`, descricao, caminho: '/sobre', ld, corpo, classe: 'p-pagina-legal' });

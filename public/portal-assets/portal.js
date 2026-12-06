@@ -148,6 +148,29 @@
       .catch(function (err) { aviso(err.message || 'Não foi possível enviar. Tente de novo ou fale pelo WhatsApp.', true); botao.disabled = false; botao.textContent = 'Enviar para o corretor'; });
   });
 
+  // ------------------------------------------------------------ Fale Conosco
+  var formF = $('[data-fale-conosco]');
+  if (formF) formF.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var msg = $('.p-form-msg', formF), botao = $('button[type=submit]', formF);
+    var d = {};
+    $$('input,select,textarea', formF).forEach(function (c) { if (!c.name) return; d[c.name] = c.type === 'checkbox' ? c.checked : c.value; });
+    var aviso = function (t, erro) { msg.hidden = false; msg.textContent = t; msg.classList.toggle('erro', !!erro); };
+    if (!d.nome.trim()) return aviso('Diga seu nome.', true);
+    if (d.telefone.replace(/\D/g, '').length < 10) return aviso('Confira o telefone, com DDD.', true);
+    if (!d.interesse) return aviso('Escolha o que você procura.', true);
+    if (!d.aceite) return aviso('Marque que concorda com o uso dos dados para o contato.', true);
+    botao.disabled = true; botao.textContent = 'Enviando…';
+    fetch('/api/publico/portal/contato', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.j && r.j.erro || 'Não foi possível enviar.');
+        formF.closest('.p-contato').classList.add('enviado');
+        aviso('Recebemos seu contato. Um corretor da ' + CLIENTE + ' responde em breve, em horário comercial.');
+      })
+      .catch(function (err) { aviso(err.message || 'Não foi possível enviar. Tente de novo ou fale pelo WhatsApp.', true); botao.disabled = false; botao.textContent = 'Enviar mensagem'; });
+  });
+
   // ------------------------------------------------------------ guia de bairro: contato
   var formB = $('[data-bairro-contato]');
   document.addEventListener('click', function (e) {
