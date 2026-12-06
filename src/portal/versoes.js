@@ -21,7 +21,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const lugar = (im) => [im.bairro, im.cidade].filter(Boolean).join(', ');
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-// Fotos com versão em alta definição (ampliadas a partir da original, em public/portal-assets/signature/<id>-1920.jpg e -2560.jpg).
+// Fotos com versão em alta definição (ampliadas a partir da original, em public/portal-assets/signature/<id>-1920.jpg e -2560.jpg; -640, -1280 e -blur para celular, WhatsApp e fundo).
 const HD = new Set([5386]);
 /** A imagem de fundo do topo: alta definição quando existe, senão a foto do banco. */
 // A capa preenche o topo (sem faixas escuras nas laterais). Nos portais de demonstração usa a versão em alta e sem
@@ -29,9 +29,12 @@ const HD = new Set([5386]);
 const DEMONSTRACAO = /^(1|sim|true)$/i.test(String(process.env.PORTAL_DEMONSTRACAO || ''));
 function fundo(foto) {
   const hd = HD.has(foto) ? `/portal-assets/signature/${foto}` : null;
-  const src = hd ? `${hd}-1920.jpg` : `/imoveis/foto/${foto}/capa?v=4`;
-  const extra = hd ? ` srcset="${hd}-1920.jpg 1920w, ${hd}-2560.jpg 2560w" sizes="100vw" width="2560" height="1507"` : ' width="1920" height="1280"';
-  return `<div class="s-hero-fundo" aria-hidden="true"><img class="s-hero-desfoque" src="${src}" alt="" decoding="async"><img class="s-hero-foto" src="${src}"${extra} alt="" fetchpriority="high" decoding="async">${DEMONSTRACAO ? '<span class="s-hero-aviso">Imagem ilustrativa</span>' : ''}</div>`;
+  // Celular baixa a de 640 px (~40 KB) em vez da de 1920 (540 KB): era o que levava o topo a 16 s no Lighthouse móvel.
+  // O fundo desfocado usa uma miniatura (o desfoque esconde a diferença) e não disputa banda com a foto.
+  const src = hd ? `${hd}-1280.jpg` : `/imoveis/foto/${foto}/capa?v=4`;
+  const desfoque = hd ? `${hd}-blur.jpg` : src;
+  const extra = hd ? ` srcset="${hd}-640.jpg 640w, ${hd}-1280.jpg 1280w, ${hd}-1920.jpg 1920w, ${hd}-2560.jpg 2560w" sizes="100vw" width="2560" height="1507"` : ' width="1920" height="1280"';
+  return `<div class="s-hero-fundo" aria-hidden="true"><img class="s-hero-desfoque" src="${desfoque}" alt="" decoding="async"><img class="s-hero-foto" src="${src}"${extra} alt="" fetchpriority="high" decoding="async">${DEMONSTRACAO ? '<span class="s-hero-aviso">Imagem ilustrativa</span>' : ''}</div>`;
 }
 
 const ehSignature = (im) => !!(im && im.origem !== 'radar-demo' && im.finalidade !== 'locacao' && im.valor && im.valor >= tenant.signatureLimite());
@@ -315,7 +318,7 @@ ${tenant.signatureOcultarValor() ? clube(membro) : ''}`;
   return casca(req, {
     titulo: `${CLIENTE} Signature · imóveis de alto padrão`,
     descricao: tx.descricao,
-    caminho: '/imoveis/signature', imagem: capa && (HD.has(capa.foto) ? `/portal-assets/signature/${capa.foto}-1920.jpg` : fotoUrl(capa.foto)), corpo, classe: 'p-sig',
+    caminho: '/imoveis/signature', imagem: capa && (HD.has(capa.foto) ? `/portal-assets/signature/${capa.foto}-1280.jpg` : fotoUrl(capa.foto)), corpo, classe: 'p-sig',
   });
 }
 
