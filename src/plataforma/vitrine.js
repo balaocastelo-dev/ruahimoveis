@@ -194,7 +194,7 @@ const NUMEROS = [
 
 // O escritório virtual: os nove agentes (nomes e limites editáveis em cada imobiliária).
 const AGENTES = [
-  ['captador', 'TH-IA-GO', 'Captação', 'Acha o dono do imóvel anunciado, conversa, pede as fotos originais e a autorização.', '#5fd4bf'],
+  ['captador', 'Thiago', 'Captação', 'Acha o dono do imóvel anunciado, conversa, pede as fotos originais e a autorização.', '#5fd4bf'],
   ['apartamentos', 'Ana', 'Apartamentos', 'Responde quem procura apartamento, entende o perfil e marca a visita.', '#7fb4ff'],
   ['casas', 'Clara', 'Casas', 'Atende casas e casas em condomínio até R$ 2 milhões, com fotos e link do imóvel.', '#ffb38a'],
   ['alto-padrao', 'Helena', 'Alto padrão', 'Cuida de casas acima de R$ 2 milhões e apartamentos acima de R$ 3 milhões, com o tom certo.', '#d8b26a'],
@@ -356,13 +356,13 @@ ${aoVivo()}
     <li class="s-q">${ICONE.queda}<b>Baixou o preço</b></li><li class="s-n">${ICONE.novo}<b>Anúncio novo</b></li><li class="s-a">${ICONE.abaixo}<b>Abaixo do m² do bairro</b></li>
     <li class="s-p">${ICONE.dono}<b>Dono anuncia direto</b></li><li class="s-r">${ICONE.tempo}<b>Anunciado há muito tempo</b></li><li class="s-v">${ICONE.varios}<b>Várias imobiliárias</b></li>
   </ul>
-  <figure class="revelar">${janela('radar-ia', 'Leitura da base com o mapa dos anúncios coloridos pela situação do proprietário, frases da IA e filtros por sinal', { url: 'app.corretordofuturo.app/#/radar' })}
+  <figure class="revelar">${janela('radar-ia', 'Leitura da base com o mapa dos anúncios coloridos pela situação do proprietário, frases da IA e filtros por sinal', { url: 'house.corretordofuturo.app/#/fisguei' })}
     <figcaption>A leitura da base: cada ponto é um anúncio, a cor diz se o dono já foi achado e as frases levam direto aos filtros.</figcaption></figure>
   <ol class="fluxo">
     <li><h3>O anúncio aparece</h3><p>Entra na base com bairro, rua, prédio, preço e histórico.</p></li>
     <li><h3>A leitura aponta</h3><p>Baixou de preço, está abaixo do bairro, é do próprio dono.</p></li>
     <li><h3>Um clique localiza o dono</h3><p>Consulta com custo controlado e limite por dia.</p></li>
-    <li><h3>O robô conversa</h3><p>O TH-IA-GO apresenta a imobiliária e pede as fotos originais.</p></li>
+    <li><h3>O robô conversa</h3><p>O Thiago apresenta a imobiliária e pede as fotos originais.</p></li>
     <li><h3>Vira carteira</h3><p>O imóvel entra na carteira na etapa certa, pronto para a autorização.</p></li>
   </ol>
 </div></section>

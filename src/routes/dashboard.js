@@ -209,13 +209,13 @@ r.get('/painel/adm', A.exigePerfil('adm', 'gestor'), (req, res) => {
   const quentesParados = ativosL.filter((l) => l.temperatura === 'quente' && !l.nao_contatar && (!l.ultimo_contato || l.ultimo_contato < horaSP(2)));
   add('bad', atend.esperando24, 'cliente(s) esperando resposta no WhatsApp há mais de 24 h', '#/whats');
   add('bad', quentesParados.length, 'lead(s) quente(s) sem contato há mais de 2 dias', '#/leads');
-  add('bad', radar.aprovacoes, `pedido(s) de consulta paga esperando aprovação${aprovPend.v ? ` (R$ ${Math.round(aprovPend.v).toLocaleString('pt-BR')})` : ''}`, '#/radar/aprovacoes');
+  add('bad', radar.aprovacoes, `pedido(s) de consulta paga esperando aprovação${aprovPend.v ? ` (R$ ${Math.round(aprovPend.v).toLocaleString('pt-BR')})` : ''}`, '#/robos/aprovacoes');
   add('warn', visitasK.naoConfirmadasAmanha, 'visita(s) de hoje ou amanhã ainda não confirmada(s)', '#/visitas');
   add('warn', atend.sugestoes, 'resposta(s) da IA esperando aprovação', '#/whats');
   add('warn', leadsK.semCorretor, 'lead(s) ativo(s) sem corretor', '#/leads');
   // captação acontece nas vitrines da base: respostas do robô e donos localizados esperando o primeiro contato
   const roboEsperando = one(`SELECT count(*) AS n FROM fisguei_anuncios WHERE status IN ('respondeu','confirmado')`).n;
-  add('bad', roboEsperando, 'proprietário(s) responderam o robô TH-IA-GO e esperam o corretor', '#/fisguei?etapa=precisa');
+  add('bad', roboEsperando, 'proprietário(s) responderam o robô Thiago e esperam o corretor', '#/fisguei?etapa=precisa');
   const etapas = require('../services/carteira').enriquece(imoveis.filter((i) => i.proprietario_id && ['captacao', 'aguardando_autorizacao'].includes(i.status)));
   add('warn', etapas.filter((i) => i.etapa === 'localizado').length, 'imóvel(is) com dono localizado esperando o primeiro contato', '#/imoveis?etapa=localizado');
   add('info', etapas.filter((i) => i.etapa === 'confirmado').length, 'dono(s) confirmado(s): falta a autorização de venda', '#/imoveis?etapa=confirmado');

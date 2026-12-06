@@ -1,4 +1,4 @@
-// Fotos que os donos mandam pelo WhatsApp ao TH-IA-GO (fotos originais, com autorização de uso pedida na conversa).
+// Fotos que os donos mandam pelo WhatsApp ao Thiago (fotos originais, com autorização de uso pedida na conversa).
 // Ficam no banco (visíveis no PC e no link) e podem ir para a pasta "Fotos" do imóvel quando ele for captado.
 const { one, all, run } = require('../db');
 

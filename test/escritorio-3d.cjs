@@ -178,7 +178,7 @@ const clima = async (page, hora, nome) => {
   await pausa(page);
 
   // Lugares clicáveis: mural → oportunidades, TV da diretoria → painel, placa do salão → CRM.
-  for (const [lugar, rota] of [['mural', '#/radar'], ['tv', '#/painel'], ['placa', '#/leads']]) {
+  for (const [lugar, rota] of [['mural', '#/fisguei'], ['tv', '#/painel'], ['placa', '#/leads']]) {
     // sem amortecimento a câmera vai exatamente para onde o teste manda (e o alvo cai no centro da tela)
     const p = await page.evaluate(async (k) => {
       const e = window.jg3dEstado(), o = e.cliques.find((c) => c.userData.lugar === k);

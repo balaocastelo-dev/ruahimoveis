@@ -154,7 +154,7 @@ function vincular({ tudo = false, limite = 20000 } = {}) {
 
 function alertas({ todos = false } = {}) {
   return all(`SELECT a.*, c.nome condominio FROM condominio_alertas a JOIN condominios c ON c.id=a.condominio_id ${todos ? '' : 'WHERE a.visto=0'} ORDER BY a.id DESC LIMIT 50`)
-    .map((a) => ({ ...a, href: a.origem === 'radar' ? `#/radar/${a.ref_id}` : `#/fisguei/${a.ref_id}` }));
+    .map((a) => ({ ...a, href: a.origem === 'radar' ? `#/fisguei` : `#/fisguei/${a.ref_id}` }));
 }
 
 // ------------------------------------------------------------------ lista
@@ -232,7 +232,7 @@ function numeros(id) {
 
   const aVenda = [
     ...carteira.filter((i) => ['publicado', 'off_market'].includes(i.status) && i.finalidade !== 'locacao').map((i) => ({ origem: cfg.CLIENTE_NOME, ref: i.codigo, href: `#/imoveis/${i.id}`, valor: i.valor, area: i.area_util, quartos: i.quartos, unidade: i.unidade, desde: i.criado_em, anunciante: cfg.CLIENTE_NOME, foto: i.foto ? `/api/arquivos/${i.foto}` : null })),
-    ...radar.filter((o) => ['nova', 'em_contato', 'carta_enviada', 'aguardando_aprovacao'].includes(o.status)).map((o) => ({ origem: 'Radar', ref: 'OP-' + String(o.id).padStart(4, '0'), href: `#/radar/${o.id}`, valor: o.valor, area: o.area, quartos: o.quartos, unidade: o.unidade, desde: o.publicado_em || o.criado_em, anunciante: o.anunciante_nome || (o.anunciante_tipo === 'particular' ? 'Particular' : null), portal: o.portal, foto: o.foto || null })),
+    ...radar.filter((o) => ['nova', 'em_contato', 'carta_enviada', 'aguardando_aprovacao'].includes(o.status)).map((o) => ({ origem: 'Oportunidade', ref: 'OP-' + String(o.id).padStart(4, '0'), href: `#/fisguei`, valor: o.valor, area: o.area, quartos: o.quartos, unidade: o.unidade, desde: o.publicado_em || o.criado_em, anunciante: o.anunciante_nome || (o.anunciante_tipo === 'particular' ? 'Particular' : null), portal: o.portal, foto: o.foto || null })),
     ...fisgueiVenda.filter((f) => !['descartado', 'captado'].includes(f.status)).map((f) => ({ origem: 'Fisguei', ref: 'FG-' + String(f.id).padStart(5, '0'), href: `#/fisguei/${f.id}`, valor: f.valor, area: f.area_util, quartos: f.quartos, unidade: f.complemento, desde: f.publicado_em || f.criado_em, anunciante: f.anunciante_nome || (f.anunciante_tipo === 'particular' ? 'Particular' : null), portal: f.portal, foto: (() => { try { return (JSON.parse(f.fotos || '[]') || [])[0] || null; } catch { return null; } })() })),
   ];
   // o mesmo apartamento costuma aparecer no Radar e no Fisguei: junta por valor e área parecidos

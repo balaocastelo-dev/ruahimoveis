@@ -15,7 +15,7 @@ async function telaRadar(qs) {
   ${typeof capAbas === 'function' ? capAbas('radar') : ''}
   <p class="lead">Imóveis à venda por particulares que podem virar exclusividade da ${esc(MARCA.cliente)}. A ordem é sempre do grátis para o pago: contato do anúncio, carta com QR code, placa/portaria e, só com aprovação, matrícula e birô.</p>
   ${avisoSaude(al, true)}${painelAlertas(al)}
-  ${veTudo() && r.aprovacoesPendentes ? `<div class="banner warn"><b>${r.aprovacoesPendentes}</b> pedido(s) de consulta paga esperando aprovação. <a href="#/radar/aprovacoes">Revisar agora</a></div>` : ''}
+  ${veTudo() && r.aprovacoesPendentes ? `<div class="banner warn"><b>${r.aprovacoesPendentes}</b> pedido(s) de consulta paga esperando aprovação. <a href="#/robos/aprovacoes">Revisar agora</a></div>` : ''}
   <div class="grid g4">
     <div class="card kpi"><div class="n">${n('nova') + n('em_contato') + n('carta_enviada') + n('aguardando_aprovacao')}</div><div class="l">Em andamento</div></div>
     <div class="card kpi"><div class="n">${n('captada')}</div><div class="l">Captadas</div></div>
@@ -62,17 +62,17 @@ function monitorLinha(al) {
 }
 function avisoSaude(al, ondeRadar) {
   if (!al || !al.saude || al.saude.ok) return '';
-  return `<div class="banner warn" style="border-style:solid;border-color:var(--bad);background:var(--bad-bg)"><b>⚠ Radar de captação precisa de atenção.</b><ul style="margin:6px 0 0;padding-left:18px">${al.saude.problemas.map((p) => `<li>${esc(p.texto)}</li>`).join('')}</ul>${ondeRadar ? '' : ' <a href="#/captacao">Abrir a captação</a>'}</div>`;
+  return `<div class="banner warn" style="border-style:solid;border-color:var(--bad);background:var(--bad-bg)"><b>⚠ A captação automática precisa de atenção.</b><ul style="margin:6px 0 0;padding-left:18px">${al.saude.problemas.map((p) => `<li>${esc(p.texto)}</li>`).join('')}</ul>${ondeRadar ? '' : ' <a href="#/captacao">Abrir a captação</a>'}</div>`;
 }
 function painelAlertas(al) {
   if (!al) return '';
-  if (!al.configurado) return `<div class="banner info"><b>Radar automático desligado.</b> Para o sistema buscar sozinho os anúncios novos da OLX, ZAP, Viva Real e Imovelweb, coloque o e-mail dos alertas e a senha de app no arquivo .env (veja "Radar automático" no COMO-CONFIGURAR.txt).</div>`;
+  if (!al.configurado) return `<div class="banner info"><b>Alertas dos portais desligados.</b> Para o sistema buscar sozinho os anúncios novos da OLX, ZAP, Viva Real e Imovelweb, coloque o e-mail dos alertas e a senha de app no arquivo .env (veja "Radar automático" no COMO-CONFIGURAR.txt).</div>`;
   const u = al.ultima;
   const quando = u ? (() => { const m = Math.round((Date.now() - new Date(u.em).getTime()) / 60000); return m < 1 ? 'agora há pouco' : m < 60 ? `há ${m} min` : `às ${new Date(u.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} de ${new Date(u.em).toLocaleDateString('pt-BR')}`; })() : null;
   const res = u && u.ok ? `${u.novas} nova(s)${u.precos ? `, ${u.precos} queda(s) de preço` : ''}${u.emails ? ` em ${u.emails} alerta(s)` : ''}` : '';
   return `<div class="card alertas ${u && u.erro ? 'erro' : ''}" style="margin-bottom:14px"><div class="row" style="gap:10px;align-items:center">
     <span class="ponto ${al.rodando ? 'lendo' : u && u.erro ? 'bad' : 'ok'}" aria-hidden="true"></span>
-    <div style="flex:1;min-width:220px"><b>Radar automático ligado</b> <span class="muted small">· lendo ${esc(al.email)} a cada ${al.intervalo_min} min</span><br>
+    <div style="flex:1;min-width:220px"><b>Alertas dos portais ligados</b> <span class="muted small">· lendo ${esc(al.email)} a cada ${al.intervalo_min} min</span><br>
       <span class="small">${al.rodando ? 'Lendo os alertas agora…' : quando ? `Última leitura ${esc(quando)}${res ? ': ' + esc(res) : ''}.` : 'Primeira leitura em instantes.'} <b>${al.hoje}</b> encontrada(s) hoje.</span>
       ${u && u.erro ? `<br><span class="pill bad">${esc(u.erro)}</span>` : ''}
       ${portaisLinha(al)}${monitorLinha(al)}</div>
@@ -221,7 +221,7 @@ async function telaAprovacoes() {
   <p class="lead">Matrícula e birô custam dinheiro e envolvem dados pessoais. Aprove só quando os caminhos grátis já foram tentados e o imóvel justifica.</p>
   ${l.length ? `<div class="list">${l.map((a) => `<div class="item" style="flex-wrap:wrap"><div style="flex:1;min-width:240px"><div class="t"><span class="mono" style="color:var(--gold-ink)">${esc(a.ref)}</span> ${a.tipo === 'matricula' ? 'Matrícula' : 'Birô de dados'} · ${esc(a.titulo || a.condominio_nome || '')}</div>
     <div class="muted small">${esc([a.logradouro, a.numero, a.unidade].filter(Boolean).join(', '))} · ${brl(a.valor)} · pedido por ${esc(a.solicitante || '')}${a.custo_estimado ? ' · custo ' + brl(a.custo_estimado) : ''}</div>${a.justificativa ? `<div class="small">“${esc(a.justificativa)}”</div>` : ''}</div>
-    <a class="btn sm" href="#/radar/${a.oportunidade_id}">Ver histórico</a><button class="btn sm pri" data-act="decidir" data-id="${a.id}" data-v="1">Aprovar</button><button class="btn sm danger" data-act="decidir" data-id="${a.id}" data-v="0">Negar</button></div>`).join('')}</div>`
+    <button class="btn sm pri" data-act="decidir" data-id="${a.id}" data-v="1">Aprovar</button><button class="btn sm danger" data-act="decidir" data-id="${a.id}" data-v="0">Negar</button></div>`).join('')}</div>`
     : '<div class="empty">Nenhum pedido esperando. 👍</div>'}`;
 }
 ACT.decidir = (el) => comBotao(el, async () => {

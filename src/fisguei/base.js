@@ -1,10 +1,11 @@
-// Fisguei: base de anúncios e proprietários vinda do Fisgar e a fila do robô TH-IA-GO CORRETOR.
+// Fisguei: base de anúncios e proprietários vinda do Fisgar e a fila do robô Thiago.
 // Aqui fica tudo que não depende do WhatsApp: gravar o que chega da extensão, montar a fila,
 // escolher o próximo número, entender a resposta e transformar o dono confirmado em oportunidade do Radar.
 const { one, all, run, getConfig, setConfig } = require('../db');
 const cfg = require('../config');
+const { nomeRobo } = require('../util');
 
-const ROBO = 'TH-IA-GO CORRETOR';
+const ROBO = 'Thiago';
 const LIMITE_MAX = 200;       // teto de mensagens novas por dia, por segurança do número
 const INTERVALO_MIN_S = 60;   // nunca menos de 1 minuto entre duas abordagens novas
 
@@ -15,12 +16,12 @@ const primeiroNome = (n) => { const p = String(n || '').trim().split(/\s+/)[0] |
 const ref = (id) => 'FG-' + String(id).padStart(5, '0');
 
 // ---------- configuração do robô ----------
-const MODELO_PADRAO = `Olá, {nome}! Tudo bem? Aqui é o TH-IA-GO, assistente virtual da ${cfg.EMPRESA}, de Campinas.\n\n`
+const MODELO_PADRAO = `Olá, {nome}! Tudo bem? Aqui é o Thiago, assistente virtual da ${cfg.EMPRESA}, de Campinas.\n\n`
   + `Vimos que o imóvel da {endereco} ({bairro}) está à venda e temos interesse em divulgá-lo no portal da ${cfg.CLIENTE_NOME} para vendê-lo, recebendo apenas a comissão quando a venda acontecer.\n\n`
   + 'Você é o(a) proprietário(a) desse imóvel? Pode responder SIM ou NÃO.\n'
   + 'Se preferir não receber mensagens, responda PARAR.';
 // anúncio só de aluguel (28/10/2026)
-const MODELO_LOCACAO_PADRAO = `Olá, {nome}! Tudo bem? Aqui é o TH-IA-GO, assistente virtual da ${cfg.EMPRESA}, de Campinas.\n\n`
+const MODELO_LOCACAO_PADRAO = `Olá, {nome}! Tudo bem? Aqui é o Thiago, assistente virtual da ${cfg.EMPRESA}, de Campinas.\n\n`
   + `Vimos que o imóvel da {endereco} ({bairro}) está para alugar e temos interesse em divulgá-lo no portal da ${cfg.CLIENTE_NOME} e trazer inquilinos, recebendo apenas quando a locação for fechada.\n\n`
   + 'Você é o(a) proprietário(a) desse imóvel? Pode responder SIM ou NÃO.\n'
   + 'Se preferir não receber mensagens, responda PARAR.';
@@ -36,8 +37,8 @@ function ajustes(ler = getConfig) {
     hora_inicio: Math.min(Math.max(n('fisguei_hora_inicio', 9), 7), 20),
     hora_fim: Math.min(Math.max(n('fisguei_hora_fim', 19), 8), 21),
     sabado: getConfig('fisguei_sabado') !== '0',
-    modelo: getConfig('fisguei_modelo') || MODELO_PADRAO,
-    modelo_locacao: getConfig('fisguei_modelo_locacao') || MODELO_LOCACAO_PADRAO,
+    modelo: nomeRobo(getConfig('fisguei_modelo') || MODELO_PADRAO),
+    modelo_locacao: nomeRobo(getConfig('fisguei_modelo_locacao') || MODELO_LOCACAO_PADRAO),
     limite_max: LIMITE_MAX, intervalo_min_s: INTERVALO_MIN_S,
   };
 }
@@ -253,9 +254,9 @@ function criaOportunidade(anuncio, pessoa, telefone) {
       status,titular_nome,titular_telefone,titular_origem,observacoes,publicado_em) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     'Fisgar', anuncio.link, anuncio.titulo || [anuncio.tipo, anuncio.bairro].filter(Boolean).join(' · '), anuncio.tipo, anuncio.bairro, anuncio.logradouro, anuncio.numero,
     pessoa.unidade || anuncio.complemento, anuncio.cidade || cfg.CIDADE_PADRAO, anuncio.quartos, anuncio.vagas, anuncio.area_util || anuncio.area_total, anuncio.valor,
-    'desconhecido', anuncio.anunciante_nome, 'em_contato', pessoa.nome, telefone, 'Confirmou pelo WhatsApp (robô TH-IA-GO)', obs, anuncio.publicado_em);
+    'desconhecido', anuncio.anunciante_nome, 'em_contato', pessoa.nome, telefone, 'Confirmou pelo WhatsApp (robô Thiago)', obs, anuncio.publicado_em);
   const opId = r.lastInsertRowid;
-  run('INSERT INTO oportunidade_eventos(oportunidade_id,etapa,texto) VALUES(?,?,?)', opId, 'anuncio', `Proprietário confirmado pelo robô TH-IA-GO no WhatsApp (${telefone}). Origem: Fisgar.`);
+  run('INSERT INTO oportunidade_eventos(oportunidade_id,etapa,texto) VALUES(?,?,?)', opId, 'anuncio', `Proprietário confirmado pelo robô Thiago no WhatsApp (${telefone}). Origem: Fisgar.`);
   run('UPDATE fisguei_anuncios SET oportunidade_id=? WHERE id=?', opId, anuncio.id);
   return opId;
 }

@@ -6,8 +6,8 @@ const path = require('path');
 const cfg = require('../config');
 
 const AGENTES = [
-  { slug: 'captador', n: 1, nome: 'TH-IA-GO', cargo: 'Captador de oportunidades', tipo: 'captacao', sigla: 'TH', cor: '#a8823c',
-    resumo: 'Acha o dono do imóvel anunciado, confirma o interesse e pede as fotos originais.', setor: 'Base do Fisguei e do Radar' },
+  { slug: 'captador', n: 1, nome: 'Thiago', cargo: 'Captador de oportunidades', tipo: 'captacao', sigla: 'TH', cor: '#a8823c',
+    resumo: 'Acha o dono do imóvel anunciado, confirma o interesse e pede as fotos originais.', setor: 'Base do Fisguei' },
   { slug: 'apartamentos', n: 2, nome: 'Ana', cargo: 'Corretora de apartamentos', tipo: 'cliente', sigla: 'AN', cor: '#2f5f8a',
     resumo: 'Atende quem procura apartamento, cobertura, studio ou flat.', setor: 'Apartamentos' },
   { slug: 'comerciais', n: 3, nome: 'Bruno', cargo: 'Corretor de galpões e salas', tipo: 'cliente', sigla: 'BR', cor: '#5b6470',

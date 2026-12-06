@@ -155,7 +155,7 @@ const consulta = (doc, nome, extra, fones) => ({
   const ficha3 = ok(await req('cor', 'GET', '/api/fisguei/' + sit.id), 'ficha do endereço buscado');
   assert.equal(ficha3.pedidos[0].status, 'concluido');
   assert.ok(!JSON.stringify(ficha3).includes('11122233344')); console.log('ok · CPF não gravado na busca do robô');
-  // fila do TH-IA-GO já tem o celular da Maria
+  // fila do Thiago já tem o celular da Maria
   assert.ok(one(`SELECT 1 FROM fisguei_contatos WHERE valor='5519955554444' AND envio='fila'`)); console.log('ok · telefone na fila do WhatsApp');
   // consultar o vizinho à mão
   const joao = ficha3.pessoas.find((p) => p.nome === 'Joao Vizinho');

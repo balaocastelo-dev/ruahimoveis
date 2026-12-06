@@ -148,7 +148,7 @@ async function aplicar(slug, telefone, acoes, extra = {}) {
           const resp = an.oportunidade_id ? (one('SELECT corretor_id FROM oportunidades WHERE id=?', an.oportunidade_id) || {}).corretor_id : null;
           const af = Number(run('INSERT INTO agente_afazeres(corretor_id,texto,origem) VALUES(?,?,?)', resp || B.proximoCorretor(), `Proprietário ${extra.pessoa.nome} (${X.fimTel(telefone)}) — FG-${String(an.id || 0).padStart(5, '0')}: ${motivo}`, slug).lastInsertRowid);
           B.evento(slug, 'chamou_corretor', `Proprietário ${extra.pessoa.nome}: ${motivo}`, `fg${an.id || ''}`);
-          avisaCorretor(resp || B.proximoCorretor(), `🏠 TH-IA-GO precisa de você\nProprietário: ${extra.pessoa.nome} (${X.fimTel(telefone)})\nImóvel: ${[an.logradouro, an.numero].filter(Boolean).join(', ')} · ${an.bairro || ''}\nMotivo: ${motivo}\nVer: ${urlBase()}/#/fisguei/${an.id}\nQuando resolver, responda "feito ${af}".`, `aviso:chamado:${af}`);
+          avisaCorretor(resp || B.proximoCorretor(), `🏠 Thiago precisa de você\nProprietário: ${extra.pessoa.nome} (${X.fimTel(telefone)})\nImóvel: ${[an.logradouro, an.numero].filter(Boolean).join(', ')} · ${an.bairro || ''}\nMotivo: ${motivo}\nVer: ${urlBase()}/#/fisguei/${an.id}\nQuando resolver, responda "feito ${af}".`, `aviso:chamado:${af}`);
         }
         feitas.push('chamou corretor');
       }
@@ -157,7 +157,7 @@ async function aplicar(slug, telefone, acoes, extra = {}) {
         const an = extra.anuncio || {};
         const txt = [a.interesse && `interesse: ${a.interesse}`, a.fotos && `fotos: ${a.fotos}`, a.melhor_horario && `melhor horário: ${limpa(a.melhor_horario, 80)}`, a.resumo && limpa(a.resumo, 250)].filter(Boolean).join(' · ');
         if (!txt) continue;
-        if (an.oportunidade_id) run('INSERT INTO oportunidade_eventos(oportunidade_id,etapa,texto) VALUES(?,?,?)', an.oportunidade_id, 'contato', `TH-IA-GO: ${txt}`);
+        if (an.oportunidade_id) run('INSERT INTO oportunidade_eventos(oportunidade_id,etapa,texto) VALUES(?,?,?)', an.oportunidade_id, 'contato', `Thiago: ${txt}`);
         B.evento(slug, 'captacao', `${extra.pessoa.nome}: ${txt}`, `fg${an.id || ''}`);
         if (a.interesse === 'sim') avisaDono(`🏠 Proprietário quer vender com a ${cfg.CLIENTE_NOME}: ${extra.pessoa.nome} · ${an.tipo || 'imóvel'} no ${an.bairro || ''}${an.valor ? ' · ' + X.brl(an.valor) : ''}.`, `dono:captacao:${extra.pessoa.id}`);
         feitas.push('captação registrada');

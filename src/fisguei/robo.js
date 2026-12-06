@@ -1,4 +1,4 @@
-// Robô TH-IA-GO CORRETOR: WhatsApp ligado pelo QR code (aparelho conectado), roda só no PC da imobiliária (cliente).
+// Robô Thiago: WhatsApp ligado pelo QR code (aparelho conectado), roda só no PC da imobiliária (cliente).
 // - mostra o QR code na tela /fisguei (gravado no banco, então aparece também no link online);
 // - aborda os números da fila do Fisguei, um de cada vez, com intervalo, horário comercial e limite por dia;
 // - lê as respostas e passa para o Fisguei (SIM vira oportunidade no Radar, NÃO e PARAR saem da fila).
@@ -13,7 +13,7 @@ const TICK_MS = 20e3;
 const st = { estado: 'iniciando', qr: null, numero: null, erro: null, ultimoEnvio: 0, proximoEm: 0, enviando: false };
 let sock = null, B = null, timer = null, reconectando = false;
 
-const log = (...a) => console.log(new Date().toLocaleTimeString('pt-BR'), '[TH-IA-GO]', ...a);
+const log = (...a) => console.log(new Date().toLocaleTimeString('pt-BR'), '[Thiago]', ...a);
 function publica() {
   try {
     setConfig('fisguei_robo', JSON.stringify({ estado: st.estado, qr: st.qr, numero: st.numero, erro: st.erro, em: new Date().toISOString(),
@@ -32,7 +32,7 @@ async function conecta() {
   const { state, saveCreds } = await useMultiFileAuthState(PASTA);
   let version;
   try { ({ version } = await fetchLatestBaileysVersion()); } catch { /* usa a versão embutida */ }
-  sock = makeWASocket({ auth: state, version, logger: pino({ level: 'silent' }), browser: Browsers.windows(`${cfg.CLIENTE_NOME} TH-IA-GO`), markOnlineOnConnect: false, syncFullHistory: false });
+  sock = makeWASocket({ auth: state, version, logger: pino({ level: 'silent' }), browser: Browsers.windows(`${cfg.CLIENTE_NOME} Thiago`), markOnlineOnConnect: false, syncFullHistory: false });
   sock.ev.on('creds.update', saveCreds);
   sock.ev.on('connection.update', async (u) => {
     if (u.qr) {
@@ -72,7 +72,7 @@ async function conecta() {
           || (msg.imageMessage ? `[foto] ${msg.imageMessage.caption || ''}` : msg.audioMessage ? `[áudio — ouça no celular da ${cfg.CLIENTE_NOME}]` : msg.documentMessage ? '[documento]' : '[mensagem]');
         const r = F.recebida({ telefone: telDoJid(pn), texto, wa_id: m.key.id });
         if (!r.ignorado) log('resposta de', telDoJid(pn).slice(-4), '→', r.tipo);
-        // Escritório virtual: fotos originais do dono ficam guardadas; conversa depois da 1ª resposta vai para o agente TH-IA-GO
+        // Escritório virtual: fotos originais do dono ficam guardadas; conversa depois da 1ª resposta vai para o agente Thiago
         if (r.pessoa_id && msg.imageMessage) {
           try {
             const buf = await B.downloadMediaMessage(m, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });

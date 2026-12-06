@@ -3,7 +3,7 @@
 const ESCOPOS_CHAVE = [
   ['imoveis', 'Imóveis', 'Carteira, arquivos, autorizações e links'],
   ['crm', 'CRM', 'Leads, visitas, WhatsApp e chat'],
-  ['captacao', 'Captação', 'Radar, Fisguei e vitrines da base'],
+  ['captacao', 'Captação', 'Fisguei e vitrines da base'],
   ['condominios', 'Condomínios', 'Base de condomínios, prédios e 3D'],
   ['conteudo', 'Conteúdo', 'Portal, blog, bairros e redes'],
   ['escritorio', 'Escritório', 'Agentes, PCs virtuais e estação'],

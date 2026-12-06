@@ -46,7 +46,7 @@ async function entrada({ linha, telefone, nome, texto, wa_id }) {
   B.registraEntrada({ agente: q.agente, linha, telefone, nome: q.usuario ? q.usuario.nome : nome, texto, wa_id });
 }
 
-// TH-IA-GO: resposta do proprietário depois da primeira abordagem (o robô do Fisguei avisa aqui).
+// Thiago: resposta do proprietário depois da primeira abordagem (o robô do Fisguei avisa aqui).
 function captadorEntrada({ telefone, texto, pessoa_id, wa_id }) {
   if (!pessoa_id || !B.ajustes('captador').ativo) return;
   B.registraEntrada({ agente: 'captador', linha: 'captador', telefone, texto, wa_id: wa_id ? 'fg:' + wa_id : null, pessoa_id });
@@ -163,7 +163,7 @@ async function enviaSaidas() {
     const barra = barraSaida(m); if (barra) { marca('descartada', barra); continue; }
     if (linha === 'captador') {
       if (!m.pessoa_id) { marca('erro', 'sem proprietário ligado'); continue; }
-      F.enfileiraResposta(m.pessoa_id, m.telefone, m.texto, m.autor || 'TH-IA-GO'); marca('enviada', 'pela linha do robô do Fisguei'); continue;
+      F.enfileiraResposta(m.pessoa_id, m.telefone, m.texto, m.autor || 'Thiago'); marca('enviada', 'pela linha do robô do Fisguei'); continue;
     }
     if (!linhas.conectada(linha)) { if (m.motivo !== 'linha desconectada') marca('fila', 'linha desconectada'); continue; }
     try {

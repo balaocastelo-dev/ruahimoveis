@@ -2,6 +2,7 @@
 // Tudo aqui funciona no PC e no link online (o banco é o mesmo); quem conversa no WhatsApp é o PC.
 const { one, all, run, getConfig, setConfig } = require('../db');
 const C = require('./catalogo');
+const { nomeRobo } = require('../util');
 
 const normTel = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d; };
 // O WhatsApp às vezes devolve o celular sem o 9: compara DDD + últimos 8 dígitos.
@@ -46,8 +47,8 @@ function ajustes(slug) {
     // 'sistema' (padrão) = o número único do sistema, um QR só para todos; 'propria' = número só dele;
     // ou o slug de outro agente. Decisão do Thiago (29/10, noite): ninguém pede QR novo.
     linha: s.linha && (s.linha === 'propria' || s.linha === 'sistema' || C.POR_SLUG[s.linha]) ? s.linha : 'sistema',
-    nome: s.nome || a.nome,
-    alma: typeof s.alma === 'string' && s.alma.trim() ? s.alma : null,
+    nome: nomeRobo(s.nome || a.nome),
+    alma: typeof s.alma === 'string' && s.alma.trim() ? nomeRobo(s.alma) : null,
     alma_em: s.alma_em || null, alma_por: s.alma_por || null,
     // canal do WhatsApp: 'qr' = aparelho conectado no PC (Baileys); 'web' = WhatsApp Web aberto no PC virtual do agente
     canal: s.canal === 'web' ? 'web' : 'qr',
@@ -63,8 +64,8 @@ function salvaAjustes(slug, b = {}, usuario) {
   if (b.modo !== undefined) n.modo = b.modo === 'automatico' ? 'automatico' : 'sugerir';
   if (b.linha !== undefined) {
     if (!['propria', 'sistema'].includes(b.linha) && (!C.POR_SLUG[b.linha] || b.linha === slug)) { const e = new Error('Linha inválida.'); e.status = 400; throw e; }
-    if (slug === 'captador' && !['propria', 'sistema'].includes(b.linha)) { const e = new Error('O TH-IA-GO usa sempre a linha do robô do Fisguei.'); e.status = 400; throw e; }
-    if (b.linha === 'captador') { const e = new Error('A linha do TH-IA-GO é só da captação (abordagem de proprietários). Escolha outra.'); e.status = 400; throw e; }
+    if (slug === 'captador' && !['propria', 'sistema'].includes(b.linha)) { const e = new Error('O Thiago usa sempre a linha do robô do Fisguei.'); e.status = 400; throw e; }
+    if (b.linha === 'captador') { const e = new Error('A linha do Thiago é só da captação (abordagem de proprietários). Escolha outra.'); e.status = 400; throw e; }
     n.linha = b.linha;
   }
   if (b.nome !== undefined) n.nome = String(b.nome).slice(0, 40).trim() || undefined;
@@ -82,7 +83,7 @@ const alma = (slug) => ajustes(slug).alma || C.almaPadrao(slug);
 
 // ---------- linha do sistema: UM número de WhatsApp para todos os agentes ----------
 // Pedido do Thiago (29/10/2026, noite): "todos devem usar o mesmo QR do sistema sem depender de um novo".
-// Qual agente carrega essa sessão fica em config.linha_sistema (padrão: o gerente geral). O TH-IA-GO é a
+// Qual agente carrega essa sessão fica em config.linha_sistema (padrão: o gerente geral). O Thiago é a
 // exceção de sempre: ele usa o número do robô do Fisguei, que é só para abordar proprietários.
 const LINHA_SISTEMA_PADRAO = 'gerente';
 function linhaSistema() {

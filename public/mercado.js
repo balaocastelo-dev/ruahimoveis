@@ -259,7 +259,7 @@ async function mapaMercado(qf, f, bairroAt) {
   const chaveRua = (t) => t.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   for (const [id, lat, lon, mil, part, rot] of pts) {
     const mk = L.circleMarker([lat, lon], { radius: 5.5, color: '#fff', weight: 1, fillColor: part ? '#2e7d4f' : '#3b6ea8', fillOpacity: 0.85 }).addTo(m);
-    mk.bindTooltip(`${rot} · ${mkPreco(mil * 1000)}`); mk.on('click', () => navega(id < 0 ? `#/radar/${-id}` : `#/fisguei/${id}`));
+    mk.bindTooltip(`${rot} · ${mkPreco(mil * 1000)}`); mk.on('click', () => navega(id < 0 ? `#/fisguei` : `#/fisguei/${id}`));
     if (f.rua && chaveRua(rot).includes(f.rua.split(' ').slice(-1)[0])) destaque.push([lat, lon]);
   }
   if (destaque.length) m.fitBounds(destaque, { padding: [40, 40], maxZoom: 17 });

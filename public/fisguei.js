@@ -1,9 +1,9 @@
-/* Corretor do Futuro — Fisguei: anúncios e proprietários do Fisgar + robô TH-IA-GO CORRETOR (carregado depois do app.js) */
+/* Corretor do Futuro — Fisguei: anúncios e proprietários do Fisgar + robô Thiago (carregado depois do app.js) */
 'use strict';
 const FG_ST = {
   novo: ['Sem proprietário', 'info'], abordando: ['Robô abordando', 'warn'], respondeu: ['Respondeu · corretor', 'bad'],
   confirmado: ['Dono confirmou', 'ok'], sem_interesse: ['Sem interesse', 'gold'], sem_dono: ['Ninguém confirmou', 'gold'],
-  captado: ['No Radar', 'ok'], descartado: ['Descartado', 'bad'],
+  captado: ['Captado', 'ok'], descartado: ['Descartado', 'bad'],
 };
 const PES_ST = { pendente: ['na fila', 'info'], abordando: ['abordado', 'warn'], respondeu: ['respondeu', 'bad'], confirmou: ['é o dono', 'ok'], negou: ['não é o dono', 'gold'], sem_interesse: ['sem interesse', 'gold'], parar: ['pediu PARAR', 'bad'] };
 const ENV_ST = { fila: ['na fila', 'info'], enviado: ['enviada', 'warn'], respondeu: ['respondeu', 'ok'], pulado: ['pulado', 'gold'], erro: ['erro', 'bad'], sem_whatsapp: ['sem WhatsApp', 'gold'], fixo: ['fixo', 'info'], email: ['e-mail', 'info'] };
@@ -38,7 +38,7 @@ function cartaoRobo(r) {
     : rb.estado === 'conectado' ? `<span class="pill ok">trabalhando${prox ? ` · próxima abordagem ${esc(prox)}` : ''}</span>` : '';
   return `<div class="card fg-robo" id="fg-robo"><div class="row" style="gap:14px;align-items:flex-start;flex-wrap:wrap">
     <div class="fg-avatar" aria-hidden="true">TH</div>
-    <div style="flex:1;min-width:240px"><b>TH-IA-GO CORRETOR</b> <span class="pill ${cls}">${esc(txt)}</span> ${situacao}
+    <div style="flex:1;min-width:240px"><b>Thiago</b> <span class="pill ${cls}">${esc(txt)}</span> ${situacao}
       <div class="small muted" style="margin-top:4px">${rb.numero ? `WhatsApp ${esc(tel(rb.numero))} · ` : ''}<b>${r.hoje}</b> de ${aj.limite_dia} abordagens hoje · ${r.fila} número(s) na fila · uma a cada ~${Math.round(aj.intervalo_s / 60 * 10) / 10} min</div>
       ${rb.erro ? `<div class="small" style="margin-top:4px"><span class="pill bad">${esc(rb.erro)}</span></div>` : ''}
       ${rb.estado === 'desligado' ? '<div class="small muted" style="margin-top:4px">O robô roda no PC da ' + esc(MARCA.cliente) + '. Abra o "' + esc(MARCA.sistema) + '" pelo atalho da Área de Trabalho e mantenha o PC ligado.</div>' : ''}
@@ -54,7 +54,7 @@ ACT['fg-cmd'] = (el) => comBotao(el, async () => {
 });
 ACT['fg-ajustes'] = async () => {
   const r = await api('GET', '/api/fisguei/robo'); const a = r.ajustes;
-  modal(`<h2>Robô TH-IA-GO · ajustes</h2><form data-form="fg-ajustes">
+  modal(`<h2>Robô Thiago · ajustes</h2><form data-form="fg-ajustes">
     <div class="grid g2"><label class="f">Abordagens novas por dia (máx. ${a.limite_max})<input name="limite_dia" type="number" min="1" max="${a.limite_max}" value="${a.limite_dia}"></label>
     <label class="f">Intervalo entre abordagens, em segundos (mín. ${a.intervalo_min_s})<input name="intervalo_s" type="number" min="${a.intervalo_min_s}" value="${a.intervalo_s}"></label>
     <label class="f">Começa às (hora)<input name="hora_inicio" type="number" min="7" max="20" value="${a.hora_inicio}"></label>
@@ -101,7 +101,7 @@ async function telaFisguei(qs) {
   const link = (o) => '#/fisguei?' + new URLSearchParams({ filtro, q, vista, ...o }).toString();
   $('#main').innerHTML = `<h1>Anúncios e proprietários (Fisguei)</h1>
   ${typeof capAbas === 'function' ? capAbas('fisguei') : ''}
-  <p class="lead">Os anúncios e proprietários que vocês abrem no Fisgar viram a base da ${esc(MARCA.cliente)}. Quando chega o telefone de um possível dono, o robô <b>TH-IA-GO CORRETOR</b> chama no WhatsApp perguntando, com educação, se a pessoa é a proprietária. Quem responde SIM vai direto para o Radar com o corretor.</p>
+  <p class="lead">Os anúncios e proprietários que vocês abrem no Fisgar viram a base da ${esc(MARCA.cliente)}. Quando chega o telefone de um possível dono, o robô <b>Thiago</b> chama no WhatsApp perguntando, com educação, se a pessoa é a proprietária. Quem responde SIM fica marcado como dono confirmado para o corretor.</p>
   ${cartaoRobo(r)}${cartaoBusca(pd)}${cartaoExtensao(r)}
   <div class="grid g4" style="margin-top:14px">
     <div class="card kpi"><div class="n">${r.anuncios}</div><div class="l">Anúncios na base</div></div>
@@ -110,7 +110,7 @@ async function telaFisguei(qs) {
     <div class="card kpi"><div class="n">${n('confirmado') + n('captado')}</div><div class="l">Donos confirmados</div></div>
   </div>
   ${r.precisaCorretor ? `<div class="banner warn" style="margin-top:14px"><b>${r.precisaCorretor}</b> endereço(s) com resposta esperando o corretor. <a href="${link({ filtro: 'precisa', pagina: 1 })}">Ver agora</a></div>` : ''}
-  <div class="tabs" style="margin:16px 0 10px">${[['', 'Todos'], ['precisa', 'Precisa do corretor'], ['com_dono', 'Com proprietário'], ['abordando', 'Robô abordando'], ['confirmado', 'Dono confirmou'], ['sem_dono', 'Sem proprietário'], ['particular', 'Particulares'], ['sem_interesse', 'Sem interesse'], ['captado', 'No Radar']]
+  <div class="tabs" style="margin:16px 0 10px">${[['', 'Todos'], ['precisa', 'Precisa do corretor'], ['com_dono', 'Com proprietário'], ['abordando', 'Robô abordando'], ['confirmado', 'Dono confirmou'], ['sem_dono', 'Sem proprietário'], ['particular', 'Particulares'], ['sem_interesse', 'Sem interesse'], ['captado', 'Captados']]
       .map(([k, t]) => `<a href="${link({ filtro: k, pagina: 1 })}" class="${filtro === k ? 'on' : ''}">${t}</a>`).join('')}</div>
   <div class="row" style="margin:0 0 12px;gap:8px;flex-wrap:wrap">
     <form data-form="fg-busca" class="row" style="gap:6px"><input name="q" value="${esc(q)}" placeholder="Rua, bairro, CEP ou imobiliária" style="min-width:280px"><button class="btn sm">Buscar</button></form><span class="sp"></span>
@@ -165,13 +165,13 @@ async function telaFisgueiAnuncio(id, aba) {
   const temGeo = a.lat && a.lon;
   const aqui = (t) => `#/fisguei/${id}${t === 'dados' ? '' : '/' + t}`;
   const vitrine = { apartamentos: 'Apartamentos', casas: 'Casas', terrenos: 'Terrenos', comerciais: 'Salas e barracões' }[a.categoria];
-  $('#main').innerHTML = `<a class="btn sm" href="#/fisguei">← Radar + Fisguei</a>${vitrine ? ` <a class="btn sm" href="#/${a.categoria}">${vitrine}</a>` : ''}
+  $('#main').innerHTML = `<a class="btn sm" href="#/fisguei">← Fisguei</a>${vitrine ? ` <a class="btn sm" href="#/${a.categoria}">${vitrine}</a>` : ''}
   <div class="row" style="margin:12px 0 6px;gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:260px">
     <h1 style="margin:2px 0">${esc(a.subtipo || a.tipo || 'Imóvel')} na ${esc(fgEnd(a))}</h1><div class="eyebrow depois">${esc(a.ref)} · Fisgar #${esc(a.fisgar_id)}${a.portal ? ' · ' + esc(a.portal) : ''}</div>
     <div class="muted">${esc([a.complemento, a.bairro, a.cidade, a.cep].filter(Boolean).join(' · '))}</div></div>
     <div>${fgPill(a.status)}${a.pausado ? ' <span class="pill bad">robô pausado aqui</span>' : ''}</div></div>
   <div class="row" style="gap:6px;margin:10px 0 14px;flex-wrap:wrap">
-    ${d.oportunidade ? `<a class="btn pri" href="#/radar/${d.oportunidade.id}">Abrir no Radar (OP-${String(d.oportunidade.id).padStart(4, '0')})</a>` : `<button class="btn pri" data-act="fg-captar" data-id="${id}">Levar para o Radar</button>`}
+    ${d.oportunidade ? `<span class="pill ok">Captado (OP-${String(d.oportunidade.id).padStart(4, '0')})</span>` : `<button class="btn pri" data-act="fg-captar" data-id="${id}">Captar anúncio</button>`}
     ${d.imovel ? `<a class="btn" href="#/imoveis/${d.imovel.id}">Imóvel na carteira (${esc(d.imovel.codigo)})</a>` : `<button class="btn" data-act="fg-importar" data-id="${id}" title="Leva para a carteira com os dados do anúncio e o melhor proprietário encontrado (sem as fotos de terceiros)">Levar para a carteira</button>`}
     ${a.logradouro && a.numero ? `<button class="btn" data-act="fg-buscar" data-id="${id}" title="Busca o dono no Fisgar (gasta crédito); quando volta, o imóvel entra na carteira">Localizar proprietário</button>` : ''}
     <button class="btn" data-act="fg-pausar" data-id="${id}" data-p="${a.pausado ? 0 : 1}">${a.pausado ? 'Retomar robô neste endereço' : 'Pausar robô neste endereço'}</button>
@@ -213,7 +213,7 @@ function cartaoPessoa(p) {
       <form data-form="fg-msg" data-id="${p.id}" class="row" style="gap:6px;margin-top:8px"><input name="texto" placeholder="Responder pelo WhatsApp do robô…" style="flex:1" required maxlength="2000"><button class="btn sm pri">Enviar</button></form>` : ''}
   </div>`;
 }
-ACT['fg-captar'] = (el) => comBotao(el, async () => { const r = await api('POST', `/api/fisguei/${el.dataset.id}/captar`); toast('Levado para o Radar'); navega('#/radar/' + r.oportunidade_id); });
+ACT['fg-captar'] = (el) => comBotao(el, async () => { await api('POST', `/api/fisguei/${el.dataset.id}/captar`); toast('Anúncio captado'); rota(); });
 ACT['fg-pausar'] = (el) => comBotao(el, async () => { await api('POST', `/api/fisguei/${el.dataset.id}/pausar`, { pausado: el.dataset.p === '1' }); rota(); });
 ACT['fg-descartar'] = (el) => comBotao(el, async () => { if (!confirm('Descartar este endereço? O robô para de chamar as pessoas dele.')) return; await api('POST', `/api/fisguei/${el.dataset.id}/descartar`); rota(); });
 ACT['fg-pessoa'] = (el) => comBotao(el, async () => {
@@ -288,7 +288,7 @@ async function fgCartaoOp() {
   const id = el.dataset.op;
   let m = null; try { m = (await api('GET', '/api/fisguei/radar?ids=' + id))[id]; } catch {}
   el.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="row" style="gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b>Dono pelo Fisgar</b> ${m ? fgPill(m.pedido || m.status, m.pedido ? PED_ST : FG_ST) : ''}
-    <div class="small muted">${m ? `${m.pessoas} pessoa(s) ligadas ao endereço, ${m.consultadas} com telefone. O robô TH-IA-GO chama os celulares no WhatsApp.` : el.dataset.end === '1' ? 'O robô busca no Fisgar quem é o dono deste endereço (gasta crédito) e traz os telefones para o Fisguei.' : 'Precisa de rua e número para buscar no Fisgar.'}</div></div>
+    <div class="small muted">${m ? `${m.pessoas} pessoa(s) ligadas ao endereço, ${m.consultadas} com telefone. O robô Thiago chama os celulares no WhatsApp.` : el.dataset.end === '1' ? 'O robô busca no Fisgar quem é o dono deste endereço (gasta crédito) e traz os telefones para o Fisguei.' : 'Precisa de rua e número para buscar no Fisgar.'}</div></div>
     ${m ? `<a class="btn" href="#/fisguei/${m.id}">Abrir no Fisguei (${esc(m.ref)})</a>` : ''}${el.dataset.end === '1' && (!m || !['fila', 'buscando'].includes(m.pedido)) ? `<button class="btn pri" data-act="fg-buscar-op" data-id="${id}">${m ? 'Buscar de novo' : 'Localizar proprietário'}</button>` : ''}</div></div>`;
 }
 ACT['fg-buscar-op'] = (el) => comBotao(el, async () => {

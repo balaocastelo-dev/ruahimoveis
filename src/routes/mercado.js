@@ -162,7 +162,7 @@ const CHAVE_BASE = CHAVE + ', a.aluguel';
 
 const COLS = 'a.id, a.tipo, a.finalidade, a.titulo, a.area_total, a.logradouro, a.numero, a.complemento, a.bairro, a.valor, a.aluguel, a.negocio, a.quartos, a.suites, a.vagas, a.area_util, a.lat, a.lon, a.anunciante_tipo, a.anunciante_nome, a.status, a.fotos, a.condominio_id, a.publicado_em';
 const refDe = (x) => (x.origem === 'op' ? 'OP-' + String(x.oid).padStart(4, '0') : 'FG-' + String(x.id).padStart(5, '0'));
-const hrefDe = (x) => (x.origem === 'op' ? `#/radar/${x.oid}` : `#/fisguei/${x.id}`);
+const hrefDe = (x) => (x.origem === 'op' ? `#/fisguei` : `#/fisguei/${x.id}`);
 const cartao = (x) => {
   // foto: a do próprio anúncio; se não tiver, a de outro anúncio do mesmo imóvel
   const f = [x, ...(x.iguais || [])].map((y) => fotosDe(y.fotos)[0]).find(Boolean) || null;

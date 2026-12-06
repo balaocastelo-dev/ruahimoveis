@@ -19,7 +19,7 @@ os agentes robôs e os corretores de verdade.
 - Agenda da manhã: visitas do dia, leads quentes sem contato, afazeres vencendo.
 - Lembrete 1 hora antes de cada visita.
 - Lead novo atribuído a ele, com o que o cliente procura e o que o agente robô já conversou.
-- Proprietário que confirmou com o TH-IA-GO e quer conversar.
+- Proprietário que confirmou com o Thiago e quer conversar.
 - Quando um agente robô chama um humano ("chamar_corretor"): aviso o corretor responsável na hora.
 
 # Quando o corretor me responde

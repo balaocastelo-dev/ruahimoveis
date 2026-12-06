@@ -99,7 +99,7 @@ async function telaPainelAdm() {
   <h2 class="dk-sec">Captação</h2>
   <div class="grid dk-g5">
     ${kpi('Oportunidades novas', nBR(R.novas), `${nBR(R.novasParticular)} de particular (o dono)`, delta(va.opNovas))}
-    ${kpi('Radar em andamento', nBR(R.andamento), `${nBR(R.particulares)} de particular · ${nBR(R.livres)} sem corretor`)}
+    ${kpi('Oportunidades em andamento', nBR(R.andamento), `${nBR(R.particulares)} de particular · ${nBR(R.livres)} sem corretor`)}
     ${kpi('Captadas', nBR(R.captadas), `${nBR(R.captadasTotal)} desde o início · ${nBR(R.cartas)} carta(s) no período`)}
     ${kpi('Custo por captação', R.custoCaptacao === null ? '—' : brlC(R.custoCaptacao), `${brlC(R.gasto)} gasto no período em consultas`)}
     ${kpi('Autorizações de venda', nBR(D.assinadas), `assinadas · ${nBR(D.pendentes)} esperando assinatura`, delta(va.assinadas))}
@@ -131,9 +131,9 @@ async function telaPainelAdm() {
     ${caixa('Imóveis à venda por tipo', hbarras(c.porTipo.map((t) => ({ rotulo: t.tipo, n: t.n })), { vazio: 'Nenhum imóvel à venda.' }))}
   </div>
 
-  <h2 class="dk-sec">Radar de captação</h2>
+  <h2 class="dk-sec">Oportunidades de captação</h2>
   <div class="grid g3">
-    ${caixa('Oportunidades por semana', colunas(R.semanas, { nome: 'Oportunidades novas por semana' }), ['#/radar', 'Abrir radar'])}
+    ${caixa('Oportunidades por semana', colunas(R.semanas, { nome: 'Oportunidades novas por semana' }), ['#/fisguei', 'Abrir o Fisguei'])}
     ${caixa('Situação das oportunidades', hbarras(R.funil.map((s) => ({ rotulo: NOME_OP[s.status], n: s.n, cor: s.status === 'descartada' ? 'cinza' : '' }))))}
     ${caixa(`De onde vieram (${per})`, hbarras(R.porPortal.map((x) => ({ rotulo: x.portal, n: x.n })), { vazio: 'Nenhuma oportunidade nova no período.' }) +
       `<dl class="dl dk-dl" style="margin-top:12px"><dt>Quedas de preço</dt><dd>${nBR(R.quedasPreco)}</dd><dt>Consultas pagas esperando</dt><dd>${nBR(R.aprovacoes)}${R.aprovacoesValor ? ` · ${brlC(R.aprovacoesValor)}` : ''}</dd></dl>`)}
