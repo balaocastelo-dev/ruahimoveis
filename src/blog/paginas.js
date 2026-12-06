@@ -9,7 +9,7 @@ const NOME = cfg.BLOG_NOME;
 // O nome da imobiliária vem da configuração: cliente (curto, a marca) e empresa (nome completo).
 // Lidos a cada página: uma legenda gravada que não cita a marca (ex.: "pela imobiliária inteligência") não entra.
 const pub = require('../catalogo-publico');
-const { enderecoEscritorio, htmlRodape } = require('../portal/endereco-escritorio');
+const { enderecoEscritorio, htmlRodape, atendimentoHouse, ehHouse } = require('../portal/endereco-escritorio');
 const { urlPublica, semFoto } = require('./capas');
 const clienteDe = () => pub.clienteVisivel();
 const empresaDe = () => pub.empresaVisivel();
@@ -75,7 +75,7 @@ function formularioDeContato(req) {
   const pagina = (/^\/blog\/([a-z0-9-]+)$/.exec(req.path) || [])[1] || '';
   return `<section class="contato" id="contato" aria-labelledby="contato-t">
 <div class="contato-txt"><h2 id="contato-t">Fale com a ${esc(clienteDe())}</h2>
-<p>Quer comprar, vender ou tirar uma dúvida? Deixe seu contato e um corretor responde em horário comercial. Para ver os imóveis à venda, abra a <a href="/imoveis">vitrine da ${esc(clienteDe())}</a>.</p></div>
+<p>Quer comprar, vender ou tirar uma dúvida? Deixe seu contato e um corretor responde${atendimentoHouse() ? ' a qualquer hora. Atendimento 24 horas, todos os dias' : ' em horário comercial'}. Para ver os imóveis à venda, abra a <a href="/imoveis">vitrine da ${esc(clienteDe())}</a>.</p></div>
 <form class="contato-form" data-contato-blog novalidate>
   <input type="hidden" name="pagina" value="${esc(pagina === 'categoria' ? '' : pagina)}">
   <label class="armadilha" aria-hidden="true">Empresa<input name="empresa" tabindex="-1" autocomplete="off"></label>
@@ -126,7 +126,7 @@ ${imagem ? `<meta property="og:image" content="${esc(imagem)}"><meta name="twitt
 <link rel="stylesheet" href="/blog-assets/blog.css">${require('../tema').head()}
 ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('\n')}
 </head>
-<body class="${classe}">
+<body class="${classe}"${ehHouse() ? ' data-atendimento-24h' : ''}>
 <a class="pular" href="#conteudo">Ir para o conteúdo</a>
 <header class="topo">
   <a class="marca" href="/blog">${require('../tema').logo(clienteDe(), 'marca-logo')}<span class="marca-n">${esc(NOME)}</span><span class="marca-l">${esc(legendaDe())}</span></a>
@@ -315,6 +315,8 @@ function llms(req, { imoveis = [], bairros = [], artigos = [] }) {
   }
   const sede = enderecoEscritorio();
   if (sede) fatos.push(`- Endereço do escritório: ${sede.texto}.`);
+  const horas = atendimentoHouse();
+  if (horas) fatos.push(`- ${horas.texto}.`);
   linhas.push('## Sobre a empresa', '', `- [Sobre a ${clienteDe()}](${base}/sobre)`, `- [Fale Conosco](${base}/fale-conosco)`, ...fatos, ...(cidades.length ? [`- Cidades com imóveis à venda no portal: ${cidades.join(', ')}.`] : []), '- Os valores e as áreas de cada imóvel vêm da ficha cadastrada no sistema; confirme com o corretor antes de decidir.', '');
   if (imoveis.length) linhas.push('## Alto padrão', '', `- [${clienteDe()} Signature, imóveis de alto padrão](${base}/imoveis/signature)`, '');
   if (bairros.length) {

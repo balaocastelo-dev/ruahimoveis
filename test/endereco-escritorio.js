@@ -47,7 +47,14 @@ const agF = blocosF.find((b) => b['@type'] === 'RealEstateAgent');
 assert.ok(agF && agF.address && agF.address.streetAddress.includes('Antônio Artioli'));
 assert.equal(agF.address.postalCode, '13049-900');
 assert.ok(!agF.geo && !agF.address.geo, 'JSON-LD sem geo inventado');
-console.log('ok · /fale-conosco com sede, Como chegar, mapa e PostalAddress');
+assert.ok(htmlFale.includes('Atendimento 24 horas, todos os dias'));
+assert.ok(!/Atendemos em horário comercial/.test(htmlFale));
+assert.equal(agF.openingHours, 'Mo-Su 00:00-23:59');
+assert.equal(agF.openingHoursSpecification['@type'], 'OpeningHoursSpecification');
+assert.deepEqual(agF.openingHoursSpecification.dayOfWeek, ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+assert.equal(agF.openingHoursSpecification.opens, '00:00');
+assert.equal(agF.openingHoursSpecification.closes, '23:59');
+console.log('ok · /fale-conosco com sede, Como chegar, mapa, PostalAddress e atendimento 24h');
 
 const htmlSobre = sobre.paginaSobre({ ...req, path: '/sobre' }, { imoveis: [], bairros: [], artigos: [] });
 assert.ok(htmlSobre.includes('Endereço do escritório') && htmlSobre.includes('13049-900'));
@@ -60,13 +67,17 @@ console.log('ok · /sobre com escritório e, à parte, o aviso dos imóveis');
 const htmlVitrine = paginas.casca(req, { titulo: 'T', descricao: 'D', caminho: '/imoveis', corpo: '<p>ok</p>' });
 assert.ok(htmlVitrine.includes('p-rodape-end') && htmlVitrine.includes('Edifício Santis') && htmlVitrine.includes('13049-900'));
 assert.ok(htmlVitrine.includes('Como chegar'));
+assert.ok(htmlVitrine.includes('Atendimento 24 horas, todos os dias'));
+assert.ok(htmlVitrine.includes('data-atendimento-24h'));
 assert.ok(htmlVitrine.includes('O endereço exato dos imóveis é informado pelo corretor.'));
 console.log('ok · rodapé do portal com o endereço da sede');
 
 const ll = blog.llms({ protocol: 'https', get: () => 'house.corretordofuturo.app', path: '/llms.txt' }, { imoveis: [], bairros: [], artigos: [] });
 assert.ok(ll.includes('Endereço do escritório') && ll.includes('13049-900') && ll.includes('Sala 220'));
+assert.ok(ll.includes('Atendimento 24 horas, todos os dias'));
 const htmlBlog = blog.paginaInicial({ protocol: 'https', get: () => 'house.corretordofuturo.app', path: '/blog' }, []);
 assert.ok(htmlBlog.includes('rodape-end') && htmlBlog.includes('Edifício Santis') && htmlBlog.includes('13049-900'));
+assert.ok(htmlBlog.includes('Atendimento 24 horas, todos os dias'));
 console.log('ok · llms.txt e rodapé do blog com a sede');
 
 const contato = contatoOficial();

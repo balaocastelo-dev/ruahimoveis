@@ -7,6 +7,10 @@
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   // Nome da imobiliária (cliente): o servidor escreve no topo da página (.p-marca-n), vindo da configuração.
   var CLIENTE = ((document.querySelector('.p-marca-n') || {}).textContent || '').trim() || 'Imobiliária';
+  var ATEND_24H = document.body.hasAttribute('data-atendimento-24h');
+  var RESPONDE_EM_BREVE = ATEND_24H
+    ? 'Recebemos seu contato. Um corretor da ' + CLIENTE + ' responde em breve. Atendimento 24 horas, todos os dias.'
+    : 'Recebemos seu contato. Um corretor da ' + CLIENTE + ' responde em breve, em horário comercial.';
 
   // ------------------------------------------------------------ favoritos
   var CHAVE = 'hh-favoritos'; // identificador técnico (guarda os favoritos já salvos): não trocar
@@ -143,7 +147,7 @@
       .then(function (r) {
         if (!r.ok) throw new Error(r.j && r.j.erro || 'Não foi possível enviar.');
         form.closest('.p-contato').classList.add('enviado');
-        aviso(d.visita ? 'Pedido de visita enviado. Um corretor da ' + CLIENTE + ' vai confirmar o dia e o horário com você.' : 'Recebemos seu contato. Um corretor da ' + CLIENTE + ' responde em breve, em horário comercial.');
+        aviso(d.visita ? 'Pedido de visita enviado. Um corretor da ' + CLIENTE + ' vai confirmar o dia e o horário com você.' : RESPONDE_EM_BREVE);
       })
       .catch(function (err) { aviso(err.message || 'Não foi possível enviar. Tente de novo ou fale pelo WhatsApp.', true); botao.disabled = false; botao.textContent = 'Enviar para o corretor'; });
   });
@@ -166,7 +170,7 @@
       .then(function (r) {
         if (!r.ok) throw new Error(r.j && r.j.erro || 'Não foi possível enviar.');
         formF.closest('.p-contato').classList.add('enviado');
-        aviso('Recebemos seu contato. Um corretor da ' + CLIENTE + ' responde em breve, em horário comercial.');
+        aviso(RESPONDE_EM_BREVE);
       })
       .catch(function (err) { aviso(err.message || 'Não foi possível enviar. Tente de novo ou fale pelo WhatsApp.', true); botao.disabled = false; botao.textContent = 'Enviar mensagem'; });
   });
@@ -198,7 +202,7 @@
       .then(function (r) {
         if (!r.ok) throw new Error(r.j && r.j.erro || 'Não foi possível enviar.');
         formB.closest('.p-contato').classList.add('enviado');
-        aviso(d.motivo === 'vender' ? 'Recebemos seu contato. Um corretor da ' + CLIENTE + ' vai falar com você sobre o seu imóvel.' : 'Recebemos seu contato. Um corretor da ' + CLIENTE + ' responde em breve, em horário comercial.');
+        aviso(d.motivo === 'vender' ? 'Recebemos seu contato. Um corretor da ' + CLIENTE + ' vai falar com você sobre o seu imóvel.' : RESPONDE_EM_BREVE);
       })
       .catch(function (err) { aviso(err.message || 'Não foi possível enviar. Tente de novo.', true); botao.disabled = false; botao.textContent = 'Enviar para a ' + CLIENTE; });
   });

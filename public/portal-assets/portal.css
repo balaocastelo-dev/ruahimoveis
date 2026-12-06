@@ -303,6 +303,7 @@ body.p-luz-aberta{overflow:hidden}
 .p-rodape-p{grid-column:1/-1;font-size:13px;max-width:80ch}
 .p-rodape-end{display:block;margin:.7em 0 0;font-style:normal;font-size:14px;line-height:1.5;color:var(--grafite);max-width:36ch}
 .p-rodape-end a{color:var(--ouro-escuro);font-weight:600}
+.p-rodape-end-horas{margin:.45em 0 0;font-size:14px;font-weight:600;color:var(--grafite)}
 @media (max-width:640px){.p-rodape{grid-template-columns:1fr}}
 
 /* entrada suave dos cartÃµes (respeita "reduzir movimento") */

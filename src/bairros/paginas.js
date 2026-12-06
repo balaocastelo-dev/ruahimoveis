@@ -11,7 +11,7 @@ const { urlPublica } = require('../blog/capas');
 const portal = require('../portal/paginas');
 const commons = require('./commons');
 const { empresaVisivel } = require('../catalogo-publico');
-const { enderecoEscritorio } = require('../portal/endereco-escritorio');
+const { enderecoEscritorio, atendimentoHouse } = require('../portal/endereco-escritorio');
 // Nome que o visitante vê: o do rodapé (RODAPE_NOME), senão a marca do portal.
 function nomeDaCasa() {
   const chave = `${process.env.RODAPE_NOME || ''}|${process.env.CLIENTE_NOME || ''}|${process.env.EMPRESA || ''}`;
@@ -264,7 +264,7 @@ ${c.nomes.length ? `<ul class="p-cd-chips">${c.nomes.slice(0, 30).map((x) => `<l
 function formulario(b) {
   return `<section class="p-contato" id="contato" aria-labelledby="contato-t">
 <div class="p-contato-txt"><h2 id="contato-t">Fale com a ${esc(nomeDaCasa())} sobre o ${esc(b.nome)}</h2>
-<p>Procurando imóvel no bairro, querendo vender o seu ou com alguma dúvida sobre a região? Deixe seu contato e um corretor responde em horário comercial.</p></div>
+<p>Procurando imóvel no bairro, querendo vender o seu ou com alguma dúvida sobre a região? Deixe seu contato e um corretor responde${atendimentoHouse() ? ' a qualquer hora. Atendimento 24 horas, todos os dias' : ' em horário comercial'}.</p></div>
 <form class="p-form" data-bairro-contato novalidate>
   <input type="hidden" name="bairro" value="${esc(b.slug)}">
   <label class="p-armadilha" aria-hidden="true">Empresa<input name="empresa" tabindex="-1" autocomplete="off"></label>
