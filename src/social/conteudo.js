@@ -169,7 +169,16 @@ async function vivo(post, { previa = false } = {}) {
   return null;
 }
 
-/** Desenha o slide n de um post (JPEG). formato: feed | google. */
+/** Modelo visual da capa do imóvel: o gravado no post (calendário) ou um fixo por código (alterna os três). */
+function modeloDe(v) {
+  const m = (v.slides[0] || {}).modelo;
+  if (arte.MODELOS.includes(m)) return m;
+  let h = 0; for (const c of String(v.x.imovel.codigo || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const ops = (v.x.imovel.fotos || []).length >= 7 ? arte.MODELOS : arte.MODELOS.filter((y) => y !== 'nogueira');
+  return ops[h % ops.length];
+}
+
+/** Desenha o slide n de um post (JPEG). formato: feed | google | story. */
 async function desenhar(post, n, formato = 'feed') {
   const [W, H] = arte.FORMATOS[formato] || arte.FORMATOS.feed;
   const v = await vivo(post, { previa: true });
@@ -181,13 +190,13 @@ async function desenhar(post, n, formato = 'feed') {
     return arte.cartao(s, W, H);
   }
   if (v.tipo === 'novidades') {
-    if (s.k === 'item') { const x = v.itens.find((y) => y.imovel.codigo === s.codigo); return x ? arte.capaImovel(x, W, H, { etiqueta: s.etiqueta || 'Novo na HOUSE' }) : null; }
+    if (s.k === 'item') { const x = v.itens.find((y) => y.imovel.codigo === s.codigo); return x ? arte.imovelModelo(x, W, H, 'alpha') : null; }
     if (s.k === 'fim') return arte.fim(W, H, 'Veja todos os imóveis', `Casas, apartamentos, terrenos e salas em Campinas e região, com fotos e ficha completa.`, '/imoveis');
     const s0 = v.slides[0] || {};
     return arte.capaRevista(v.itens, s0.rotulo || 'novos imóveis', W, H, { titulo: s0.titulo || 'Novidades', destaque: s0.destaque || cfg.CLIENTE_NOME, linha: s0.linha || 'Os imóveis que chegaram à vitrine nesta semana' });
   }
   if (v.tipo === 'imovel') {
-    if (s.k === 'capa') return arte.capaImovel(v.x, W, H);
+    if (s.k === 'capa') return arte.imovelModelo(v.x, W, H, modeloDe(v));
     if (s.k === 'foto') return arte.fotoImovel(v.x, s.foto, s.legenda, W, H);
     if (s.k === 'fim') return arte.fim(W, H, 'Agende sua visita', null, v.link.length < 34 ? v.link : '/imoveis');
   }
