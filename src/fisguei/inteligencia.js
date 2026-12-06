@@ -6,13 +6,22 @@
 const { one, all, run, getConfig, setConfig } = require('../db');
 const cfg = require('../config');
 const F = require('./base');
+const { memo } = require('../memo-rapido');
 
 const DIA = 864e5;
-const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+// A data de hoje é pedida uma vez por anúncio (dezenas de milhares por leitura): criar o formatador de datas a cada
+// chamada levava segundos. Guarda o resultado por 30 s, o que basta para uma conta que só olha o dia.
+let HOJE = { t: 0, v: '' };
+const hojeSP = () => {
+  const agora = Date.now();
+  if (agora - HOJE.t > 30000) HOJE = { t: agora, v: new Date(agora).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) };
+  return HOJE.v;
+};
 const dias = (d) => (d ? Math.floor((Date.parse(hojeSP() + 'T12:00:00') - Date.parse(String(d).slice(0, 10) + 'T12:00:00')) / DIA) : null);
 const mediana = (l) => { const s = l.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); if (!s.length) return null; const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const pct = (a, b) => (a && b ? Math.round(((a - b) / b) * 1000) / 10 : null);
-const mi = (v) => (v >= 1e6 ? `R$ ${(v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} mi` : `R$ ${Math.round(v / 1e3).toLocaleString('pt-BR')} mil`);
+const NF_MI = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }), NF_MIL = new Intl.NumberFormat('pt-BR');
+const mi = (v) => (v >= 1e6 ? `R$ ${NF_MI.format(v / 1e6)} mi` : `R$ ${NF_MIL.format(Math.round(v / 1e3))} mil`);
 // só as primeiras fotos (o texto pode vir cortado no meio): pega os endereços completos que couberem
 const fotosDe = (f) => [...String(f || '').matchAll(/"(https:\/\/[^"]+)"/g)].map((m) => m[1]).slice(0, 8);
 
@@ -68,25 +77,71 @@ const SINAIS = {
 };
 const FORA = new Set(['descartado']);
 
-let CACHE = { em: 0, chave: '', base: null };
-function carregaBase() {
-  // a base muda devagar (a extensão manda lotes): guarda 45 s para a navegação ficar instantânea
-  const marca = one('SELECT count(*) AS n, max(atualizado_em) AS m FROM fisguei_anuncios');
-  const marcaP = one('SELECT count(*) AS n, max(consultado_em) AS m FROM fisguei_pessoas');
-  const chave = `${marca.n}|${marca.m}|${marcaP.n}|${marcaP.m}`;
-  if (CACHE.base && CACHE.chave === chave && Date.now() - CACHE.em < 45000) return CACHE.base;
-
-  const M = require('../routes/mercado');
-  const linhas = all(`SELECT a.id, a.fisgar_id, a.portal, a.tipo, a.finalidade, a.titulo, a.logradouro, a.numero, a.complemento, a.bairro, a.cidade, a.cep, a.lat, a.lon,
+// ---------- a base inteira em memória ----------
+const SQL_MARCA = 'SELECT count(*) AS n, max(atualizado_em) AS m FROM fisguei_anuncios';
+const SQL_MARCA_P = 'SELECT count(*) AS n, max(consultado_em) AS m FROM fisguei_pessoas';
+// 'im:' = endereço da carteira, só para buscar o dono // a leitura (preço x bairro) é da venda; locação fica nas vitrines
+const SQL_LINHAS = `SELECT a.id, a.fisgar_id, a.portal, a.tipo, a.finalidade, a.titulo, a.logradouro, a.numero, a.complemento, a.bairro, a.cidade, a.cep, a.lat, a.lon,
       a.valor, a.valor_condominio, a.iptu, a.quartos, a.suites, a.banheiros, a.vagas, a.area_util, a.area_total, a.anunciante_nome, a.anunciante_tipo,
       a.publicado_em, a.anunciado_desde, substr(a.fotos,1,900) AS fotos, (length(coalesce(a.fotos,'')) - length(replace(coalesce(a.fotos,''),'"http','')))/5 AS fotos_total, a.status, a.pausado, a.oportunidade_id, a.imovel_id, a.condominio_id, a.criado_em, a.atualizado_em
-    FROM fisguei_anuncios a WHERE coalesce(a.negocio,'Venda') <> 'Locação' AND coalesce(a.fisgar_id,'') NOT LIKE 'im:%'`); // 'im:' = endereço da carteira, só para buscar o dono // a leitura (preço x bairro) é da venda; locação fica nas vitrines
-  const pes = new Map(all(`SELECT anuncio_id, count(*) AS n, coalesce(sum(consultado),0) AS cons, coalesce(sum(CASE WHEN status='confirmou' THEN 1 ELSE 0 END),0) AS conf,
-      coalesce(sum(CASE WHEN status='respondeu' THEN 1 ELSE 0 END),0) AS resp FROM fisguei_pessoas GROUP BY anuncio_id`).map((x) => [x.anuncio_id, x]));
-  const fila = new Map(all(`SELECT x.anuncio_id, count(*) AS n FROM fisguei_contatos c JOIN fisguei_pessoas x ON x.id=c.pessoa_id WHERE c.tipo='tel' AND c.envio='fila' GROUP BY x.anuncio_id`).map((x) => [x.anuncio_id, x.n]));
-  const ped = new Map(all(`SELECT anuncio_id, status FROM fisguei_pedidos WHERE id IN (SELECT max(id) FROM fisguei_pedidos GROUP BY anuncio_id)`).map((x) => [x.anuncio_id, x.status]));
+    FROM fisguei_anuncios a WHERE coalesce(a.negocio,'Venda') <> 'Locação' AND coalesce(a.fisgar_id,'') NOT LIKE 'im:%'`;
+const SQL_PES = `SELECT anuncio_id, count(*) AS n, coalesce(sum(consultado),0) AS cons, coalesce(sum(CASE WHEN status='confirmou' THEN 1 ELSE 0 END),0) AS conf,
+      coalesce(sum(CASE WHEN status='respondeu' THEN 1 ELSE 0 END),0) AS resp FROM fisguei_pessoas GROUP BY anuncio_id`;
+const SQL_FILA = `SELECT x.anuncio_id, count(*) AS n FROM fisguei_contatos c JOIN fisguei_pessoas x ON x.id=c.pessoa_id WHERE c.tipo='tel' AND c.envio='fila' GROUP BY x.anuncio_id`;
+const SQL_PED = `SELECT anuncio_id, status FROM fisguei_pedidos WHERE id IN (SELECT max(id) FROM fisguei_pedidos GROUP BY anuncio_id)`;
+const SQL_PRECOS = 'SELECT anuncio_id, valor, em FROM fisguei_precos ORDER BY anuncio_id, em, id';
+const chaveDe = (a, b) => `${a.n}|${a.m}|${b.n}|${b.m}`;
+
+let CACHE = { em: 0, chave: '', base: null, forca: false };
+let RENOVANDO = null, GEN = 0;
+const FRESCO_MS = Number(process.env.FISGUEI_CACHE_S ?? 600) * 1000;
+const bancoOnline = () => require('../db').PG === true;
+
+function carregaBase() {
+  // Banco online: a leitura da base inteira leva vários segundos e, no caminho de sempre, parava o servidor todo.
+  // Com uma base já na memória, ela é devolvida na hora e, se estiver velha, renovada por trás (db-async.js).
+  if (CACHE.base && bancoOnline()) {
+    if (CACHE.forca || Date.now() - CACHE.em >= FRESCO_MS) renova();
+    return CACHE.base;
+  }
+  // a base muda devagar (a extensão manda lotes): guarda 45 s para a navegação ficar instantânea
+  const chave = chaveDe(one(SQL_MARCA), one(SQL_MARCA_P));
+  if (CACHE.base && CACHE.chave === chave && Date.now() - CACHE.em < 45000) return CACHE.base;
+  return monta({ linhas: all(SQL_LINHAS), pes: all(SQL_PES), fila: all(SQL_FILA), ped: all(SQL_PED), precos: all(SQL_PRECOS) }, chave);
+}
+
+// Releitura por trás: não trava ninguém enquanto o banco responde. Se falhar, mantém a base antiga e tenta de novo em 30 s.
+function renova() {
+  if (RENOVANDO) return RENOVANDO;
+  RENOVANDO = (async () => {
+    const A = require('../db-async');
+    const forca = CACHE.forca, g0 = GEN;
+    const [m, mp] = await Promise.all([A.um(SQL_MARCA), A.um(SQL_MARCA_P)]);
+    const chave = chaveDe(m, mp);
+    if (!forca && CACHE.base && CACHE.chave === chave) { CACHE.em = Date.now(); return; }
+    const [linhas, pes, fila, ped, precos] = await Promise.all([A.todas(SQL_LINHAS), A.todas(SQL_PES), A.todas(SQL_FILA), A.todas(SQL_PED), A.todas(SQL_PRECOS)]);
+    monta({ linhas, pes, fila, ped, precos }, chave);
+    if (GEN !== g0) CACHE.forca = true; // mudou de novo enquanto lia
+  })().catch((e) => {
+    console.error('[fisguei] releitura da base', e.message);
+    CACHE.forca = false; CACHE.em = Date.now() - FRESCO_MS + 30000;
+  }).finally(() => { RENOVANDO = null; });
+  return RENOVANDO;
+}
+// Deixa a base pronta (usado pelo aquecimento agendado): lê se ainda não tem, renova se está velha e espera terminar.
+async function aquece() {
+  if (!CACHE.base) { carregaBase(); return; }
+  if (bancoOnline() && (CACHE.forca || Date.now() - CACHE.em >= FRESCO_MS)) await renova();
+}
+
+function monta(d, chave) {
+  const M = require('../routes/mercado');
+  const linhas = d.linhas;
+  const pes = new Map(d.pes.map((x) => [x.anuncio_id, x]));
+  const fila = new Map(d.fila.map((x) => [x.anuncio_id, x.n]));
+  const ped = new Map(d.ped.map((x) => [x.anuncio_id, x.status]));
   const precos = new Map();
-  for (const p of all('SELECT anuncio_id, valor, em FROM fisguei_precos ORDER BY anuncio_id, em, id')) { if (!precos.has(p.anuncio_id)) precos.set(p.anuncio_id, []); precos.get(p.anuncio_id).push(p); }
+  for (const p of d.precos) { if (!precos.has(p.anuncio_id)) precos.set(p.anuncio_id, []); precos.get(p.anuncio_id).push(p); }
 
   // nome do bairro: a grafia mais comum entre os anúncios (Cambuí = CAMBUI = cambui)
   const grafias = new Map();
@@ -124,7 +179,7 @@ function carregaBase() {
 
   for (const x of itens) analisa(x, { ref, refCat, refCidade, grupoDe });
   const base = { itens, ativos, ref, geradoEm: new Date().toISOString() };
-  CACHE = { em: Date.now(), chave, base };
+  CACHE = { em: Date.now(), chave, base, forca: false };
   return base;
 }
 
@@ -313,5 +368,28 @@ function pontos(q) {
     .map((x) => ({ id: x.id, lat: x.lat, lon: x.lon, valor: x.valor, nota: x.nota, dono: x.dono, tipo: x.subtipo, bairro: x.bairro_nome, logradouro: x.logradouro, numero: x.numero,
       foto: x.fotos[0] || null, sinais: x.sinais.map((s) => s.id), particular: x.anunciante_tipo === 'particular' }));
 }
-function invalida() { CACHE = { em: 0, chave: '', base: null }; }
-module.exports = { pontos, creditos, gravaSaldo, gravaPlano, explorar, carregaBase, analisa, invalida, SINAIS };
+// Contagens do painel e do selo do Fisguei. Agrupar os 95 mil anúncios por status levava de 1 a 10 s no banco online,
+// então o resultado vale por 1 minuto (e qualquer gravação feita pelo sistema limpa na hora, ver memo-rapido.js).
+const PRAZO_CONTAGEM_MS = 60000;
+function porStatus() {
+  return { ...memo('fg-por-status', PRAZO_CONTAGEM_MS, () => Object.fromEntries(all('SELECT status, count(*) AS n FROM fisguei_anuncios GROUP BY status').map((x) => [x.status, x.n]))) };
+}
+// Quantos anúncios esperam o corretor ('respondeu' e 'confirmado' só existem no estado de cada imobiliária, tabela pequena):
+// no banco online conta direto nela, sem juntar a base inteira.
+function esperandoCorretor() {
+  return memo('fg-esperando', PRAZO_CONTAGEM_MS, () => {
+    if (bancoOnline()) { try { return one("SELECT count(*) AS n FROM fisguei_estado WHERE status IN ('respondeu','confirmado')").n; } catch { /* esquema sem essa tabela: conta no caminho de sempre */ } }
+    return one("SELECT count(*) AS n FROM fisguei_anuncios WHERE status IN ('respondeu','confirmado')").n;
+  });
+}
+
+// Qualquer mudança feita pela tela: a próxima consulta relê tudo. No banco online a tela continua com a base antiga
+// por alguns segundos (a releitura corre por trás) em vez de esperar parada; no PC lê na hora.
+function invalida() {
+  GEN++;
+  if (CACHE.base && bancoOnline()) { CACHE.forca = true; return; }
+  CACHE = { em: 0, chave: '', base: null, forca: false };
+}
+// Chegou anúncio novo (extensão ou sincronização): relê por trás na próxima consulta.
+function desatualiza() { GEN++; if (CACHE.base) CACHE.forca = true; }
+module.exports = { pontos, creditos, gravaSaldo, gravaPlano, explorar, carregaBase, aquece, porStatus, esperandoCorretor, analisa, invalida, desatualiza, SINAIS };

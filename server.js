@@ -17,6 +17,13 @@ app.disable('x-powered-by');
 // IP real do visitante: atrás da Vercel (link online) ou de túnel local (cloudflared).
 app.set('trust proxy', process.env.VERCEL ? 1 : 'loopback');
 
+// Qualquer gravação feita pelo sistema limpa as contas pesadas guardadas por poucos segundos (src/memo-rapido.js).
+const memoRapido = require('./src/memo-rapido');
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') { memoRapido.limpa(); res.on('finish', memoRapido.limpa); }
+  next();
+});
+
 // Diagnóstico de velocidade: em /api, o cabeçalho Server-Timing diz quantas consultas ao banco a resposta fez e quanto
 // tempo elas levaram (só números; a tela do navegador mostra em Rede > Tempo). Só existe com o Postgres online.
 app.use('/api', (req, res, next) => {

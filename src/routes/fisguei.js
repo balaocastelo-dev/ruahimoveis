@@ -63,16 +63,31 @@ receber.post('/receber', (req, res) => {
   }
   setConfig('fisguei_ultimo_recebimento', new Date().toISOString());
   if (tot.anuncios) require('./mercado').esqueceBase(); // anúncios novos aparecem nas vitrines na hora
+  if (tot.anuncios) I.desatualiza(); // e na leitura inteligente (relê por trás)
   res.json(tot);
 });
 
 // ---------- Vercel Cron: sincronização diária da Base de Anúncios (nunca gasta crédito) ----------
 const cron = express.Router();
-cron.get('/fisgar-sync', async (req, res) => {
+function cronAutorizado(req) {
   const seg = process.env.CRON_SECRET;
   const veio = String(req.headers.authorization || '');
   const esperado = seg ? `Bearer ${seg}` : '';
-  if (!seg || veio.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(veio), Buffer.from(esperado))) return res.status(401).json({ erro: 'não autorizado' });
+  return !!seg && veio.length === esperado.length && crypto.timingSafeEqual(Buffer.from(veio), Buffer.from(esperado));
+}
+// Aquecimento (a cada 5 min): mantém o servidor ligado e as contas pesadas prontas, para ninguém esperar ao trocar de tela.
+// Só lê (nunca grava nem gasta crédito).
+cron.get('/aquece', async (req, res) => {
+  if (!cronAutorizado(req)) return res.status(401).json({ erro: 'não autorizado' });
+  const t0 = Date.now(), out = {};
+  const passo = async (nome, fn) => { const t = Date.now(); try { await fn(); out[nome] = Date.now() - t; } catch (e) { out[nome] = 'erro: ' + String(e.message).slice(0, 80); } };
+  await passo('contagens', () => { I.porStatus(); I.esperandoCorretor(); });
+  await passo('fisguei', () => I.aquece());
+  await passo('vitrines', () => require('./mercado').aquece());
+  res.json({ ok: true, ms: Date.now() - t0, passos_ms: out });
+});
+cron.get('/fisgar-sync', async (req, res) => {
+  if (!cronAutorizado(req)) return res.status(401).json({ erro: 'não autorizado' });
   if (!S.configurado()) return res.json({ ok: false, erro: 'Login do Fisgar não configurado nesta imobiliária.' });
   const out = await S.sincroniza({ origem: 'cron' });
   res.status(out.ok ? 200 : 502).json(out);
@@ -96,7 +111,7 @@ function robo() {
 // Uma consulta para as contagens e uma para as configurações (antes eram ~28 idas ao banco; com o banco online
 // longe, a tela e o selo do menu esperavam ~6 s e o servidor ficava parado nesse tempo).
 r.get('/fisguei/resumo', (req, res) => {
-  const cont = Object.fromEntries(all('SELECT status, count(*) AS n FROM fisguei_anuncios GROUP BY status').map((x) => [x.status, x.n]));
+  const cont = I.porStatus();
   const c = one(`SELECT
       (SELECT count(DISTINCT anuncio_id) FROM fisguei_pessoas WHERE consultado=1) AS comdono,
       (SELECT count(*) FROM fisguei_pessoas WHERE consultado=1) AS pessoas,
