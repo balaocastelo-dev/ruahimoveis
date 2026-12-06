@@ -47,6 +47,39 @@ def enviar_youtube(arquivo, meta, token):
         return json.loads(r.read().decode())['id']
 
 
+def definir_miniatura(video_id, jpg, token):
+    """thumbnails.set: a capa 1280x720 como miniatura. Nunca derruba o envio: o vídeo já está no ar.
+
+    Miniatura personalizada exige canal verificado por telefone (youtube.com/verify). Sem isso a API devolve 403
+    (forbidden): registramos o aviso e seguimos. Devolve True se a miniatura foi aplicada."""
+    if not jpg or not os.path.exists(jpg):
+        return False
+    try:
+        with open(jpg, 'rb') as f:
+            corpo = f.read()
+        req = urllib.request.Request(
+            f'https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={video_id}&uploadType=media',
+            data=corpo, method='POST',
+            headers={'Authorization': f'Bearer {token}', 'Content-Type': 'image/jpeg', 'Content-Length': str(len(corpo))})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            r.read()
+        print('  miniatura personalizada aplicada')
+        return True
+    except urllib.error.HTTPError as e:
+        try:
+            det = e.read().decode()[:300]
+        except Exception:
+            det = ''
+        if e.code == 403:
+            print('::warning::Miniatura personalizada recusada (403): o canal precisa ser verificado por telefone em '
+                  'https://www.youtube.com/verify. O vídeo foi publicado sem ela.', det)
+        else:
+            print(f'::warning::Miniatura não aplicada (HTTP {e.code}): {det}')
+    except Exception as e:  # rede, arquivo...
+        print(f'::warning::Miniatura não aplicada: {e}')
+    return False
+
+
 def main():
     if not SITE or not TOKEN:
         print('SHORTS_SITE ou YOUTUBE_ROBO_TOKEN ausente: nada a fazer.')
@@ -71,6 +104,7 @@ def main():
                 raise RuntimeError('sem token de envio do YouTube')
             vid = enviar_youtube(pasta / 'short.mp4', t['youtube'], token)
             print(f"  publicado: https://youtube.com/shorts/{vid}")
+            definir_miniatura(vid, r.get('miniatura'), token)
             chamar(f"/social-video/{t['id']}/resultado", {'ok': True, 'youtube_id': vid, 'segundos': r['segundos']})
         except Exception as e:
             falhas += 1
