@@ -314,7 +314,11 @@ function listaOrdenada(q) {
   const k = 'L|' + ['cat', 'neg', 'min', 'max', 'sub', 'quartos', 'particular', 'cidade', 'bairro', 'rua', 'tipo'].map((c) => `${c}=${q[c] ?? ''}`).join('&') + '|' + ord;
   const m = BASE.memo; if (m.has(k)) return m.get(k);
   const [fn, dir, txt] = ORDENS[ord];
-  const l = unicos(naVitrine(filtra(baseVitrine(q), q), q)).map((x, i) => ({ x, i, v: fn(x) }))
+  // junta os repetidos antes de filtrar cidade, bairro e rua (como o resumo faz): as contagens da tela e da lista batem
+  const kc = q.cidade ? G.chave(q.cidade) : '', kb = q.bairro ? G.chave(q.bairro) : '', kr = q.rua ? ruaChave(String(q.rua).slice(0, 80)) : '';
+  const l = unicos(naVitrine(filtra(baseVitrine(q), { ...q, cidade: '', bairro: '', rua: '' }), q))
+    .filter((x) => (!kc || x._cidade === kc) && (!kb || x._bairro === kb) && (!kr || (x._rua || '').includes(kr)))
+    .map((x, i) => ({ x, i, v: fn(x) }))
     .sort((a, b) => {
       const fa = a.v === null, fb = b.v === null;
       if (fa || fb) return fa === fb ? a.i - b.i : fa ? 1 : -1; // sem o dado, por último
