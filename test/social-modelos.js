@@ -22,5 +22,16 @@ const x = {
       assert.strictEqual(meta.height, H, `${m}/${f} altura`);
     }
   }
+  // tamanho da arte: não estica foto pequena; no Instagram limita a 1080 px e a proporção 4:5–1,91:1
+  const medida = async (w, h, formato) => {
+    const buf = await sharp({ create: { width: w, height: h, channels: 3, background: '#888' } }).jpeg().toBuffer();
+    return arte.tamanhoParaRede(formato, buf);
+  };
+  assert.deepStrictEqual(await medida(720, 405, 'feed'), [720, 405]);
+  assert.deepStrictEqual(await medida(720, 405, 'facebook'), [720, 405]);
+  assert.deepStrictEqual(await medida(1600, 1067, 'feed'), [1080, 720]);
+  assert.deepStrictEqual(await medida(1600, 1067, 'facebook'), [1600, 1067]);
+  assert.deepStrictEqual(await medida(720, 1280, 'feed'), [720, 900]); // retrato mais estreito que 4:5 → recorta para 4:5
+  assert.deepStrictEqual(await medida(2000, 800, 'feed'), [1080, 565]); // paisagem mais larga que 1,91:1
   console.log('social-modelos: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

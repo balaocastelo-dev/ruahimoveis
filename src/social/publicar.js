@@ -80,7 +80,8 @@ async function publicar(post, { forcar = false } = {}) {
     const legenda = post.editado ? post.legenda : v.legenda;
     const tags = post.editado ? (post.hashtags || '') : v.hashtags;
     const n = Math.max(1, v.slides.length);
-    const imagens = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'feed'));
+    const imagensFeed = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'feed'));
+    const imagensFacebook = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'facebook'));
     const L = legendas(post, legenda, tags, v);
     const aj = planos.ajustes();
     const res = resultadoDe(post);
@@ -95,8 +96,8 @@ async function publicar(post, { forcar = false } = {}) {
       const tent = ((res[rede] && res[rede].tentativas) || 0) + 1;
       try {
         let r;
-        if (rede === 'instagram') r = await R.publicarInstagram(conta, { imagens, legenda: L.instagram });
-        else if (rede === 'facebook') r = await R.publicarFacebook(conta, { imagens, legenda: L.facebook });
+        if (rede === 'instagram') r = await R.publicarInstagram(conta, { imagens: imagensFeed, legenda: L.instagram });
+        else if (rede === 'facebook') r = await R.publicarFacebook(conta, { imagens: imagensFacebook, legenda: L.facebook });
         else r = await R.publicarGoogle(conta, { imagem: arteUrl(post, 0, 'google'), resumo: L.google, link: linkRastreado(post, 'google') });
         res[rede] = { ok: true, id: r.id, url: r.url, em: tempo.local(), conta: conta.nome };
         run('UPDATE social_contas SET ultimo_erro=NULL WHERE id=?', conta.id);
