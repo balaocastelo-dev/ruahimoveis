@@ -12,7 +12,7 @@ const RS_ST = {
   agendado: ['Agendado', 'info'], aguardando: ['Para aprovar', 'warn'], pausado: ['Pausado', ''], publicando: ['Publicando…', 'info'], publicado: ['Publicado', 'ok'],
   parcial: ['Saiu em parte', 'warn'], erro: ['Erro', 'bad'], pronto_manual: ['Pronto para postar', 'gold'], cancelado: ['Fora do calendário', ''],
 };
-const RS_REDE = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', threads: 'Threads' };
+const RS_REDE = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google', threads: 'Threads', linkedin: 'LinkedIn' };
 const RS_LISTA = Object.keys(RS_REDE);
 const RS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const RS_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -272,12 +272,31 @@ async function rsContas(qs) {
   ${bloco('facebook', 'A Página da imobiliária. Sai o mesmo carrossel, com o link direto para a página do imóvel.')}
   ${bloco('google', 'O perfil da imobiliária no Google (Meu Negócio). Sai a capa em formato do Google com o botão "Saiba mais".')}
   ${bloco('threads', 'O perfil da imobiliária no Threads (@house.gestaoimobiliaria). Sai a foto (ou o carrossel) com um texto curto e o link do imóvel.')}</div>
+  ${await rsLinkedin(disp, por('linkedin'), bloco)}
   <div class="card" style="margin-top:16px"><h2>Link da bio do Instagram</h2><p class="muted small" style="margin:0 0 8px">No Instagram o link da legenda não abre. Coloque este endereço na bio: ele mostra as últimas publicações e cada uma leva à página certa, sem sair do site.</p>
     <div class="row"><span class="mono">${esc(location.origin)}/links</span><button class="btn sm" data-act="copiar" data-txt="${esc(location.origin)}/links">Copiar</button><a class="btn sm" href="/links" target="_blank" rel="noopener">Abrir</a></div></div>`;
 }
 ACT['rs-conectar'] = (el) => comBotao(el, async () => { const r = await api('GET', `/api/social/conectar/${el.dataset.rede}`); location.href = r.url; });
 ACT['rs-conectar-token'] = (el) => comBotao(el, async () => { const i = $('#rs-token'); const r = await api('POST', '/api/social/conectar-token', { token: i.value }); i.value = ''; location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota(); void r; });
 ACT['rs-conectar-threads-token'] = (el) => comBotao(el, async () => { const i = $('#rs-token-threads'); await api('POST', '/api/social/conectar-threads-token', { token: i.value }); i.value = ''; location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota(); });
+// LinkedIn (Página da empresa): conecta pelo botão (precisa do app com a Community Management API aprovada) ou por token
+async function rsLinkedin(disp, contas, bloco) {
+  const e = await api('GET', '/api/social/linkedin').catch(() => null);
+  if (!e || disp.demonstracao) return '';
+  const venceu = e.conta && e.conta.expira_em && e.conta.expira_em < new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 16).replace('T', ' ');
+  return `<div class="grid g3" style="margin-top:16px">${bloco('linkedin', 'A Página da empresa no LinkedIn (HOUSE Gestão Imobiliária). Sai a arte em alta resolução, o texto e o link do imóvel. Nasce desligado e liga sozinho quando a Página é conectada.')}
+  <div class="card" style="grid-column:span 2"><h2 style="margin-top:0">Conectar o LinkedIn</h2>
+    ${e.ligado ? `<p class="small"><span class="pill ok">ligado</span> ${e.agendados} publicações programadas incluem o LinkedIn${e.copias_guardadas ? ` · ${e.copias_guardadas} cópias de posts antigos guardadas` : ''}.</p>` : `<p class="muted small">Desligado. Quando a Página for conectada, o LinkedIn liga sozinho e as cópias dos posts antigos (${e.copias_guardadas}) entram no calendário, no máximo 3 por dia.</p>`}
+    ${venceu ? '<div class="banner warn">O acesso do LinkedIn vence em breve (vale 60 dias). Conecte de novo para renovar.</div>' : ''}
+    ${!e.configurado ? '<div class="banner warn">O app do LinkedIn ainda não foi configurado na plataforma (LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET). Falta criar o app em developer.linkedin.com e pedir o produto Community Management API.</div>' : ''}
+    ${veTudo() ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn pri" data-act="rs-conectar-li" ${e.configurado ? '' : 'disabled'}>Conectar a Página do LinkedIn</button>
+      <button class="btn" data-act="rs-conectar-li" data-modo="perfil" ${e.configurado ? '' : 'disabled'} title="Só para teste: sai no perfil pessoal de quem conectar, não na Página">Testar com o perfil pessoal</button></div>
+    <p class="muted small" style="margin:0 0 6px">Ou cole um token de acesso (gerador do portal de desenvolvedores) e o número da Página. O token fica cifrado e nunca é mostrado de novo.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-li-token" type="password" autocomplete="off" placeholder="Token de acesso" style="flex:1;min-width:200px"><input id="rs-li-org" inputmode="numeric" placeholder="Número da Página" style="width:160px"><button class="btn" data-act="rs-conectar-li-token">Conectar com token</button></div>` : ''}
+  </div></div>`;
+}
+ACT['rs-conectar-li'] = (el) => comBotao(el, async () => { const r = await api('GET', `/api/social/conectar/linkedin${el.dataset.modo ? '?modo=' + el.dataset.modo : ''}`); location.href = r.url; });
+ACT['rs-conectar-li-token'] = (el) => comBotao(el, async () => { const t = $('#rs-li-token'), o = $('#rs-li-org'); await api('POST', '/api/social/linkedin/token', { token: t.value, organizacao: o.value }); t.value = ''; location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota(); });
 ACT['rs-conta-ativar'] = (el) => comBotao(el, async () => { await api('POST', `/api/social/contas/${el.dataset.id}/ativar`); rota(); });
 ACT['rs-conta-remover'] = (el) => { if (confirm('Remover esta conta? As publicações param de sair nela.')) comBotao(el, async () => { await api('DELETE', `/api/social/contas/${el.dataset.id}`); rota(); }); };
 

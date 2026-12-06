@@ -5,7 +5,7 @@
 //   publico        /social/arte/<id>/<n>.jpg   a arte (a Meta e o Google buscam aqui; endereço assinado)
 //                  /r/<id><rede>          link rastreado: conta o clique, marca a origem e leva ao portal/blog
 //                  /links                 a página "link na bio" com os últimos posts
-//                  /redes/retorno/<rede>  volta do Facebook/Google ao conectar a conta
+//                  /redes/retorno/<rede>  volta do Facebook/Google/LinkedIn ao conectar a conta
 //                  POST /social-ciclo     o agendador do Supabase (a cada 10 min) planeja e publica
 const express = require('express');
 const crypto = require('crypto');
@@ -121,7 +121,7 @@ api.put('/social/posts/:id', (req, res) => {
     campos.push('agendado_para=?'); vals.push(q);
     if (['erro', 'pronto_manual'].includes(p.status)) { campos.push("status='agendado'"); }
   }
-  if (Array.isArray(b.redes)) { campos.push('redes=?'); vals.push(JSON.stringify(b.redes.filter((r) => planos.REDES.includes(r)))); }
+  if (Array.isArray(b.redes)) { campos.push('redes=?'); vals.push(JSON.stringify([...b.redes.filter((r) => planos.REDES.includes(r)), ...(b.redes.includes('linkedin') || !P.redesDe(p).includes('linkedin') ? [] : ['linkedin'])])); } // a tela ainda não tem a caixa do LinkedIn: não perde a rede ao editar
   if (b.desfazer_edicao) { campos.push('editado=0'); }
   if (!campos.length) return res.json(resumo(p));
   run(`UPDATE social_posts SET ${campos.join(', ')}, atualizado_em=datetime('now','localtime') WHERE id=?`, ...vals, p.id);
@@ -250,6 +250,9 @@ api.put('/social/ajustes', gestor, (req, res) => {
 });
 
 // ---------- contas
+// LinkedIn (Página da empresa): rotas próprias em routes/social-linkedin.js (antes das rotas genéricas de conta)
+const LIN = require('./social-linkedin');
+LIN.api(api);
 api.get('/social/contas', (req, res) => res.json({ contas: R.contas({ todas: true }), disponivel: R.disponivel(), retorno: { meta: R.retorno('meta'), google: R.retorno('google') } }));
 require('../social/redes/threads').montarApi({ api, gestor }); // Threads (src/social/redes/threads.js)
 api.get('/social/conectar/:rede', gestor, (req, res) => {
@@ -276,6 +279,7 @@ api.delete('/social/contas/:id', gestor, (req, res) => {
 
 // =================================================================== público
 const publico = express.Router();
+LIN.publico(publico);
 
 // a arte (endereço assinado: só abre com a assinatura certa, para não dar para varrer as publicações)
 publico.get('/social/arte/:id/:n.jpg', async (req, res) => {
@@ -298,9 +302,9 @@ publico.get('/social/arte/:id/:n.jpg', async (req, res) => {
 });
 
 // link rastreado: /r/123i (Instagram), /r/123f (Facebook), /r/123g (Google)
-const REDE = { i: 'instagram', f: 'facebook', g: 'google', h: 'threads', l: 'links' };
+const REDE = { i: 'instagram', f: 'facebook', g: 'google', h: 'threads', n: 'linkedin', l: 'links' };
 publico.get('/r/:cod', (req, res) => {
-  const m = String(req.params.cod).match(/^(\d{1,9})([ifglh]?)$/);
+  const m = String(req.params.cod).match(/^(\d{1,9})([ifglhn]?)$/);
   const p = m && one('SELECT id, tipo, link FROM social_posts WHERE id=?', Number(m[1]));
   if (!p || !p.link || !p.link.startsWith('/')) return res.redirect(302, '/imoveis');
   const rede = REDE[m[2]] || 'redes';
@@ -317,7 +321,7 @@ publico.get('/r/:cod', (req, res) => {
 publico.get('/links', async (req, res) => {
   const paginas = require('../portal/paginas');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const posts = all(`SELECT * FROM social_posts WHERE status IN ('publicado','parcial') ORDER BY coalesce(publicado_em, agendado_para) DESC LIMIT 24`);
+  const posts = all(`SELECT * FROM social_posts WHERE status IN ('publicado','parcial') AND chave NOT LIKE '%#linkedin' ORDER BY coalesce(publicado_em, agendado_para) DESC LIMIT 24`);
   const vivos = [];
   for (const p of posts) { if (vivos.length >= 12) break; const v = await C.vivo(p).catch(() => null); if (v) vivos.push({ p, v }); }
   const NOME = { imovel: 'Imóvel', signature: 'Signature', novidades: 'Novidades', blog: 'Blog', revista: 'Revista', bairro: 'Guia do bairro', dica: 'Dica', mitos: 'Mito ou verdade', engajamento: 'Pergunta' };

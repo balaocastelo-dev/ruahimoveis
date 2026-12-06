@@ -213,3 +213,4 @@ module.exports = {
   linkGoogle, retornoGoogle, publicarGoogle, retorno, estado,
   publicarThreads: (...a) => require('./redes/threads').publicar(...a), textoThreads: (...a) => require('./redes/threads').texto(...a), // Threads: src/social/redes/threads.js
 };
+module.exports.estado = estado; // state assinado do OAuth (usado pelo LinkedIn)
