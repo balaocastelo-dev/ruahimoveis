@@ -11,6 +11,7 @@
 //   preço baixo     até 10   preço total abaixo da mediana do tipo
 //                            (terrenos e comerciais: custo-benefício até 30 e preço baixo até 25, para
 //                            os galpões e glebas de milhões não passarem na frente dos acessíveis)
+//   penalidade      −25      preço total acima de 3× a mediana do tipo
 //   diferenciais    até 10   suíte, vagas, condomínio com lazer, 3+ quartos
 // Fora da faixa: sem preço, preço absurdo (mesma ideia do PR #44) e imóvel com valor reservado aos
 // membros da Signature (esses têm página própria). A ordem final evita repetir o mesmo condomínio ou
@@ -62,7 +63,7 @@ const mediana = (v) => {
 };
 const limita = (x, a, b) => Math.min(b, Math.max(a, x));
 
-/** A nota de um imóvel (0 a 110). `ref` traz as medianas de preço e de R$/m². */
+/** A nota de um imóvel (até uns 110 pontos). `ref` traz as medianas de preço e de R$/m². */
 function pontuar(im, slug, ref) {
   const n = (im.fotos || []).length;
   const fotos = n >= 10 ? 25 : n >= 5 ? 18 : n >= 3 ? 8 : n >= 2 ? 4 : 0;
@@ -80,7 +81,8 @@ function pontuar(im, slug, ref) {
   const barato = pesoBarato * limita((grande ? 2 - im.valor / (ref.valor || im.valor) : 1.5 - im.valor / (ref.valor || im.valor)) / (grande ? 1.5 : 1.2), 0, 1);
   let extras = 0;
   if (sempreQuartos) extras = (im.suites ? 3 : 0) + ((im.vagas || 0) >= 2 ? 3 : 0) + (im.lazer ? 2 : 0) + ((im.quartos || 0) >= 3 ? 2 : 0);
-  return Math.round((fotos + ficha + custo + barato + extras) * 100) / 100;
+  const caro = ref.valor && im.valor > 3 * ref.valor ? 25 : 0; // mais de 3× o preço mediano do tipo: não é a vitrine de quem procura preço
+  return Math.round((fotos + ficha + custo + barato + extras - caro) * 100) / 100;
 }
 
 /** Escolhe até `max` por nota (no máximo `porChave` do mesmo bairro) e espalha: nunca dois iguais em seguida se houver como. */

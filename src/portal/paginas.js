@@ -351,7 +351,11 @@ function paginaVitrine(req, lista, guiaDoBairro = null, caixa = {}, doBlog = [],
   // Abertura em 4 faixas (Casas, Apartamentos, Comerciais, Terrenos): só sem busca, sem filtro, sem
   // ordem escolhida, na primeira página e na venda. Com qualquer filtro a lista paginada de sempre continua.
   const emFaixas = !filtrado && !q.ordem && !q.pagina && q.negocio !== 'locacao';
-  const faixas = emFaixas ? require('./faixas').faixas(lista, GRUPOS, reservado).filter((f) => f.itens.length) : [];
+  let faixas = [];
+  if (emFaixas) {
+    // Se algo der errado na escolha das faixas, a abertura volta à lista de sempre em vez de cair.
+    try { faixas = require('./faixas').faixas(lista, GRUPOS, reservado).filter((f) => f.itens.length); } catch (e) { console.error('[portal] faixas da abertura:', e && e.message); }
+  }
 
   // O corpo da pagina inicial mora em ./vitrine.js: era texto demais para ficar
   // legivel no meio deste arquivo.
