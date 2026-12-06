@@ -258,6 +258,13 @@ api.get('/social/conectar/:rede', gestor, (req, res) => {
   if (req.params.rede === 'google') { if (!d.google) falha(400, 'O projeto do Google ainda não foi configurado (GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET).'); return res.json({ url: R.linkGoogle(req.usuario.id) }); }
   falha(404, 'Rede desconhecida.');
 });
+api.post('/social/conectar-token', gestor, async (req, res) => {
+  if (R.disponivel().demonstracao) falha(400, 'Esta é uma imobiliária de demonstração: as contas de verdade não são ligadas aqui.');
+  let r;
+  try { r = await R.conectarComToken(req.body && req.body.token, req.usuario.id); } catch (e) { falha(400, e.message); }
+  audit(req.usuario.id, 'social_conectou', `meta (token) ${JSON.stringify(r)}`);
+  res.json({ ok: true, ...r });
+});
 api.post('/social/contas/:id/ativar', gestor, (req, res) => { const c = R.ativar(Number(req.params.id)) || falha(404, 'Conta não encontrada.'); audit(req.usuario.id, 'social_conta_ativa', `${c.rede} ${c.nome}`); res.json({ ok: true }); });
 api.delete('/social/contas/:id', gestor, (req, res) => {
   const c = one('SELECT * FROM social_contas WHERE id=?', Number(req.params.id)) || falha(404, 'Conta não encontrada.');
