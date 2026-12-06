@@ -446,7 +446,13 @@ CREATE TABLE IF NOT EXISTS social_contas (
 CREATE TABLE IF NOT EXISTS social_cliques (
   id INTEGER PRIMARY KEY, post_id INTEGER REFERENCES social_posts(id) ON DELETE CASCADE, rede TEXT,
   em TEXT NOT NULL DEFAULT (datetime('now','localtime')));
-CREATE INDEX IF NOT EXISTS ix_sc_post ON social_cliques(post_id);`);
+CREATE INDEX IF NOT EXISTS ix_sc_post ON social_cliques(post_id);
+CREATE TABLE IF NOT EXISTS ads_anuncios (
+  id INTEGER PRIMARY KEY, imovel_id INTEGER REFERENCES imoveis(id) ON DELETE SET NULL, codigo TEXT NOT NULL, negocio TEXT,
+  campanha_nome TEXT, conta TEXT, campanha_id TEXT, status TEXT NOT NULL DEFAULT 'rascunho', orcamento_diario REAL, cpc_max REAL,
+  dados TEXT, erro TEXT, criado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE INDEX IF NOT EXISTS ix_ads_imovel ON ads_anuncios(imovel_id, id);`);
 
 // Chat interno. PK própria + índices parciais: uma PK composta não aceita NULL no Postgres.
 db.exec(`CREATE TABLE IF NOT EXISTS chat_conversas (

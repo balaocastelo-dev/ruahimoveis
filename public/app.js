@@ -108,6 +108,7 @@ const MODULOS = {
   escritorio: ['/escritorio.js', '/estacao-pc.js'],
   jogo: ['/escritorio-jogo.js'],
   social: ['/social.js'],
+  ads: ['/ads.js'],
   estacao: ['/estacao-pc.js'],
   lgpd: ['/lgpd.js'],
   caixa: ['/caixa.js'],
@@ -409,6 +410,10 @@ async function telaPortal() {
     <span class="pill ${c}">${t}</span>${no && !x.automatica ? `<button class="btn sm" data-act="portal-legenda" data-codigo="${esc(x.codigo)}">Copiar legenda</button>` : ''}</div>`; }).join('')}</div></div>`
     : '<div class="card"><div class="empty">Nenhum imóvel com status publicado e foto.</div></div>'}`;
 }
+// Google Ads: "Anunciar no Google" na ficha (public/ads.js, carregado só quando abre)
+ACT['ads-abrir'] = (el) => comBotao(el, async () => { await carrega('ads'); await window.abrirAds(+el.dataset.id); });
+// volta da conexão com o Google Ads (/ads/retorno/google → #/imoveis?ads=…)
+(() => { const m = /[?&]ads=([^&]*)/.exec(location.hash); if (m) setTimeout(() => toast(decodeURIComponent(m[1].replace(/\+/g, ' '))), 900); })();
 ACT['portal-legenda'] = async (el) => {
   const r = await api('GET', `/api/portal/${encodeURIComponent(el.dataset.codigo)}/redes`);
   const texto = `${r.legenda}\n\n${r.hashtags}`;
@@ -704,7 +709,8 @@ async function telaFicha(id, aba, sub) {
   <div class="row" style="margin-top:12px;align-items:flex-end"><div style="flex:1;min-width:240px"><h1>${esc(im.tipo)}${im.condominio_nome ? ' · ' + esc(im.condominio_nome) : ''}</h1><div class="eyebrow depois mono">${esc(im.codigo)} ${etapaPill(im.etapa)}</div></div>
     <select class="inp" style="width:auto" data-status-imovel="${im.id}">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${k === im.status ? 'selected' : ''}>${l}</option>`).join('')}</select>
     ${im.condominio_id ? `<a class="btn" href="#/condominios/${im.condominio_id}">Condomínio</a><a class="btn" href="/condominio-3d.html?id=${im.condominio_id}&imovel=${im.id}" target="_blank" rel="noopener">Ver no 3D</a>` : ''}
-    <a class="btn" href="#/imoveis/${im.id}/editar">Editar</a></div>
+    <a class="btn" href="#/imoveis/${im.id}/editar">Editar</a>
+    ${im.status === 'publicado' ? `<button type="button" class="btn" data-act="ads-abrir" data-id="${im.id}" title="Monta a campanha de Pesquisa do Google para este imóvel (criada sempre pausada)">Anunciar no Google</button>` : ''}</div>
   <p class="lead">${esc([im.logradouro, im.numero].filter(Boolean).join(', '))}${im.unidade ? ' · ' + esc(im.unidade) : ''} · ${esc(im.bairro || '')}, ${esc(im.cidade || '')} · <b>${brl(im.valor)}</b> · corretor ${esc(im.corretor_nome || '—')}</p>
   <div class="tabs">${ABAS.map(([k, l]) => `<a href="#/imoveis/${im.id}/${k}" class="${aba === k ? 'on' : ''}">${l}</a>`).join('')}</div><div id="aba"></div>`;
   $('[data-status-imovel]').addEventListener('change', async (e) => { try { await api('PATCH', `/api/imoveis/${im.id}/status`, { status: e.target.value }); toast('Status alterado'); } catch (er) { toast(er.message, true); } });
