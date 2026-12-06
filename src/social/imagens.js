@@ -24,7 +24,7 @@ async function foto(id) {
   if (MEMO.has(k)) return MEMO.get(k);
   const f = dados.fotoPublica(id);
   if (!f) return null;
-  const buf = f.url_externa ? await baixar(f.url_externa).catch(() => null) : conteudo.ler(f);
+  const buf = f.url_externa ? await baixar(require('../portal/fotos-origem').urlFotoExterna(f.url_externa)).catch(() => null) : conteudo.ler(f);
   return buf ? guarda(k, buf) : null;
 }
 

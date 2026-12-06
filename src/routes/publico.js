@@ -158,7 +158,7 @@ r.get('/imovel/:token/foto/:fid', limite(300), (req, res) => {
   const k = linkValido(req.params.token);
   const f = one("SELECT * FROM arquivos WHERE id=? AND imovel_id=? AND categoria='Fotos' AND mime LIKE 'image/%'", req.params.fid, k.imovel_id) || falha(404, 'Foto não encontrada.');
   // Foto guardada fora do banco (servidor de fotos da casa, já tratada): o link leva direto a ela.
-  if (/^https:\/\/[^\s"'<>]+$/i.test(f.url_externa || '')) return res.redirect(302, f.url_externa);
+  if (/^https:\/\/[^\s"'<>]+$/i.test(f.url_externa || '')) return res.redirect(302, require('../portal/fotos-origem').urlFotoExterna(f.url_externa));
   const buf = require('../services/conteudo').ler(f) || falha(404, 'Foto não encontrada.');
   res.setHeader('Content-Type', f.mime); res.setHeader('Cache-Control', 'private, max-age=3600'); res.setHeader('X-Content-Type-Options', 'nosniff');
   res.end(buf);

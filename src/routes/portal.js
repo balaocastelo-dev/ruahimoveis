@@ -99,8 +99,10 @@ router.get('/imoveis/dados.json', async (req, res) => {
 // Foto pública guardada só como endereço (não ocupa o banco). O site busca a imagem no servidor e entrega
 // ele mesmo, com cache longo na Vercel: o navegador do visitante nunca precisa alcançar o endereço de origem
 // (raw.githubusercontent.com é bloqueado em algumas redes e navegadores).
+const { urlFotoExterna } = require('../portal/fotos-origem');
 const fotosExternas = new Map();
 async function buscarExterna(url, avisar = true) {
+  url = urlFotoExterna(url);
   if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) return null;
   let item = fotosExternas.get(url);
   if (item) return item;
