@@ -303,8 +303,19 @@ function cartao(x) {
 }
 
 const POR_PAG = 36;
+// A mesma pergunta (filtro + ordem + página) sobre a mesma base devolve a mesma resposta: guarda até 60 respostas por base.
+// Quando a base é relida, o objeto muda e a guarda zera sozinha.
 function explorar(q) {
   const b = carregaBase();
+  const k = JSON.stringify(q);
+  const m = b.respostas || (b.respostas = new Map());
+  if (m.has(k)) return m.get(k);
+  const r = explorarCalcula(q, b);
+  if (m.size >= 60) m.clear();
+  m.set(k, r);
+  return r;
+}
+function explorarCalcula(q, b) {
   const filtrados = b.itens.filter((x) => passa(x, q));
   const ordem = ORDENS[q.ordem] ? q.ordem : 'nota';
   filtrados.sort(ORDENS[ordem]);
