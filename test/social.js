@@ -119,11 +119,12 @@ global.fetch = async (url, op = {}) => {
     assert.equal(p1.j.artes.length, 5, 'capa + 3 fotos + convite final');
     const a0 = await req('GET', p1.j.artes[0].url);
     assert.equal(a0.s, 200); assert.equal(a0.h.get('content-type'), 'image/jpeg');
-    // fotos de teste 1600×1067: no Instagram cabem em 1080 de largura, na proporção original (não 4:5)
-    const m0 = await sharp(a0.j).metadata(); assert.equal(m0.width, 1080); assert.equal(m0.height, 720);
+    // fotos de teste 1600×1067 (paisagem): a arte sai SEMPRE em 4:5 (1080×1350), com a foto inteira (a grade 3:4 do Instagram não corta a foto)
+    const m0 = await sharp(a0.j).metadata(); assert.equal(m0.width, 1080); assert.equal(m0.height, 1350);
     const fbUrl = p1.j.artes[0].url.replace('f=feed', 'f=facebook');
     const af = await req('GET', fbUrl);
-    const mf = await sharp(af.j).metadata(); assert.equal(mf.width, 1600); assert.equal(mf.height, 1067);
+    const mf = await sharp(af.j).metadata(); assert.equal(mf.width, 1080); assert.equal(mf.height, 1350);
+    for (const [f, w, h] of [['quadrado', 1080, 1080], ['pinterest', 1000, 1500]]) { const q = await req('GET', p1.j.artes[0].url.replace('f=feed', `f=${f}`)); const mq = await sharp(q.j).metadata(); assert.equal(mq.width, w, f); assert.equal(mq.height, h, f); }
     const g0 = await req('GET', p1.j.google); const mg = await sharp(g0.j).metadata(); assert.equal(mg.width, 1200); assert.equal(mg.height, 900);
     for (const a of p1.j.artes.slice(1)) assert.equal((await req('GET', a.url)).s, 200, a.url);
     assert.equal((await req('GET', p1.j.artes[0].url.replace(/s=[0-9a-f]+/, 's=0000000000000000'))).s, 404, 'assinatura errada não abre');

@@ -179,30 +179,18 @@ function modeloDe(v) {
 }
 
 
-/** A foto de capa do post, para medir o tamanho da arte (Instagram e Facebook). */
-async function fotoCapa(v) {
-  const imagens = require('./imagens');
-  try {
-    if (v.x && v.x.pagina && v.x.pagina.capa && v.x.pagina.capa.foto) return await imagens.foto(v.x.pagina.capa.foto);
-    if (v.tipo === 'blog' && v.a && v.a.capa && v.a.capa.src) return await imagens.url(v.a.capa.src);
-    if ((v.tipo === 'revista' || v.tipo === 'novidades') && v.itens && v.itens[0] && v.itens[0].pagina && v.itens[0].pagina.capa) {
-      return await imagens.foto(v.itens[0].pagina.capa.foto);
-    }
-    if (v.tipo === 'bairro' && v.x && v.x.foto) {
-      const c = await imagens.commons(v.x.foto.titulo || v.x.foto).catch(() => null);
-      return c && c.buf;
-    }
-  } catch { /* sem foto: cai no tamanho padrão */ }
-  return null;
-}
-
-/** Desenha o slide n de um post (JPEG). formato: feed | facebook | google | story. */
+/** Desenha o slide n de um post (JPEG). formato: feed | facebook (4:5) | google (4:3) | story (9:16) | quadrado (1:1) | pinterest (2:3). */
 async function desenhar(post, n, formato = 'feed') {
+  if (!arte.FORMATOS[formato]) formato = 'feed';
+  // quadrado (LinkedIn) e pinterest (2:3): a peça 4:5 inteira, encaixada sem cortar em fundo desfocado
+  if (arte.DERIVADOS.has(formato)) {
+    const [w, h] = arte.FORMATOS[formato];
+    const peca = await desenhar(post, n, 'feed');
+    return peca ? arte.adaptar(peca, w, h) : null;
+  }
   const v = await vivo(post, { previa: true });
   if (!v) return null;
-  const [W, H] = (formato === 'google' || formato === 'story')
-    ? (arte.FORMATOS[formato] || arte.FORMATOS.feed)
-    : await arte.tamanhoParaRede(formato, await fotoCapa(v));
+  const [W, H] = arte.FORMATOS[formato];
   const s = v.slides[n];
   if (!s) return null;
   if (CARTOES.has(v.tipo)) {

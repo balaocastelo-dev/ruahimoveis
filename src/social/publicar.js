@@ -85,6 +85,7 @@ async function publicar(post, { forcar = false } = {}) {
     const n = Math.max(1, v.slides.length);
     const imagensFeed = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'feed'));
     const imagensFacebook = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'facebook'));
+    const imagensQuadrado = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'quadrado')); // LinkedIn: 1:1, nada cortado na grade
     const L = legendas(post, legenda, tags, v);
     const aj = planos.ajustes();
     const res = resultadoDe(post);
@@ -102,9 +103,9 @@ async function publicar(post, { forcar = false } = {}) {
         if (rede === 'instagram') r = await R.publicarInstagram(conta, { imagens: imagensFeed, legenda: L.instagram });
         else if (rede === 'facebook') r = await R.publicarFacebook(conta, { imagens: imagensFacebook, legenda: L.facebook });
         else if (rede === 'threads') r = await R.publicarThreads(conta, { imagens: imagensFacebook, texto: R.textoThreads(L.google, linkRastreado(post, 'threads')) });
-        else if (rede === 'linkedin') r = await LI.publicar(conta, { imagens: imagensFacebook, texto: LI.texto({ resumo: L.google, link: linkRastreado(post, 'linkedin'), tags }), alt: post.titulo });
+        else if (rede === 'linkedin') r = await LI.publicar(conta, { imagens: imagensQuadrado, texto: LI.texto({ resumo: L.google, link: linkRastreado(post, 'linkedin'), tags }), alt: post.titulo });
         else if (rede === 'google') r = await R.publicarGoogle(conta, { imagem: arteUrl(post, 0, 'google'), resumo: L.google, link: linkRastreado(post, 'google') });
-        else if (rede === 'pinterest') r = await R.pinterest.publicar(conta, { post, v, imagem: imagensFacebook[0], legenda: L.google, tags: String(tags || '').split(' ').filter(Boolean).slice(0, 6).join(' '), link: linkRastreado(post, 'pinterest'), alt: (slidesDe(post)[0] || {}).alt || null });
+        else if (rede === 'pinterest') r = await R.pinterest.publicar(conta, { post, v, imagem: arteUrl(post, 0, 'pinterest'), legenda: L.google, tags: String(tags || '').split(' ').filter(Boolean).slice(0, 6).join(' '), link: linkRastreado(post, 'pinterest'), alt: (slidesDe(post)[0] || {}).alt || null });
         else if (rede === 'telegram') r = await R.publicarTelegram(conta, { imagens: imagensFeed, legenda: L.telegram });
         else throw new Error(`Rede não suportada: ${rede}`);
         res[rede] = { ok: true, id: r.id, url: r.url, em: tempo.local(), conta: conta.nome, ...(r.pulado ? { pulado: r.pulado } : {}) };

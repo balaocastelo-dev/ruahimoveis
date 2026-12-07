@@ -17,33 +17,21 @@ const imagens = require('./imagens');
 
 const RAIZ = path.join(__dirname, '..', '..');
 const DEMONSTRACAO = () => /^(1|sim|true)$/i.test(String(process.env.PORTAL_DEMONSTRACAO || '').trim());
-const FORMATOS = { feed: [1080, 1350], google: [1200, 900], story: [1080, 1920] };
-// Instagram: largura/altura entre 4:5 (retrato) e 1,91:1 (paisagem). Sem isso, a Meta recorta ou recusa.
-const IG_AR_MIN = 4 / 5;
-const IG_AR_MAX = 1.91;
-const IG_MAX_LARGURA = 1080;
-const FB_MAX_LARGURA = 2048;
+// Tamanhos fixos por rede (a arte NUNCA depende da proporção da foto: foto fora da proporção entra inteira
+// sobre fundo desfocado, não é cortada). feed/facebook 4:5, google 4:3, story 9:16, quadrado 1:1 (LinkedIn),
+// pinterest 2:3. quadrado e pinterest são a peça 4:5 inteira, encaixada (sem cortar) em fundo desfocado.
+const FORMATOS = { feed: [1080, 1350], facebook: [1080, 1350], google: [1200, 900], story: [1080, 1920], quadrado: [1080, 1080], pinterest: [1000, 1500] };
+const DERIVADOS = new Set(['quadrado', 'pinterest']);
+// Grade do perfil do Instagram: miniatura 3:4 central. Numa arte 4:5 (1080×1350) sobram 33,75 px cortados de cada lado.
+// Nada importante (texto, logo, preço, foto) pode ficar nessa faixa: margem mínima de 40 px.
+const MARGEM_GRADE = 40;
+// Zona segura de story/reels/shorts (1080×1920): topo 250 px e base 340 px livres da interface.
+const STORY_TOPO = 250, STORY_BASE = 340;
 const JPEG = { quality: 92, mozjpeg: true, chromaSubsampling: '4:4:4' };
 
-/** Largura e altura da arte a partir da foto (ou o tamanho fixo de google/story). Não amplia a original. */
-async function tamanhoParaRede(formato, buf) {
-  if (formato === 'google' || formato === 'story') return FORMATOS[formato];
-  const padrao = FORMATOS.feed;
-  if (!buf) return padrao;
-  const m = await sharp(buf).metadata();
-  let w = m.width || 0, h = m.height || 0;
-  // EXIF 5–8: a foto "em pé" troca largura e altura (o .rotate() do fundo já aplica isso)
-  if ((m.orientation || 1) >= 5) { const t = w; w = h; h = t; }
-  if (!w || !h) return padrao;
-  const facebook = formato === 'facebook';
-  const maxW = facebook ? FB_MAX_LARGURA : IG_MAX_LARGURA;
-  if (!facebook) {
-    const ar = w / h;
-    if (ar < IG_AR_MIN) h = Math.round(w / IG_AR_MIN);
-    else if (ar > IG_AR_MAX) w = Math.round(h * IG_AR_MAX);
-  }
-  if (w > maxW) { h = Math.max(1, Math.round(h * (maxW / w))); w = maxW; }
-  return [w, h];
+/** Largura e altura da arte de cada rede. Fixas: não dependem mais do tamanho da foto (nunca corta nem estica o formato). */
+async function tamanhoParaRede(formato) {
+  return FORMATOS[formato] || FORMATOS.feed;
 }
 
 // ------------------------------------------------------------------ fontes e texto em curvas
@@ -159,12 +147,38 @@ const precoTexto = (im) => {
   return im.valor ? reais(im.valor) : 'Valor sob consulta';
 };
 /** Onde o texto de baixo termina: no story (9:16) sobe, para não ficar embaixo da barra de resposta do Instagram. */
-const piso = (W, H, m) => (H / W > 1.5 ? H - Math.round(H * 0.15) : H - m - 8);
+const piso = (W, H, m) => (H / W > 1.5 ? H - STORY_BASE : H - m - 8);
+/** Onde começa o conteúdo do topo: no story, abaixo da faixa da interface (250 px). */
+const topoSeg = (W, H, m) => (H / W > 1.5 ? STORY_TOPO : m);
 const dominio = () => { const u = String(cfg.PUBLIC_URL || cfg.LINK_ONLINE || '').replace(/^https?:\/\//, '').replace(/\/+$/, ''); return u || ''; };
 
+/**
+ * Foto do tamanho w×h SEM cortar: se a proporção da foto é quase a do quadro (perda ≤ 3 %), preenche o quadro;
+ * senão a foto entra inteira (contain) sobre um fundo desfocado da própria foto. `ancora` = onde fica o centro da
+ * foto na altura do quadro (0,36 deixa a parte de baixo para o texto das capas).
+ */
+async function encaixar(buf, w, h, { ancora = 0.5 } = {}) {
+  const m = await sharp(buf).metadata();
+  let iw = m.width || 0, ih = m.height || 0;
+  if ((m.orientation || 1) >= 5) { const t = iw; iw = ih; ih = t; }
+  if (!iw || !ih) return sharp(buf).rotate().resize(w, h, { fit: 'cover' }).toBuffer();
+  const ar = iw / ih, alvo = w / h;
+  if (1 - Math.min(ar, alvo) / Math.max(ar, alvo) <= 0.03) return sharp(buf).rotate().resize(w, h, { fit: 'cover' }).toBuffer();
+  const fundo = await sharp(buf).rotate().resize(Math.max(8, Math.round(w / 6)), Math.max(8, Math.round(h / 6)), { fit: 'cover' }).blur(4).resize(w, h).modulate({ brightness: 0.78, saturation: 1.1 }).toBuffer();
+  const foto = await sharp(buf).rotate().resize(w, h, { fit: 'inside' }).toBuffer({ resolveWithObject: true });
+  const left = Math.round((w - foto.info.width) / 2);
+  const top = Math.max(0, Math.min(h - foto.info.height, Math.round(h * ancora - foto.info.height / 2)));
+  return sharp(fundo).composite([{ input: foto.data, left, top }]).toBuffer();
+}
 async function fundoFoto(buf, W, H) {
   if (!buf) return sharp({ create: { width: W, height: H, channels: 3, background: paleta().escuro } }).png().toBuffer();
-  return sharp(buf).rotate().resize(W, H, { fit: 'cover', position: sharp.strategy.attention }).modulate({ brightness: 1.02, saturation: 1.04 }).toBuffer();
+  return sharp(await encaixar(buf, W, H, { ancora: H > W * 1.1 ? 0.36 : 0.5 })).modulate({ brightness: 1.02, saturation: 1.04 }).toBuffer();
+}
+/** Peça já pronta (4:5) encaixada inteira em outro formato (1:1, 2:3): fundo desfocado, nada cortado. */
+async function adaptar(jpg, W, H) {
+  const base = await sharp(jpg).resize(Math.max(8, Math.round(W / 6)), Math.max(8, Math.round(H / 6)), { fit: 'cover' }).blur(4).resize(W, H).modulate({ brightness: 0.8 }).toBuffer();
+  const peca = await sharp(jpg).resize(W, H, { fit: 'inside' }).toBuffer({ resolveWithObject: true });
+  return sharp(base).composite([{ input: peca.data, left: Math.round((W - peca.info.width) / 2), top: Math.round((H - peca.info.height) / 2) }]).jpeg(JPEG).toBuffer();
 }
 function degrade(W, H, inicio = 0.38, forca = 0.88, cor = '#000000') {
   return `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="${inicio}" stop-color="${cor}" stop-opacity="0"/><stop offset="1" stop-color="${cor}" stop-opacity="${forca}"/></linearGradient>
@@ -182,7 +196,7 @@ function aviso(W, H, credito) {
   const linhas = [];
   if (DEMONSTRACAO()) linhas.push('Imagem ilustrativa');
   if (credito) linhas.push(credito);
-  return linhas.map((l, i) => texto('texto', l.slice(0, 110), W - 28, H - 20 - i * 24, 17, '#FFFFFF', { ancora: 'end', opacidade: 0.78 })).join('');
+  return linhas.map((l, i) => texto('texto', l.slice(0, 110), W - 48, H - 20 - i * 24, 17, '#FFFFFF', { ancora: 'end', opacidade: 0.78 })).join('');
 }
 
 async function montar(base, W, H, svg, logos = []) {
@@ -222,7 +236,7 @@ async function capaImovel(x, W, H, o = {}) {
   const m = Math.round(W * 0.065);
   const larg = W - m * 2;
   const sig = signature(im);
-  const tag = etiqueta(o.etiqueta || (sig ? `${cfg.CLIENTE_NOME} Signature` : soLocacao(im) ? 'Para alugar' : 'À venda'), m, m, sig ? '#EAD9AE' : P.escuro, sig ? '#141414' : '#FFFFFF');
+  const tag = etiqueta(o.etiqueta || (sig ? `${cfg.CLIENTE_NOME} Signature` : soLocacao(im) ? 'Para alugar' : 'À venda'), m, topoSeg(W, H, m), sig ? '#EAD9AE' : P.escuro, sig ? '#141414' : '#FFFFFF');
   const tituloTam = Math.round(W * (H > W ? 0.064 : 0.052));
   const titulo = quebra('titulo', p.titulo, tituloTam, larg, 3);
   const linhaSpecs = specs(im);
@@ -242,17 +256,17 @@ async function capaImovel(x, W, H, o = {}) {
   partes.push(texto('forte', lugar, m, y - 6, tamL, P.destaque === '#141414' ? '#E9D9B4' : '#FFFFFF', { ls: 0.16, opacidade: 0.92 }));
   const sel = await selo(Math.round(W * 0.085));
   const meta = await sharp(sel).metadata();
-  return montar(base, W, H, degrade(W, H, 0.34, 0.9) + tag.svg + partes.join('') + aviso(W, H), [{ input: sel, left: W - m - meta.width, top: m - 6 }]);
+  return montar(base, W, H, degrade(W, H, 0.34, 0.9) + tag.svg + partes.join('') + aviso(W, H), [{ input: sel, left: W - m - meta.width, top: topoSeg(W, H, m) - 6 }]);
 }
 
 /** Mais uma foto do imóvel, com a legenda do ambiente e o logo pequeno. */
 async function fotoImovel(x, foto, legenda, W, H) {
   const base = await fundoFoto(await imagens.foto(foto), W, H);
   const m = Math.round(W * 0.055);
-  const leg = legenda ? paragrafo('media', legenda, m, H - m - Math.round(W * 0.03), Math.round(W * 0.027), '#FFFFFF', W - m * 2 - 160, 2) : { svg: '' };
+  const leg = legenda ? paragrafo('media', legenda, m, (H / W > 1.5 ? H - STORY_BASE : H - m) - Math.round(W * 0.03), Math.round(W * 0.027), '#FFFFFF', W - m * 2 - 160, 2) : { svg: '' };
   const sel = await logoClaro(Math.round(W * 0.2));
   const meta = await sharp(sel).metadata();
-  return montar(base, W, H, degrade(W, H, 0.62, 0.75) + leg.svg + aviso(W, H), [{ input: sel, left: W - m - meta.width, top: H - m - meta.height }]);
+  return montar(base, W, H, degrade(W, H, 0.62, 0.75) + leg.svg + aviso(W, H), [{ input: sel, left: W - m - meta.width, top: (H / W > 1.5 ? H - STORY_BASE : H - m) - meta.height }]);
 }
 
 /** Último slide: convite para a visita, nas cores da imobiliária. */
@@ -269,7 +283,7 @@ async function fim(W, H, chamada = 'Agende sua visita', apoio = null, destino = 
   const pillSvg = pill.svg.replace(/<rect x="0" y="0"/, `<rect x="${px}" y="${py}"`).replace(/<path d="/, `<path transform="translate(${px} ${py})" d="`);
   const linhaFina = `<rect x="${W * 0.44}" y="${H * 0.47 - W * 0.13}" width="${W * 0.12}" height="3" fill="${P.destaque}"/>`;
   const m = Math.round(W * 0.06);
-  const yc = H / W > 1.5 ? H - Math.round(H * 0.14) : H - m;
+  const yc = H / W > 1.5 ? H - STORY_BASE : H - m;
   const contato = `<rect x="${m}" y="${yc - W * 0.06}" width="${W - m * 2}" height="1.5" fill="#FFFFFF" fill-opacity=".18"/>` + rodapeContato(W, yc, m, '#FFFFFF', P.destaque);
   return montar(base, W, H, linhaFina + c.svg + a.svg + (dominio() ? pillSvg : '') + contato + aviso(W, H), [{ input: sel, left: Math.round((W - meta.width) / 2), top: Math.round(H * 0.16) }]);
 }
@@ -290,7 +304,7 @@ async function capaBlog(a, W, H) {
   partes.push(sobretitulo(a.formato === 'dica' ? 'Dica' : (a.categoriaNome || 'Blog'), m, y + tam * 0.25, Math.round(W * 0.02), '#FFFFFF', P.destaque));
   const sel = await logoClaro(Math.round(W * 0.24));
   const meta = await sharp(sel).metadata();
-  return montar(base, W, H, degrade(W, H, 0.25, 0.92) + tag.svg + partes.join('') + aviso(W, H, a.capa && a.capa.src ? (a.capa.credito || 'Imagem ilustrativa gerada por IA') : ''), [{ input: sel, left: W - m - meta.width, top: m - 6 }]);
+  return montar(base, W, H, degrade(W, H, 0.25, 0.92) + tag.svg + partes.join('') + aviso(W, H, a.capa && a.capa.src ? (a.capa.credito || 'Imagem ilustrativa gerada por IA') : ''), [{ input: sel, left: W - m - meta.width, top: topoSeg(W, H, m) - 6 }]);
 }
 
 /** Capa da revista da semana: o nome da revista e uma grade com as fotos dos imóveis. */
@@ -308,7 +322,7 @@ async function capaRevista(itens, rotulo, W, H, o = {}) {
     const buf = await imagens.foto(fotos[i].pagina.capa.foto);
     if (!buf) continue;
     const w = fotos.length === 3 && i === 2 ? W - m * 2 : gw;
-    const img = await sharp(buf).rotate().resize(w, gh, { fit: 'cover', position: sharp.strategy.attention }).toBuffer();
+    const img = await encaixar(buf, w, gh);
     camadas.push({ input: img, left: m + (i % 2) * (gw + gap), top: topo + Math.floor(i / 2) * (gh + gap) });
   }
   const sel = await selo(Math.round(W * 0.07));
@@ -414,7 +428,7 @@ async function capaBairro(x, W, H) {
   partes.push(sobretitulo('Guia do bairro', m, y + tamN * 0.3, Math.round(W * 0.02), '#FFFFFF', P.destaque));
   const sel = await logoClaro(Math.round(W * 0.24));
   const meta = await sharp(sel).metadata();
-  return montar(base, W, H, degrade(W, H, 0.3, 0.9) + tag.svg + partes.join('') + aviso(W, H, credito), [{ input: sel, left: W - m - meta.width, top: m - 6 }]);
+  return montar(base, W, H, degrade(W, H, 0.3, 0.9) + tag.svg + partes.join('') + aviso(W, H, credito), [{ input: sel, left: W - m - meta.width, top: topoSeg(W, H, m) - 6 }]);
 }
 
 
@@ -529,7 +543,7 @@ function fotoLazer(x) {
   return outras[1] || outras[0] || null;
 }
 async function recorteDiagonal(buf, w, h, inclina) {
-  const img = await sharp(buf).rotate().resize(w, h, { fit: 'cover', position: sharp.strategy.attention }).png().toBuffer();
+  const img = await sharp(await encaixar(buf, w, h)).png().toBuffer();
   const mascara = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><polygon points="${inclina},0 ${w},0 ${w},${h} 0,${h}" fill="#fff"/></svg>`);
   return sharp(img).composite([{ input: mascara, blend: 'dest-in' }]).png().toBuffer();
 }
@@ -554,10 +568,10 @@ async function imovelMariucci(x, W, H) {
   const rw = Math.round(W * 0.5), rh = Math.round(H * (story ? 0.17 : 0.22));
   const logo = await logoClaro(Math.round(W * 0.26));
   const lm = await sharp(logo).metadata();
-  camadas.push({ input: logo, left: W - m - lm.width, top: story ? Math.round(H * 0.08) : m });
+  camadas.push({ input: logo, left: W - m - lm.width, top: story ? STORY_TOPO : m });
   const fundo = `<defs><linearGradient id="gm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".16" stop-color="#000" stop-opacity="0"/><stop offset="${story ? 0.42 : 0.4}" stop-color="${P.escuro}" stop-opacity="0"/><stop offset="${story ? 0.62 : 0.66}" stop-color="${P.escuro}" stop-opacity=".9"/><stop offset="1" stop-color="#0d0e0f" stop-opacity="1"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#gm)"/>`;
   // de baixo para cima
-  const fim = story ? H - Math.round(H * 0.12) : H - m * 0.9;
+  const fim = story ? H - STORY_BASE : H - m * 0.9;
   const partes = [faixaPin(W, fim, P.destaque, cidadeUf(im), m)];
   const itens = itensFicha(im, 5);
   const fy = fim - Math.round(W * 0.075);
@@ -588,8 +602,8 @@ async function imovelMariucci(x, W, H) {
   const ry = Math.round(y - tamO * 1.6 - rh);
   let borda = '';
   if (bufL) {
-    camadas.unshift({ input: await recorteDiagonal(bufL, rw, rh, Math.round(rw * 0.28)), left: W - rw, top: ry });
-    borda = `<line x1="${W - rw + Math.round(rw * 0.28)}" y1="${ry}" x2="${W - rw}" y2="${ry + rh}" stroke="${P.destaque}" stroke-width="4"/>`;
+    camadas.unshift({ input: await recorteDiagonal(bufL, rw, rh, Math.round(rw * 0.28)), left: W - m - rw, top: ry });
+    borda = `<line x1="${W - m - rw + Math.round(rw * 0.28)}" y1="${ry}" x2="${W - m - rw}" y2="${ry + rh}" stroke="${P.destaque}" stroke-width="4"/>`;
   }
   const comp = await sharp(base).composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${fundo}</svg>`) }]).png().toBuffer();
   return montar(await sharp(comp).composite(camadas).png().toBuffer(), W, H, borda + partes.join('') + aviso(W, H));
@@ -601,7 +615,7 @@ async function imovelAlpha(x, W, H) {
   const story = H / W > 1.5, largo = W > H; const k = story ? 1.2 : 1;
   const base = await fundoFoto(await imagens.foto(x.pagina.capa.foto), W, H);
   const cx = W / 2;
-  let y = story ? H - Math.round(H * 0.17) : H - Math.round(H * 0.06);
+  let y = story ? H - STORY_BASE : H - Math.round(H * 0.06);
   const partes = [];
   const logo = await logoClaro(Math.round(W * (largo ? 0.17 : 0.22)));
   const lm = await sharp(logo).metadata();
@@ -648,20 +662,20 @@ async function imovelNogueira(x, W, H) {
   const P = paleta(); const im = x.imovel;
   const FH = Math.round(W * 1.25); // a peça é desenhada em 4:5; no story ela fica no meio, com faixas da marca
   const story = H / W > 1.5;
-  const L = Math.round(W * 0.355); const g = 6; const m = Math.round(W * 0.035);
+  const L = Math.round(W * 0.355); const g = 6; const m = Math.max(Math.round(W * 0.047), MARGEM_GRADE + 10);
   const camadas = [];
   // foto principal e grade
   const topoF = 0, hF = Math.round(FH * 0.42);
-  const wF = W - L;
+  const wF = W - L - m; // a foto não vai até a borda: a grade do Instagram corta as pontas
   const capa = await imagens.foto(x.pagina.capa.foto);
-  if (capa) camadas.push({ input: await sharp(capa).rotate().resize(wF, hF, { fit: 'cover', position: sharp.strategy.attention }).toBuffer(), left: L, top: topoF });
+  if (capa) camadas.push({ input: await encaixar(capa, wF, hF), left: L, top: topoF });
   const outras = (x.imovel.fotos || []).filter((f) => f !== x.pagina.capa.foto).slice(0, 6);
   const cols = 3, linhas = outras.length > 3 ? 2 : 1;
   const gy = hF + g, gh = Math.round((FH * 0.735 - gy - g * (linhas - 1)) / linhas);
   const gw = Math.round((wF - g * (cols - 1)) / cols);
   for (let i = 0; i < outras.length; i++) {
     const b = await imagens.foto(outras[i]); if (!b) continue;
-    camadas.push({ input: await sharp(b).rotate().resize(gw, gh, { fit: 'cover', position: sharp.strategy.attention }).toBuffer(), left: L + (i % cols) * (gw + g), top: gy + Math.floor(i / cols) * (gh + g) });
+    camadas.push({ input: await encaixar(b, gw, gh), left: L + (i % cols) * (gw + g), top: gy + Math.floor(i / cols) * (gh + g) });
   }
   const logo = await logoClaro(Math.round(L * 0.7));
   const lm = await sharp(logo).metadata();
@@ -729,13 +743,12 @@ async function imovelNogueira(x, W, H) {
   // a coluna escura vai por baixo das fotos? não: fotos ficam à direita, então a ordem é fundo → fotos → textos
   const peca = await sharp(base).composite([...camadas.filter((c) => c.input !== logo), { input: Buffer.from(svg) }, camadas.find((c) => c.input === logo)]).jpeg({ quality: 88, mozjpeg: true, chromaSubsampling: '4:4:4' }).toBuffer();
   if (!story && H === FH) return peca;
-  if (!story) return sharp(peca).resize(W, H, { fit: 'cover' }).jpeg({ quality: 86 }).toBuffer();
-  // story: a peça no meio, faixas da marca em cima e embaixo
+  if (!story) return adaptar(peca, W, H);
+  // story: a peça inteira, reduzida para caber entre a faixa de cima (250 px) e a de baixo (340 px) da interface
+  const alto = H - STORY_TOPO - STORY_BASE;
+  const menor = await sharp(peca).resize({ height: alto }).toBuffer({ resolveWithObject: true });
   const fundo = await sharp({ create: { width: W, height: H, channels: 3, background: '#111213' } }).png().toBuffer();
-  const top = Math.round((H - FH) / 2) - 40;
-  const extra = `${texto('media', MAIUSC('Novo na vitrine da ' + cfg.CLIENTE_NOME), W / 2, top - 70, Math.round(W * 0.022), '#FFFFFF', { ancora: 'middle', ls: 0.3 })}<rect x="${W / 2 - 50}" y="${top - 46}" width="100" height="3" fill="${P.destaque}"/>`
-    + texto('media', 'Toque no link e agende a visita', W / 2, top + FH + 80, Math.round(W * 0.026), '#FFFFFF', { ancora: 'middle', opacidade: 0.9 });
-  return sharp(fundo).composite([{ input: peca, left: 0, top }, { input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${extra}</svg>`) }]).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
+  return sharp(fundo).composite([{ input: menor.data, left: Math.round((W - menor.info.width) / 2), top: STORY_TOPO }]).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
 }
 const MODELOS = ['mariucci', 'alpha', 'nogueira'];
 /** Capa do imóvel no modelo pedido; o formato Google (4:3, sem telefone na arte) sempre usa o Alpha. */
@@ -746,4 +759,4 @@ async function imovelModelo(x, W, H, modelo) {
   return imovelAlpha(x, W, H);
 }
 
-module.exports = { MODELOS, imovelModelo, imovelMariucci, imovelAlpha, imovelNogueira, logoClaro, destaques, icone, soLocacao, FORMATOS, tamanhoParaRede, capaImovel, fotoImovel, fim, capaBlog, capaRevista, capaBairro, cartao, paleta, specs, precoTexto, signature, dominio, quebra, limpo };
+module.exports = { encaixar, adaptar, DERIVADOS, MARGEM_GRADE, STORY_TOPO, STORY_BASE, MODELOS, imovelModelo, imovelMariucci, imovelAlpha, imovelNogueira, logoClaro, destaques, icone, soLocacao, FORMATOS, tamanhoParaRede, capaImovel, fotoImovel, fim, capaBlog, capaRevista, capaBairro, cartao, paleta, specs, precoTexto, signature, dominio, quebra, limpo };

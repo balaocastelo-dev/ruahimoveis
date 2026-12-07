@@ -195,7 +195,7 @@ global.fetch = async (url, op = {}) => {
     assert.ok(corpo.board_id.startsWith('b') && corpo.title.length <= 100 && corpo.description.length <= 800);
     assert.equal(corpo.link, `${P.base()}/r/${ims[1].id}p`, 'link rastreado do Pinterest');
     assert.equal(corpo.media_source.source_type, 'image_url');
-    assert.ok(corpo.media_source.url.includes(`/social/arte/${ims[1].id}/0.jpg`) && corpo.media_source.url.includes('f=facebook'), 'arte em alta resolução (a mesma do Facebook)');
+    assert.ok(corpo.media_source.url.includes(`/social/arte/${ims[1].id}/0.jpg`) && corpo.media_source.url.includes('f=pinterest'), 'arte 2:3 do Pinterest (1000×1500, nada cortado)');
     assert.ok(!/\(?\d{2}\)?\s*9?\d{4}[-\s]?\d{4}/.test(corpo.description), 'sem telefone na descrição');
     assert.ok(!/Rua Secreta/.test(pin.corpo), 'sem endereço exato');
     // o link rastreado conta o clique e leva à página com utm_source=pinterest
