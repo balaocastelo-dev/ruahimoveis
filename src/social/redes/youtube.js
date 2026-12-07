@@ -1,6 +1,6 @@
 // Redes e publicações · YouTube Shorts dos imóveis.
 //
-//   Conexão: OAuth do Google com youtube.upload (o canal da imobiliária). Usa YOUTUBE_CLIENT_ID/SECRET
+//   Conexão: OAuth do Google com youtube.upload, youtube.readonly e youtube.force-ssl (o canal da imobiliária; force-ssl entra na próxima reconexão, o token atual segue válido para enviar Shorts). Usa YOUTUBE_CLIENT_ID/SECRET
 //   ou, sem eles, o mesmo projeto do Google do Drive (GOOGLE_CLIENT_ID/SECRET), com a YouTube Data API v3
 //   ligada e o endereço de volta <site>/redes/retorno-youtube cadastrado.
 //   Fila: social_videos. O ciclo do agendador põe na fila os imóveis do portal que ainda não têm Short
@@ -15,7 +15,7 @@ const R = require('../redes');
 const tempo = require('../tempo');
 const { capa: textoCapa, roteiro, ESTILOS, NOMES } = require('../../video/roteiro');
 
-const ESCOPO = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly'].join(' ');
+const ESCOPO = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly', 'https://www.googleapis.com/auth/youtube.force-ssl'].join(' ');
 const PRIVACIDADES = ['public', 'unlisted', 'private'];
 
 // ------------------------------------------------------------------ chaves e estado
