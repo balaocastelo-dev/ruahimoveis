@@ -1,6 +1,6 @@
-// Redes e publicações · rotas do LinkedIn (a Página da empresa). Montadas por routes/social.js.
-//   api (logado)  GET  /api/social/linkedin               situação (chaves, conta, posts incluídos, cópias guardadas)
-//                 GET  /api/social/conectar/linkedin      endereço do diálogo do LinkedIn (?modo=perfil = perfil pessoal)
+// Redes e publicações · rotas do LinkedIn. Montadas por routes/social.js.
+//   api (logado)  GET  /api/social/linkedin               situação (chaves, modo, conta, posts incluídos, cópias guardadas)
+//                 GET  /api/social/conectar/linkedin      endereço do diálogo do LinkedIn (sem ?modo usa LINKEDIN_MODO; ?modo=perfil|pagina)
 //                 POST /api/social/linkedin/token         conecta com token do portal de desenvolvedores + número da Página
 //                 POST /api/social/linkedin/preparar      inclui o LinkedIn nos posts programados e agenda as cópias dos antigos
 //   publico       GET  /redes/retorno/linkedin            volta do LinkedIn depois de o administrador autorizar
@@ -17,8 +17,9 @@ function montarApi(api) {
   api.get('/social/linkedin', (req, res) => res.json(L.estado()));
   api.get('/social/conectar/linkedin', gestor, (req, res) => {
     demo();
-    if (!L.disponivel()) falha(400, 'O app do LinkedIn ainda não foi configurado (LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET).');
-    res.json({ url: L.link(req.usuario.id, req.query.modo === 'perfil' ? 'perfil' : 'pagina') });
+    const modo = req.query.modo === 'pagina' || req.query.modo === 'perfil' ? req.query.modo : L.modoPadrao();
+    if (!L.disponivel(modo)) falha(400, 'O app do LinkedIn ainda não foi configurado (LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET).');
+    res.json({ url: L.link(req.usuario.id, modo), modo });
   });
   api.post('/social/linkedin/token', gestor, async (req, res) => {
     demo();

@@ -292,14 +292,20 @@ async function rsLinkedin(disp, contas, bloco) {
   const e = await api('GET', '/api/social/linkedin').catch(() => null);
   if (!e || disp.demonstracao) return '';
   const venceu = e.conta && e.conta.expira_em && e.conta.expira_em < new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 16).replace('T', ' ');
-  return `<div class="grid g3" style="margin-top:16px">${bloco('linkedin', 'A Página da empresa no LinkedIn (HOUSE Gestão Imobiliária). Sai a arte em alta resolução, o texto e o link do imóvel. Nasce desligado e liga sozinho quando a Página é conectada.')}
+  const noPerfil = e.modo === 'perfil' || (e.conta && e.conta.tipo === 'perfil');
+  const desc = noPerfil
+    ? 'O LinkedIn da HOUSE. Enquanto a Página não é aprovada, as publicações saem no perfil do administrador que conectar. A arte vai em alta resolução, com o texto e o link do imóvel. Nasce desligado e liga sozinho quando a conta é conectada.'
+    : 'A Página da empresa no LinkedIn (HOUSE Gestão Imobiliária). Sai a arte em alta resolução, o texto e o link do imóvel. Nasce desligado e liga sozinho quando a Página é conectada.';
+  return `<div class="grid g3" style="margin-top:16px">${bloco('linkedin', desc)}
   <div class="card" style="grid-column:span 2"><h2 style="margin-top:0">Conectar o LinkedIn</h2>
-    ${e.ligado ? `<p class="small"><span class="pill ok">ligado</span> ${e.agendados} publicações programadas incluem o LinkedIn${e.copias_guardadas ? ` · ${e.copias_guardadas} cópias de posts antigos guardadas` : ''}.</p>` : `<p class="muted small">Desligado. Quando a Página for conectada, o LinkedIn liga sozinho e as cópias dos posts antigos (${e.copias_guardadas}) entram no calendário, no máximo 3 por dia.</p>`}
+    ${e.ligado ? `<p class="small"><span class="pill ok">ligado</span> ${e.agendados} publicações programadas incluem o LinkedIn${e.copias_guardadas ? ` · ${e.copias_guardadas} cópias de posts antigos guardadas` : ''}.</p>` : `<p class="muted small">Desligado. Quando a conta for conectada, o LinkedIn liga sozinho e as cópias dos posts antigos (${e.copias_guardadas}) entram no calendário, no máximo 3 por dia.</p>`}
     ${venceu ? '<div class="banner warn">O acesso do LinkedIn vence em breve (vale 60 dias). Conecte de novo para renovar.</div>' : ''}
-    ${!e.configurado ? '<div class="banner warn">O app do LinkedIn ainda não foi configurado na plataforma (LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET). Falta criar o app em developer.linkedin.com e pedir o produto Community Management API.</div>' : ''}
-    ${veTudo() ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn pri" data-act="rs-conectar-li" ${e.configurado ? '' : 'disabled'}>Conectar a Página do LinkedIn</button>
-      <button class="btn" data-act="rs-conectar-li" data-modo="perfil" ${e.configurado ? '' : 'disabled'} title="Só para teste: sai no perfil pessoal de quem conectar, não na Página">Testar com o perfil pessoal</button></div>
-    <p class="muted small" style="margin:0 0 6px">Ou cole um token de acesso (gerador do portal de desenvolvedores) e o número da Página. O token fica cifrado e nunca é mostrado de novo.</p>
+    ${noPerfil ? '<div class="banner warn">Publicando no perfil pessoal até o LinkedIn aprovar a Página.</div>' : ''}
+    ${!e.configurado ? '<div class="banner warn">O app do LinkedIn ainda não foi configurado na plataforma (LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET). Falta criar o app em developer.linkedin.com.</div>' : ''}
+    ${veTudo() ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn pri" data-act="rs-conectar-li" ${e.configurado ? '' : 'disabled'}>Conectar o LinkedIn</button>
+      ${e.modo === 'perfil' && e.appPagina ? `<button class="btn" data-act="rs-conectar-li" data-modo="pagina" ${e.configurado && e.appPagina ? '' : 'disabled'}>Conectar a Página</button>` : ''}
+      ${e.modo === 'pagina' ? `<button class="btn" data-act="rs-conectar-li" data-modo="perfil" ${e.configurado ? '' : 'disabled'} title="Sai no perfil pessoal de quem conectar, não na Página">Conectar o perfil pessoal</button>` : ''}</div>
+    <p class="muted small" style="margin:0 0 6px">Com o app da Página aprovado, também dá para colar um token de acesso (gerador do portal de desenvolvedores) e o número da Página. O token fica cifrado e nunca é mostrado de novo.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-li-token" type="password" autocomplete="off" placeholder="Token de acesso" style="flex:1;min-width:200px"><input id="rs-li-org" inputmode="numeric" placeholder="Número da Página" style="width:160px"><button class="btn" data-act="rs-conectar-li-token">Conectar com token</button></div>` : ''}
   </div></div>`;
 }
