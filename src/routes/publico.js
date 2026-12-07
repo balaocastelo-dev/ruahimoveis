@@ -39,7 +39,8 @@ function assinaturaPorToken(token) {
 r.get('/assinatura/:token', limite(30), (req, res) => {
   const a = assinaturaPorToken(req.params.token);
   const dono = a.proprietario_id ? one('SELECT nome FROM proprietarios WHERE id=?', a.proprietario_id) : null;
-  res.json({ status: a.status, conteudo: a.status === 'cancelado' ? null : a.conteudo, codigo: a.codigo, nome: dono && dono.nome, empresa: cfg.EMPRESA, assinado_em: a.assinado_em });
+  const titulo = TITULOS[a.tipo || 'autorizacao'] || TITULOS.autorizacao;
+  res.json({ status: a.status, conteudo: a.status === 'cancelado' ? null : a.conteudo, codigo: a.codigo, nome: dono && dono.nome, empresa: cfg.EMPRESA, assinado_em: a.assinado_em, titulo, tipo: a.tipo || 'autorizacao' });
 });
 r.post('/assinatura/:token', limite(8), async (req, res) => {
   const a = assinaturaPorToken(req.params.token);
@@ -58,15 +59,16 @@ r.post('/assinatura/:token', limite(8), async (req, res) => {
 
   const assinado_em = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) + ' (horário de Brasília)';
   const dados = { nome: txt(nome, 120), cpf: fmtCpf(cpf), ip: req.ip, ua: String(req.headers['user-agent'] || '').slice(0, 300) };
-  const upd = run(`UPDATE assinaturas SET status='assinado', assinante_nome=?, assinante_cpf=?, assinatura_png=?, ip=?, user_agent=?, assinado_em=? WHERE id=? AND status='pendente'`,
-    dados.nome, dados.cpf, assinatura_png, dados.ip, dados.ua, assinado_em, a.id);
-  if (!upd.changes) falha(409, 'Este documento já foi assinado.');
-
   const titulo = TITULOS[a.tipo || 'autorizacao'] || TITULOS.autorizacao;
+  // A pasta do arquivo é a categoria fixa do Drive, não o título do documento.
+  const categoria = ehAutorizacao ? 'Autorização de venda' : 'Contratos';
   const semAcento = titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const pdf = await pdfDocumento({ ...a, assinante_nome: dados.nome, assinante_cpf: dados.cpf, assinatura_png, ip: dados.ip, user_agent: dados.ua, assinado_em, imovel_codigo: a.codigo });
-  const arq = await drive.salvarArquivo({ imovelId: a.imovel_id, categoria: titulo, nome: `${semAcento} ${a.codigo} - assinado.pdf`, mime: 'application/pdf', buffer: pdf });
-  run('UPDATE assinaturas SET pdf_arquivo_id=? WHERE id=?', arq.id, a.id);
+  const arq = await drive.salvarArquivo({ imovelId: a.imovel_id, categoria, nome: `${semAcento} ${a.codigo} - assinado.pdf`, mime: 'application/pdf', buffer: pdf });
+  // Só marca como assinado depois que o PDF foi gravado, para não ficar inconsistente se a gravação falhar.
+  const upd = run(`UPDATE assinaturas SET status='assinado', assinante_nome=?, assinante_cpf=?, assinatura_png=?, ip=?, user_agent=?, assinado_em=?, pdf_arquivo_id=? WHERE id=? AND status='pendente'`,
+    dados.nome, dados.cpf, assinatura_png, dados.ip, dados.ua, assinado_em, arq.id, a.id);
+  if (!upd.changes) falha(409, 'Este documento já foi assinado.');
   if (ehAutorizacao) {
     const ate = new Date(Date.now() + a.prazo_dias * 864e5).toISOString().slice(0, 10);
     run(`UPDATE imoveis SET exclusivo=?, exclusivo_ate=?, status=CASE WHEN status IN ('captacao','aguardando_autorizacao') THEN 'off_market' ELSE status END, atualizado_em=datetime('now','localtime') WHERE id=?`,
