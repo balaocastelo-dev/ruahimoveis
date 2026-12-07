@@ -50,12 +50,16 @@ const run = (sql, ...p) => {
   return { changes: r.rowCount, lastInsertRowid: r.rows[0] ? r.rows[0].id : undefined };
 };
 
+// Memo curto (30 s): cada instância da Vercel guarda a config em memória; sem validade, uma mudança feita em outra
+// instância (pausar/retomar o publicador, por exemplo) só valeria depois que esta instância morresse.
 const configMemo = new Map();
+const CONFIG_TTL_MS = 30e3;
 function getConfig(k) {
-  if (configMemo.has(k)) return configMemo.get(k);
+  const m = configMemo.get(k);
+  if (m && Date.now() - m.em < CONFIG_TTL_MS) return m.v;
   const r = one('SELECT valor FROM config WHERE chave=?', k);
   const v = r ? r.valor : null;
-  configMemo.set(k, v);
+  configMemo.set(k, { v, em: Date.now() });
   return v;
 }
 function setConfig(k, v) {
