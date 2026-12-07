@@ -11,17 +11,19 @@ const topo = (emp) => `<div class="brand"><b style="font-family:var(--f-display)
   const r = await fetch(`/api/publico/assinatura/${encodeURIComponent(token)}`);
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { app.innerHTML = topo() + `<div class="card"><h2>Link inválido</h2><p>${esc(d.erro || 'Peça um novo link ao corretor.')}</p></div>`; return; }
-  if (d.status === 'assinado') { app.innerHTML = topo(d.empresa) + `<div class="card"><h2>Documento já assinado</h2><p>Assinado em ${esc(d.assinado_em)}. Obrigado!</p></div>`; return; }
+  const titulo = d.titulo || 'Autorização de venda';
+  document.title = `Assinatura · ${titulo}`;
+  if (d.status === 'assinado') { app.innerHTML = topo(d.empresa) + `<div class="card"><h2>Documento já assinado</h2><p>${esc(titulo)} assinado em ${esc(d.assinado_em)}. Obrigado!</p></div>`; return; }
   if (d.status === 'cancelado') { app.innerHTML = topo(d.empresa) + `<div class="card"><h2>Link cancelado</h2><p>Este link foi substituído. Peça o novo link ao corretor.</p></div>`; return; }
 
   app.innerHTML = topo(d.empresa) + `
-  <div><h1>Autorização de venda</h1><div class="eyebrow depois">Imóvel ${esc(d.codigo)}</div><p class="muted" style="margin:0">Leia o documento até o fim, confira seus dados e assine com o dedo ou o mouse.</p></div>
+  <div><h1>${esc(titulo)}</h1><div class="eyebrow depois">Imóvel ${esc(d.codigo)}</div><p class="muted" style="margin:0">Leia o documento até o fim, confira seus dados e assine com o dedo ou o mouse.</p></div>
   <div class="doc">${esc(d.conteudo)}</div>
   <form class="card grid" id="f" style="gap:12px">
     <label class="f">Nome completo<input name="nome" required value="${esc(d.nome || '')}" autocomplete="name"></label>
     <label class="f">CPF<input name="cpf" required inputmode="numeric" placeholder="000.000.000-00"></label>
     <div><div class="row"><span class="small muted">Sua assinatura</span><span class="sp"></span><button type="button" class="btn sm" id="limpar">Limpar</button></div><canvas id="cv"></canvas></div>
-    <label class="chk"><input type="checkbox" name="aceite"> Li e concordo com todos os termos desta autorização.</label>
+    <label class="chk"><input type="checkbox" name="aceite"> Li e concordo com todos os termos deste documento.</label>
     <button class="btn pri" type="submit" style="justify-content:center;padding:12px">Assinar documento</button>
     <p class="muted small" style="margin:0">Ao assinar, registramos data, hora, endereço IP e navegador como prova da assinatura eletrônica. Você recebe o PDF assinado pelo corretor.</p>
     <p class="small" id="erro" style="color:var(--bad);margin:0"></p>
