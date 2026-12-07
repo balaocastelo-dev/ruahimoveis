@@ -16,6 +16,7 @@ const LI = require('./redes/linkedin');
 // um post por rodada: a função da Vercel é cortada aos 60 s e cada post gasta ~30 s (Instagram + Facebook + Telegram + Threads)
 const MAX_POR_CICLO = 1;
 const TENTATIVAS = 3;
+const INTERVALO_MIN = 14;
 
 // ------------------------------------------------------------------ endereços públicos
 const base = () => String(cfg.PUBLIC_URL || cfg.LINK_ONLINE || cfg.BASE_URL || '').replace(/\/+$/, '');
@@ -148,6 +149,9 @@ async function ciclo({ forcarPlano = false, agora = tempo.local() } = {}) {
   run(`UPDATE social_posts SET status='erro', motivo='Interrompido no meio da publicação; tentando de novo.' WHERE status='publicando' AND atualizado_em < ?`, tempo.local(new Date(tempo.instante(agora).getTime() - 10 * 60e3)));
   const devidos = all(`SELECT * FROM social_posts WHERE agendado_para <= ? AND (status='agendado' OR (status IN ('erro','parcial') AND atualizado_em <= ?)) ORDER BY agendado_para LIMIT 20`,
     agora, tempo.local(new Date(tempo.instante(agora).getTime() - 15 * 60e3)).replace(/(\d{2}:\d{2})$/, '$1:00'));
+  // ritmo: o limite de chamadas do app na Meta é baixo (~4 carrosséis por hora): no mínimo 14 min entre um post e o próximo
+  const ultimo = getConfig('social_publicou_em');
+  if (ultimo && tempo.instante(agora) - tempo.instante(ultimo) < INTERVALO_MIN * 60e3) { setConfig('social_ciclo_em', agora); return { ...saida, aguardando: 'ritmo' }; }
   for (const p of devidos) {
     if (saida.publicados.length >= MAX_POR_CICLO) break;
     if (p.status !== 'agendado') {
@@ -155,6 +159,7 @@ async function ciclo({ forcarPlano = false, agora = tempo.local() } = {}) {
       const faltam = redesDe(p).filter((r) => !(res[r] && res[r].ok) && ((res[r] && res[r].tentativas) || 0) < TENTATIVAS);
       if (!faltam.length) continue;
     }
+    setConfig('social_publicou_em', agora);
     const r = await publicar(p);
     saida.publicados.push({ id: p.id, status: r && r.status });
   }
