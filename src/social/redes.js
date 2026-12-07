@@ -134,11 +134,11 @@ async function conectarComToken(token, usuarioId) {
 }
 
 async function esperaContainer(id, token) {
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, i === 0 ? 1500 : 3000)); // menos consultas: o limite de chamadas do app na Meta é baixo
     const s = await pedir(`${GRAPH()}/${id}?${form({ fields: 'status_code', access_token: token })}`);
     if (s.status_code === 'FINISHED') return;
     if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error(`O Instagram não aceitou a imagem (${s.status_code}).`);
-    await new Promise((r) => setTimeout(r, 2500));
   }
   throw new Error('O Instagram demorou para processar as imagens; tento de novo na próxima rodada.');
 }

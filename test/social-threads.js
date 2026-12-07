@@ -124,7 +124,7 @@ global.fetch = async (url, op = {}) => {
     assert.ok(itens.filter((c) => /is_carousel_item=true/.test(c.corpo)).length >= 3, 'um contêiner por foto');
     const car = itens.find((c) => /media_type=CAROUSEL/.test(c.corpo));
     assert.ok(car && /children=cont\d+%2Ccont\d+/.test(car.corpo), 'carrossel com os filhos');
-    assert.ok(itens.filter((c) => /image_url=/.test(c.corpo)).every((c) => /social%2Farte%2F\d+%2F\d+\.jpg/.test(c.corpo) && /f%3Dfacebook/.test(c.corpo)), 'artes em alta resolução, no endereço público');
+    assert.ok(itens.filter((c) => /image_url=/.test(c.corpo)).every((c) => /social%2Farte%2F\d+%2F\d+\.jpg/.test(c.corpo) && /f%3Dfeed/.test(c.corpo)), 'artes 4:5 no endereço público (mesma URL do feed)');
     const txt = decodeURIComponent((car.corpo.match(/text=([^&]*)/) || [])[1] || '').replace(/\+/g, ' ');
     assert.ok(txt.length > 20 && txt.length <= 500 && /\/r\/\d+h/.test(txt) && !/#\S/.test(txt), `texto do carrossel: ${txt}`);
     assert.ok(!/Rua Secreta|\b77\b/.test(txt), 'sem endereço exato');

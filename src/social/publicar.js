@@ -13,7 +13,8 @@ const C = require('./conteudo');
 const R = require('./redes');
 const LI = require('./redes/linkedin');
 
-const MAX_POR_CICLO = 3;
+// um post por rodada: a função da Vercel é cortada aos 60 s e cada post gasta ~30 s (Instagram + Facebook + Telegram + Threads)
+const MAX_POR_CICLO = 1;
 const TENTATIVAS = 3;
 
 // ------------------------------------------------------------------ endereços públicos
@@ -84,7 +85,7 @@ async function publicar(post, { forcar = false } = {}) {
     const tags = post.editado ? (post.hashtags || '') : v.hashtags;
     const n = Math.max(1, v.slides.length);
     const imagensFeed = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'feed'));
-    const imagensFacebook = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'facebook'));
+    const imagensFacebook = imagensFeed; // Facebook, Threads e Telegram usam a mesma arte 4:5 (mesma URL: uma só vez no cache)
     const imagensQuadrado = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'quadrado')); // LinkedIn: 1:1, nada cortado na grade
     const L = legendas(post, legenda, tags, v);
     const aj = planos.ajustes();
@@ -95,6 +96,8 @@ async function publicar(post, { forcar = false } = {}) {
     // quem passar de 24 h parado vai para "pronto para postar" no começo do ciclo.
     if (!comConta.length && post.origem === 'calendario' && !R.disponivel().demonstracao) return voltar('agendado', { motivo: 'Aguardando a conexão do Facebook e do Instagram.' });
     if (!comConta.length) return voltar('pronto_manual', { motivo: R.disponivel().demonstracao ? 'Portal de demonstração: nada vai para as redes de verdade.' : 'Nenhuma conta conectada: baixe as artes e poste à mão.', legenda: post.editado ? null : legenda, hashtags: post.editado ? null : tags });
+    // aquece o cache das artes uma vez (a Meta tem pouca paciência com a primeira renderização)
+    await Promise.all([...new Set([...imagensFeed, ...imagensQuadrado])].filter(() => comConta.length).slice(0, 12).map((u) => fetch(u, { signal: AbortSignal.timeout(25000) }).then((r) => r.arrayBuffer()).catch(() => null)));
     await Promise.all(comConta.map(async ([rede, conta]) => {
       if (res[rede] && res[rede].ok) return;
       const tent = ((res[rede] && res[rede].tentativas) || 0) + 1;
@@ -110,6 +113,7 @@ async function publicar(post, { forcar = false } = {}) {
         else throw new Error(`Rede não suportada: ${rede}`);
         res[rede] = { ok: true, id: r.id, url: r.url, em: tempo.local(), conta: conta.nome, ...(r.pulado ? { pulado: r.pulado } : {}) };
         run('UPDATE social_contas SET ultimo_erro=NULL WHERE id=?', conta.id);
+        run('UPDATE social_posts SET resultado=? WHERE id=?', JSON.stringify(res), post.id); // guarda já: se a função for cortada, a nova rodada não repete esta rede
       } catch (e) {
         res[rede] = { ok: false, erro: e.message, em: tempo.local(), tentativas: tent };
         run('UPDATE social_contas SET ultimo_erro=? WHERE id=?', `${tempo.local()} · ${e.message}`.slice(0, 400), conta.id);
