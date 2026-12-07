@@ -67,21 +67,41 @@ def ass_tempo(s):
 
 
 def ass_txt(t):
-    return t.replace('\\', '').replace('{', '(').replace('}', ')').replace('\n', ' ')
+    return t.replace('\\N', '\x00').replace('\\', '').replace('\x00', '\\N').replace('{', '(').replace('}', ')').replace('\n', ' ')
 
 
-def pedacos(legenda, max_c=30):
-    """Quebra a legenda em blocos curtos (até 2 linhas de ~15 caracteres... na prática ~30 por bloco)."""
-    palavras, blocos, atual = legenda.split(), [], ''
-    for p in palavras:
-        if atual and len(atual) + 1 + len(p) > max_c:
-            blocos.append(atual); atual = p
+LEG_TAM = 76            # corpo da legenda (px em 1080x1920)
+LEG_CONTORNO = 7
+LEG_LARGURA = 800       # largura máxima de uma linha, contorno incluído: ~74% da tela, centrada (x 140..940)
+_FONTE_LEG = {}
+
+
+def _largura(texto):
+    from PIL import ImageDraw, Image
+    f = _FONTE_LEG.get('f')
+    if f is None:
+        f = _FONTE_LEG['f'] = capa_mod.fonte(LEG_TAM, '700')
+        _FONTE_LEG['d'] = ImageDraw.Draw(Image.new('RGB', (4, 4)))
+    return _FONTE_LEG['d'].textlength(texto, font=f) + 2 * LEG_CONTORNO
+
+
+def pedacos(legenda, max_linhas=2):
+    """Quebra a legenda em blocos de até 2 linhas; cada linha cabe em LEG_LARGURA (medida com a fonte real).
+    Devolve blocos já com as quebras de linha (\\N) do ASS: o ffmpeg/libass nunca quebra por conta própria."""
+    linhas, atual = [], ''
+    for p in legenda.split():
+        t = f'{atual} {p}'.strip()
+        if atual and _largura(t) > LEG_LARGURA:
+            linhas.append(atual); atual = p
         else:
-            atual = f'{atual} {p}'.strip()
-        if re.search(r'[.!?:]$', p) and len(atual) > 12:
-            blocos.append(atual); atual = ''
+            atual = t
+        if re.search(r'[.!?:]$', p) and len(atual) > 12:   # fim de frase: fecha a linha
+            linhas.append(atual); atual = ''
     if atual:
-        blocos.append(atual)
+        linhas.append(atual)
+    blocos = []
+    for i in range(0, len(linhas), max_linhas):
+        blocos.append('\\N'.join(linhas[i:i + max_linhas]))
     return blocos
 
 
@@ -120,16 +140,16 @@ def plano_tomada(img, dur, idx, destino):
     fw = W
     fh = int(round(W * ih / iw / 2)) * 2
     n = max(2, int(round(dur * FPS)))
-    z0, z1 = (1.0, 1.10) if idx % 2 == 0 else (1.10, 1.0)
+    z0, z1 = (1.0, 1.04) if idx % 2 == 0 else (1.04, 1.0)   # zoom leve: a foto não perde as bordas
     # pan suave alternando o lado
-    px = ['0.5', '0.42+0.16*on/{n}', '0.58-0.16*on/{n}'][idx % 3].format(n=n)
+    px = ['0.5', '0.46+0.08*on/{n}', '0.54-0.08*on/{n}'][idx % 3].format(n=n)
     zoom = f'{z0:.3f}+({z1 - z0:.3f})*on/{n}'
     # amplia 3x antes do zoompan para o movimento não "tremer" no arredondamento
     fg = (f"[0:v]scale={fw * 3}:{fh * 3}:flags=lanczos,setsar=1,"
           f"zoompan=z='{zoom}':x='(iw-iw/zoom)*({px})':y='(ih-ih/zoom)/2':d={n}:s={fw}x{fh}:fps={FPS},format=yuv420p[fg]")
     bg = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma=38,"
           f"eq=brightness=-0.10:saturation=0.9,loop=loop=-1:size=1,fps={FPS},trim=end_frame={n},setsar=1[bg]")
-    y = max(400, (H - fh) // 2 - 120)
+    y = max(620, (H - fh) // 2 - 120)
     sh('ffmpeg', '-v', 'error', '-y', '-i', img, '-filter_complex',
        f"{fg};{bg};[bg][fg]overlay=(W-w)/2:{y}:shortest=1,format=yuv420p[v]",
        '-map', '[v]', '-frames:v', n, '-r', FPS, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', destino)
@@ -247,22 +267,56 @@ def render(trab, saida, pasta=None):
         shutil.copy(f, fontes / f.name)
     cor_bgr = cor_ass(cor)
     linhas = [
-        '[Script Info]', 'ScriptType: v4.00+', f'PlayResX: {W}', f'PlayResY: {H}', 'WrapStyle: 0', '',
+        '[Script Info]', 'ScriptType: v4.00+', f'PlayResX: {W}', f'PlayResY: {H}', 'WrapStyle: 2', '',
         '[V4+ Styles]',
         'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-        'Style: Leg,DM Sans,82,&H00FFFFFF,&H00FFFFFF,&H00101010,&H78000000,1,0,0,0,100,100,0,0,1,7,3,2,90,150,470,1',
-        f'Style: Tag,DM Sans,40,&H00FFFFFF,&H00FFFFFF,{cor_bgr},&H00000000,1,0,0,0,100,100,2,0,3,14,0,8,80,80,236,1',
-        'Style: Tit,DM Sans,46,&H00FFFFFF,&H00FFFFFF,&H00101010,&H78000000,1,0,0,0,100,100,0,0,1,4,2,8,70,70,300,1',
-        f'Style: Site,DM Sans,58,&H00FFFFFF,&H00FFFFFF,{cor_bgr},&H00000000,1,0,0,0,100,100,0,0,3,20,0,8,60,60,250,1',
-        'Style: Cod,DM Sans,40,&H00FFFFFF,&H00FFFFFF,&H00101010,&H78000000,1,0,0,0,100,100,1,0,1,4,1,8,60,60,340,1',
+        f'Style: Leg,DM Sans,{LEG_TAM},&H00FFFFFF,&H00FFFFFF,&H00101010,&H78000000,1,0,0,0,100,100,0,0,1,{LEG_CONTORNO},3,2,140,140,520,1',
+        f'Style: Tag,DM Sans,46,&H00FFFFFF,&H00FFFFFF,{cor_bgr},&H00000000,1,0,0,0,100,100,1,0,3,14,0,8,140,140,382,1',
+        'Style: Tit,DM Sans,46,&H00FFFFFF,&H00FFFFFF,&H00101010,&H78000000,1,0,0,0,100,100,0,0,1,5,2,8,140,140,300,1',
+        f'Style: Site,DM Sans,50,&H00FFFFFF,&H00FFFFFF,{cor_bgr},&H00000000,1,0,0,0,100,100,0,0,3,16,0,8,140,140,466,1',
+        'Style: Cod,DM Sans,38,&H00FFFFFF,&H00FFFFFF,&H00101010,&H78000000,1,0,0,0,100,100,1,0,1,4,1,8,140,140,552,1',
         '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     ]
     fade = r'{\fad(180,120)}'
     t0 = PRE + 0.1 if cp else 0.2   # com capa, o selo e o título entram quando a capa sai
-    if trab.get('nome'):
-        linhas.append(f"Dialogue: 2,{ass_tempo(t0)},{ass_tempo(min(t0 + 4.3, inicio[1]))},Tag,,0,0,0,,{fade}{ass_txt(trab['nome'].upper())}")
-    if trab.get('cabecalho'):
-        linhas.append(f"Dialogue: 2,{ass_tempo(t0 + 0.1)},{ass_tempo(min(t0 + 4.3, inicio[1]))},Tit,,0,0,0,,{fade}{ass_txt(trab['cabecalho'])}")
+    # Faixa fixa o vídeo inteiro (qualquer quadro que o YouTube escolha para a grade mostra título, preço e bairro):
+    # título do imóvel + "R$ preço · bairro", dentro da zona segura (y 288..1536), largura <= 800 px.
+    capa = trab.get('capa') or {}
+    topo = trab.get('cabecalho') or ''
+    if capa.get('gancho'):
+        topo = capa['gancho']
+    chip = ' · '.join(x for x in [capa.get('preco'), (capa.get('bairro') or '').upper()] if x)
+    if not chip and trab.get('nome'):
+        chip = trab['nome'].upper()
+    def larg(t, tam):   # largura aproximada (px) do texto em corpo `tam`, pela fonte real
+        return (_largura(t) - 2 * LEG_CONTORNO) * tam / LEG_TAM + 2 * 5
+
+    def quebrar(t, tam, maximo=860, max_linhas=2):
+        """Título em até 2 linhas, cada uma <= maximo px; se ainda não couber, encurta com reticências."""
+        ps, ls, at = ' '.join(t.split()).split(), [], ''
+        for p_ in ps:
+            x = f'{at} {p_}'.strip()
+            if at and larg(x, tam) > maximo:
+                ls.append(at); at = p_
+            else:
+                at = x
+        if at:
+            ls.append(at)
+        if len(ls) > max_linhas:
+            ls = ls[:max_linhas]
+            while larg(ls[-1] + '…', tam) > maximo and ' ' in ls[-1]:
+                ls[-1] = ls[-1].rsplit(' ', 1)[0]
+            ls[-1] += '…'
+        return ls
+    TIT_TAM, TAG_TAM = 46, 46
+    tit_ls = quebrar(topo, TIT_TAM) if topo else []
+    tag_v = 300 + len(tit_ls) * 58 + 18 if tit_ls else 300
+    if tit_ls:
+        linhas.append(f"Dialogue: 2,{ass_tempo(t0)},{ass_tempo(dur_total)},Tit,,0,0,0,,{{\\fad(180,0)}}" + '\\N'.join(ass_txt(x) for x in tit_ls))
+    if chip:
+        if larg(chip, TAG_TAM) + 2 * 14 > 860 and capa.get('preco'):
+            chip = capa['preco']          # preço inteiro sempre; o bairro já está na capa
+        linhas.append(f"Dialogue: 2,{ass_tempo(t0 + 0.1)},{ass_tempo(dur_total)},Tag,,0,0,{tag_v},,{{\\fad(180,0)}}{ass_txt(chip)}")
     for i, c in enumerate(cenas):
         ini, fim = inicio[i], inicio[i + 1] - 0.05
         blocos = pedacos(c['legenda'])
@@ -274,9 +328,9 @@ def render(trab, saida, pasta=None):
             t += d
     site = trab.get('site') or 'house.corretordofuturo.app'
     t_fim = inicio[len(cenas) - 1]
-    linhas.append(f"Dialogue: 2,{ass_tempo(t_fim)},{ass_tempo(dur_total)},Site,,0,0,0,,{fade}{ass_txt(site)}")
+    linhas.append(f"Dialogue: 2,{ass_tempo(t_fim)},{ass_tempo(dur_total)},Site,,0,0,{tag_v + 92},,{fade}{ass_txt(site)}")
     if trab.get('codigo'):
-        linhas.append(f"Dialogue: 2,{ass_tempo(t_fim)},{ass_tempo(dur_total)},Cod,,0,0,0,,{fade}Código {ass_txt(trab['codigo'])}")
+        linhas.append(f"Dialogue: 2,{ass_tempo(t_fim)},{ass_tempo(dur_total)},Cod,,0,0,{tag_v + 176},,{fade}Código {ass_txt(trab['codigo'])}")
     (tmp / 'legenda.ass').write_text('\n'.join(linhas) + '\n', encoding='utf-8')
 
     # 4) junta tudo: cruzamentos, legenda, selo, áudio normalizado
