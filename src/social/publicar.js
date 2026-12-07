@@ -101,6 +101,7 @@ async function publicar(post, { forcar = false } = {}) {
     await Promise.all([...new Set([...imagensFeed, ...imagensQuadrado])].filter(() => comConta.length).slice(0, 12).map((u) => fetch(u, { signal: AbortSignal.timeout(25000) }).then((r) => r.arrayBuffer()).catch(() => null)));
     await Promise.all(comConta.map(async ([rede, conta]) => {
       if (res[rede] && res[rede].ok) return;
+      if (((res[rede] && res[rede].tentativas) || 0) >= TENTATIVAS) return; // esgotou as tentativas: não martela a API (limite de chamadas da Meta)
       const tent = ((res[rede] && res[rede].tentativas) || 0) + 1;
       try {
         let r;
@@ -156,8 +157,8 @@ async function ciclo({ forcarPlano = false, agora = tempo.local() } = {}) {
     if (saida.publicados.length >= MAX_POR_CICLO) break;
     if (p.status !== 'agendado') {
       const res = resultadoDe(p);
-      const faltam = redesDe(p).filter((r) => !(res[r] && res[r].ok) && ((res[r] && res[r].tentativas) || 0) < TENTATIVAS);
-      if (!faltam.length) continue;
+      const faltam = redesDe(p).filter((r) => planos.ajustes().redes[r] !== false && R.contaAtiva(r) && !(res[r] && res[r].ok) && ((res[r] && res[r].tentativas) || 0) < TENTATIVAS);
+      if (!faltam.length) continue; // só conta rede conectada e com tentativa sobrando: senão o post preso trava a fila inteira
     }
     setConfig('social_publicou_em', agora);
     const r = await publicar(p);
