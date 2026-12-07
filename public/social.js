@@ -257,7 +257,7 @@ async function rsContas(qs) {
     ${por(r).length ? `<div class="list">${por(r).map((x) => `<div class="item"><div style="flex:1;min-width:0"><div class="t">${esc(x.nome || x.conta_id)} ${x.usuario ? `<span class="muted">${esc(x.usuario)}</span>` : ''}</div><div class="muted small">conectado ${dataBR(x.conectado_em)}${x.ultimo_erro ? ` · <span class="bad-t">último erro: ${esc(x.ultimo_erro)}</span>` : ''}</div></div>
       ${x.ativo ? '<span class="pill ok">em uso</span>' : veTudo() ? `<button class="btn sm" data-act="rs-conta-ativar" data-id="${x.id}">Usar esta</button>` : ''}${veTudo() ? ` <button class="btn sm danger" data-act="rs-conta-remover" data-id="${x.id}">Remover</button>` : ''}</div>`).join('')}</div>` : ''}</div>`;
   $('#main').innerHTML = `${rsTopo('contas', d)}
-  ${msg ? `<div class="banner ${msg === 'ok' ? 'ok' : 'bad'}">${msg === 'ok' ? 'Conta conectada. As próximas publicações já saem nela.' : esc(msg)}</div>` : ''}
+  ${msg ? `<div class="banner ${msg === 'ok' ? 'ok' : /aguardando aprovação do LinkedIn/i.test(msg) ? 'warn' : 'bad'}">${msg === 'ok' ? 'Conta conectada. As próximas publicações já saem nela.' : esc(msg)}</div>` : ''}
   ${disp.demonstracao ? '<div class="banner info">Imobiliária de demonstração: as contas de verdade não são ligadas aqui.</div>' : ''}
   <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:14px">
     ${veTudo() && !disp.demonstracao ? `<button class="btn pri" data-act="rs-conectar" data-rede="meta" ${disp.meta ? '' : 'disabled'}>Conectar com o Facebook (Instagram + Página)</button>
@@ -303,7 +303,7 @@ async function rsLinkedin(disp, contas, bloco) {
     ${noPerfil ? '<div class="banner warn">Publicando no perfil pessoal até o LinkedIn aprovar a Página.</div>' : ''}
     ${!e.configurado ? '<div class="banner warn">O app do LinkedIn ainda não foi configurado na plataforma (LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET). Falta criar o app em developer.linkedin.com.</div>' : ''}
     ${veTudo() ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px"><button class="btn pri" data-act="rs-conectar-li" ${e.configurado ? '' : 'disabled'}>Conectar o LinkedIn</button>
-      ${e.modo === 'perfil' && e.appPagina ? `<button class="btn" data-act="rs-conectar-li" data-modo="pagina" ${e.configurado && e.appPagina ? '' : 'disabled'}>Conectar a Página</button>` : ''}
+      ${e.modo === 'perfil' && e.appPagina ? `<button class="btn" data-act="rs-conectar-li" data-modo="pagina" ${e.configurado && e.appPagina ? '' : 'disabled'} title="O pedido do Community Management API ainda está em análise no LinkedIn">Conectar a Página</button>` : ''}
       ${e.modo === 'pagina' ? `<button class="btn" data-act="rs-conectar-li" data-modo="perfil" ${e.configurado ? '' : 'disabled'} title="Sai no perfil pessoal de quem conectar, não na Página">Conectar o perfil pessoal</button>` : ''}</div>
     <p class="muted small" style="margin:0 0 6px">Com o app da Página aprovado, também dá para colar um token de acesso (gerador do portal de desenvolvedores) e o número da Página. O token fica cifrado e nunca é mostrado de novo.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-li-token" type="password" autocomplete="off" placeholder="Token de acesso" style="flex:1;min-width:200px"><input id="rs-li-org" inputmode="numeric" placeholder="Número da Página" style="width:160px"><button class="btn" data-act="rs-conectar-li-token">Conectar com token</button></div>` : ''}

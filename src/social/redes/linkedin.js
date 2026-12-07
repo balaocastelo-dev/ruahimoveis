@@ -26,6 +26,7 @@ const API = 'https://api.linkedin.com';
 const ESCOPO_PAGINA = () => process.env.LINKEDIN_ESCOPOS || 'w_organization_social rw_organization_admin';
 const ESCOPO_PERFIL = 'openid profile w_member_social';
 const AVISO_PERFIL = 'Publicando no perfil pessoal até o LinkedIn aprovar a Página';
+const AVISO_APROVACAO = 'Aguardando aprovação do LinkedIn.';
 const VERSAO = () => String(process.env.LINKEDIN_VERSION || '202611');
 const CHAVE_COPIA = '#linkedin';
 const HORAS = ['07:00', '13:00', '17:00'];
@@ -87,6 +88,18 @@ function modoDoEstado(state, usuarioId) {
   if (R.confereEstado(state, 'linkedin', usuarioId)) return 'pagina';
   if (R.confereEstado(state, 'linkedinperfil', usuarioId)) return 'perfil';
   return null;
+}
+/** Mensagem para o painel quando o OAuth ou a API da Página falha (Community Management ainda em análise). */
+function mensagemFalhaOAuth({ error, error_description, message, modo, status } = {}) {
+  const err = String(error || '');
+  const desc = String(error_description || message || '');
+  if (/^user_cancelled/.test(err)) return 'Conexão cancelada no LinkedIn.';
+  const texto = `${err} ${desc}`.toLowerCase();
+  const recusa = status === 403
+    || /unauthorized_scope|invalid_scope|access_denied|insufficient|community management|w_organization_social|rw_organization_admin|partnerapi|not (been )?approved|negou a permiss/.test(texto);
+  if ((modo === 'pagina' && err) || recusa) return AVISO_APROVACAO;
+  if (err || desc) return err ? `O LinkedIn não autorizou: ${String(desc || err).slice(0, 200)}` : desc;
+  return 'O LinkedIn não autorizou a conexão. Tente de novo.';
 }
 const expira = (seg) => (seg ? tempo.local(new Date(Date.now() + Number(seg) * 1000)) : null);
 
@@ -291,4 +304,4 @@ function estado() {
   };
 }
 
-module.exports = { disponivel, link, modoPadrao, modoDoEstado, credenciais, escoposDoModo, AVISO_PERFIL, retornoOAuth, conectarComToken, tokenValido, texto, escapar, publicar, distribuir, preparar, ligar, estado, CHAVE_COPIA, HORAS, MAX_POR_DIA };
+module.exports = { disponivel, link, modoPadrao, modoDoEstado, credenciais, escoposDoModo, AVISO_PERFIL, AVISO_APROVACAO, mensagemFalhaOAuth, retornoOAuth, conectarComToken, tokenValido, texto, escapar, publicar, distribuir, preparar, ligar, estado, CHAVE_COPIA, HORAS, MAX_POR_DIA };
