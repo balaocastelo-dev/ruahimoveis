@@ -1,5 +1,5 @@
 // Teste dos YouTube Shorts: o roteiro (só o que a ficha tem, sem endereço nem preço, chamada final, tamanho)
-// e a fila no servidor (desligado por padrão, token do robô, resultado e teste do robô).
+// e a fila no servidor (desligado por padrão, token do robô, resultado e teste do robô) e o link OAuth (upload, readonly e force-ssl).
 //   node test/youtube-shorts.js
 const os = require('os'), path = require('path'), fs = require('fs');
 const assert = require('assert');
@@ -84,6 +84,19 @@ const R = require('../src/social/redes');
   assert.strictEqual(Y.ajustes().ligado, false, 'YouTube começa DESLIGADO');
   assert.strictEqual(Y.disponivel(), false);
   assert.strictEqual((await Y.ciclo()).youtube, 'desligado');
+  process.env.YOUTUBE_CLIENT_ID = 'yt-client-teste';
+  process.env.YOUTUBE_CLIENT_SECRET = 'yt-secret-teste';
+  const oauth = new URL(Y.link(7));
+  const escopo = oauth.searchParams.get('scope') || '';
+  assert.ok(escopo.includes('https://www.googleapis.com/auth/youtube.upload'), 'mantém youtube.upload');
+  assert.ok(escopo.includes('https://www.googleapis.com/auth/youtube.readonly'), 'mantém youtube.readonly');
+  assert.ok(escopo.includes('https://www.googleapis.com/auth/youtube.force-ssl'), 'pede youtube.force-ssl');
+  assert.strictEqual(oauth.searchParams.get('include_granted_scopes'), 'true', 'reconexão soma o escopo novo sem dropar os atuais');
+  assert.strictEqual(oauth.searchParams.get('access_type'), 'offline');
+  assert.strictEqual(oauth.searchParams.get('client_id'), 'yt-client-teste');
+  delete process.env.YOUTUBE_CLIENT_ID;
+  delete process.env.YOUTUBE_CLIENT_SECRET;
+  assert.strictEqual(Y.disponivel(), false);
   assert.strictEqual(Y.confereRobo('qualquer'), false, 'sem token do robô, nada entra');
   const sem = await Y.paraRobo();
   assert.deepStrictEqual(sem.trabalhos, []);
