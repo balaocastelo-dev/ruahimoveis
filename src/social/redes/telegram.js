@@ -263,7 +263,7 @@ async function publicar(conta, { imagens, legenda }) {
   try {
     r = await enviarComUrl(token, chatId, fotos, caption);
   } catch (e) {
-    if (!/failed to get HTTP URL content|wrong file identifier|wrong type of the web page content|failed to get/i.test(e.original || e.message)) throw e;
+    if (!/failed to get HTTP URL content|wrong file identifier|wrong type of the web page content|failed to get|WEBPAGE_[A-Z_]+|failed to send message #\d+/i.test(e.original || e.message)) throw e;
     r = await enviarComUpload(token, chatId, fotos, caption);
   }
   const id = r && (r.message_id || r.id);

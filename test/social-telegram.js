@@ -23,7 +23,7 @@ const { run, one, all } = require('../src/db');
 const TOKEN_FAKE = '123456789:AAHtokenDeTesteSemSegredo1234567890';
 const fetchReal = global.fetch;
 const chamadas = [];
-let cenario = 'ok'; // ok | unauthorized | notadmin | notchannel
+let cenario = 'ok'; // ok | unauthorized | notadmin | notchannel | curl
 
 function metodoDe(url) {
   const s = String(url).replace(/\/bot[^/]+\//, '/bot***/');
@@ -51,6 +51,7 @@ global.fetch = async (url, op = {}) => {
       return json({ ok: true, result: { status: 'administrator', can_post_messages: true, user: { id: 990 } } });
     }
     if (metodo === 'sendPhoto') return json({ ok: true, result: { message_id: 42, chat: { id: -100111 } } });
+    if (cenario === 'curl' && typeof op.body === 'string' && /sendMediaGroup|sendPhoto/.test(metodo)) return json({ ok: false, error_code: 400, description: 'Bad Request: failed to send message #1 with the error message "WEBPAGE_CURL_FAILED"' }, 400);
     if (metodo === 'sendMediaGroup') return json({ ok: true, result: [{ message_id: 43 }, { message_id: 44 }] });
     return json({ ok: false, description: 'rota simulada desconhecida' }, 400);
   }
@@ -187,6 +188,20 @@ global.fetch = async (url, op = {}) => {
     assert.ok(grp && /caption/.test(grp.corpo) && /\/r\/\d+t/.test(grp.corpo), 'álbum com legenda e link rastreado');
     semSegredo(pub.j);
     console.log('ok · publicar no Telegram: sendMediaGroup com legenda, link /r/<id>t e foto em alta (arte do publicador)');
+
+    // Telegram não conseguiu baixar a arte (WEBPAGE_CURL_FAILED): o sistema baixa e envia o arquivo (upload)
+    {
+      const T = require('../src/social/redes/telegram'); const R = require('../src/social/redes');
+      const conta = R.contaAtiva('telegram');
+      cenario = 'curl'; chamadas.length = 0;
+      const antes = global.fetch;
+      global.fetch = async (u, o) => (String(u).startsWith('https://arte.test/') ? new Response(await sharp({ create: { width: 20, height: 25, channels: 3, background: '#888' } }).jpeg().toBuffer(), { headers: { 'Content-Type': 'image/jpeg' } }) : antes(u, o));
+      const r = await T.publicar(conta, { imagens: ['https://arte.test/1.jpg', 'https://arte.test/2.jpg'], legenda: 'x' });
+      global.fetch = antes; cenario = 'ok';
+      assert.ok(r.id, 'publicou por upload');
+      assert.equal(chamadas.filter((c) => c.metodo === 'sendMediaGroup').length, 2, 'primeiro por URL (falhou), depois por upload');
+      console.log('ok · WEBPAGE_CURL_FAILED cai no envio por upload');
+    }
 
     const lk = await req('GET', `/r/${idPost}t`);
     assert.equal(lk.s, 302);
