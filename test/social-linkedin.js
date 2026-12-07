@@ -1,4 +1,5 @@
-// Teste do LinkedIn (Página da empresa): nasce desligado, conexão (OAuth e token), post com imagem (Images API + Posts API),
+// Teste do LinkedIn: nasce desligado, modo perfil (padrão) e pagina, credenciais do app da Página,
+// conexão (OAuth e token), post com imagem (Images API + Posts API) no perfil e na Página,
 // escape do texto, calendário (incluir a rede nos programados e cópias dos antigos, no máximo 3 por dia) e liberação ao conectar.
 //   node test/social-linkedin.js
 const os = require('os'), path = require('path'), fs = require('fs');
@@ -12,6 +13,7 @@ process.env.PORTAL_CONTEUDO_URL = 'http://127.0.0.1:9/nada';
 process.env.BLOG_DIARIO_URL = 'http://127.0.0.1:9/nada';
 process.env.BAIRROS_CONTEUDO_URL = 'http://127.0.0.1:9/nada';
 process.env.LINKEDIN_CLIENT_ID = 'cid'; process.env.LINKEDIN_CLIENT_SECRET = 'csegredo';
+delete process.env.LINKEDIN_MODO; delete process.env.LINKEDIN_PAGE_CLIENT_ID; delete process.env.LINKEDIN_PAGE_CLIENT_SECRET; delete process.env.LINKEDIN_ESCOPOS;
 delete process.env.DATABASE_URL; delete process.env.PORTAL_DEMONSTRACAO;
 
 const sharp = require('sharp');
@@ -35,6 +37,7 @@ global.fetch = async (url, op = {}) => {
   if (u.startsWith('https://api.linkedin.com/rest/organizationAcls')) return new Response(JSON.stringify({ elements: [
     { role: 'ADMINISTRATOR', organization: 'urn:li:organization:5515715', state: 'APPROVED' },
     { role: 'LEAD_GEN_FORMS_MANAGER', organization: 'urn:li:organization:999', state: 'APPROVED' }] }));
+  if (u.startsWith('https://api.linkedin.com/v2/userinfo')) { chamadas.push({ u }); return new Response(JSON.stringify({ sub: 'abc-sub', name: 'Gabriel Lorenzo' })); }
   if (u.startsWith('https://api.linkedin.com/v2/organizations/')) return new Response(JSON.stringify({ localizedName: 'HOUSE Gestão Imobiliária', vanityName: 'house-gestao' }));
   if (u.startsWith('https://api.linkedin.com/rest/images?action=initializeUpload')) {
     chamadas.push({ u, h: op.headers, corpo: String(op.body) });
@@ -71,17 +74,49 @@ global.fetch = async (url, op = {}) => {
   assert.ok(L.texto({ resumo: 'x'.repeat(5000), link: 'https://a.b/r/1n', tags: '' }).length <= 3000);
   console.log('ok · texto com caracteres reservados escapados, hashtags de verdade, limite de 3000');
 
-  // ---- conexão pelo OAuth
+  // ---- modo padrão é perfil (escopos do app Share on LinkedIn + OpenID); pagina é explícito
+  assert.equal(L.modoPadrao(), 'perfil');
+  assert.equal(L.estado().modo, 'perfil');
+  assert.equal(L.estado().aviso, L.AVISO_PERFIL);
+  assert.equal(L.estado().escopos, 'openid profile w_member_social');
+  assert.equal(L.estado().appPagina, false);
   const url = new URL(L.link(7));
   assert.equal(url.origin + url.pathname, 'https://www.linkedin.com/oauth/v2/authorization');
   assert.equal(url.searchParams.get('client_id'), 'cid');
-  assert.ok(/w_organization_social/.test(url.searchParams.get('scope')) && !/w_member_social/.test(url.searchParams.get('scope')));
+  const escopoPadrao = url.searchParams.get('scope');
+  assert.ok(/openid/.test(escopoPadrao) && /profile/.test(escopoPadrao) && /w_member_social/.test(escopoPadrao) && !/w_organization_social/.test(escopoPadrao), escopoPadrao);
   assert.equal(url.searchParams.get('redirect_uri'), `${R.retorno('linkedin')}`);
-  assert.equal(L.modoDoEstado(url.searchParams.get('state'), 7), 'pagina');
+  assert.equal(L.modoDoEstado(url.searchParams.get('state'), 7), 'perfil');
   assert.equal(L.modoDoEstado(url.searchParams.get('state'), 8), null, 'state de outro usuário não vale');
+  const pagina = new URL(L.link(7, 'pagina'));
+  assert.ok(/w_organization_social/.test(pagina.searchParams.get('scope')) && !/w_member_social/.test(pagina.searchParams.get('scope')));
+  assert.equal(L.modoDoEstado(pagina.searchParams.get('state'), 7), 'pagina');
   const perfil = new URL(L.link(7, 'perfil'));
   assert.ok(/w_member_social/.test(perfil.searchParams.get('scope')) && !/w_organization_social/.test(perfil.searchParams.get('scope')));
   assert.equal(L.modoDoEstado(perfil.searchParams.get('state'), 7), 'perfil');
+
+  // LINKEDIN_MODO e segundo par de credenciais (app Community Management), sem quebrar o app do perfil
+  process.env.LINKEDIN_MODO = 'pagina';
+  assert.equal(L.modoPadrao(), 'pagina');
+  assert.equal(L.estado().aviso, null);
+  assert.equal(new URL(L.link(7)).searchParams.get('client_id'), 'cid', 'sem PAGE_* ainda usa o app atual');
+  assert.ok(/w_organization_social/.test(new URL(L.link(7)).searchParams.get('scope')));
+  process.env.LINKEDIN_PAGE_CLIENT_ID = 'pagecid';
+  process.env.LINKEDIN_PAGE_CLIENT_SECRET = 'pagesegredo';
+  assert.equal(L.estado().appPagina, true);
+  assert.equal(new URL(L.link(7)).searchParams.get('client_id'), 'pagecid');
+  assert.equal(L.credenciais('pagina').id, 'pagecid');
+  process.env.LINKEDIN_MODO = 'perfil';
+  assert.equal(new URL(L.link(7)).searchParams.get('client_id'), 'cid', 'modo perfil continua no app atual');
+  assert.equal(new URL(L.link(7, 'pagina')).searchParams.get('client_id'), 'pagecid');
+  process.env.LINKEDIN_MODO = 'qualquer-coisa';
+  assert.equal(L.modoPadrao(), 'perfil');
+  delete process.env.LINKEDIN_MODO;
+  delete process.env.LINKEDIN_PAGE_CLIENT_ID;
+  delete process.env.LINKEDIN_PAGE_CLIENT_SECRET;
+  assert.equal(L.modoPadrao(), 'perfil');
+  assert.equal(L.estado().appPagina, false);
+  console.log('ok · modo padrão perfil, escopos certos, e LINKEDIN_PAGE_CLIENT_* só no modo pagina');
 
   // ---- calendário antes de conectar: 6 programados (3 por dia), 1 publicado, 2 prontos para postar
   const agora = tempo.local();
@@ -178,6 +213,24 @@ global.fetch = async (url, op = {}) => {
   await P.publicar(one('SELECT * FROM social_posts WHERE id=?', alvo2.id));
   assert.ok(chamadas.slice(n1).every((x) => !/linkedin/.test(x.u)), 'desligado não publica');
   console.log('ok · o publicador manda o post para o LinkedIn (arte alta, link /r/<id>n, sem endereço) e respeita o interruptor');
+
+  // ---- OAuth no perfil pessoal (fallback até a Página ser aprovada) e publicação no urn:li:person
+  const nPerfil = chamadas.length;
+  const retP = await L.retornoOAuth('codigo-perfil', null, 'perfil');
+  assert.equal(retP.modo, 'perfil'); assert.equal(retP.perfil, 1);
+  const contaP = R.contaAtiva('linkedin');
+  assert.equal(contaP.conta_id, 'urn:li:person:abc-sub');
+  assert.equal(contaP.nome, 'Gabriel Lorenzo');
+  assert.equal(JSON.parse(contaP.dados).tipo, 'perfil');
+  const trocaP = chamadas.slice(nPerfil).find((c) => /accessToken/.test(c.u));
+  assert.ok(trocaP && /client_id=cid/.test(trocaP.corpo), 'perfil usa o app atual, não o da Página');
+  assert.ok(chamadas.slice(nPerfil).some((c) => /userinfo/.test(c.u || '')), 'leu o perfil em /v2/userinfo');
+  assert.ok(chamadas.slice(nPerfil).every((c) => !/organizationAcls/.test(c.u || '')), 'perfil não lista Páginas');
+  const pubP = await L.publicar(contaP, { imagens: ['https://x.test/social/arte/1/0.jpg?f=facebook'], texto: 'Olá perfil', alt: 'Casa' });
+  assert.equal(pubP.id, 'urn:li:share:700123');
+  const postP = JSON.parse(chamadas.filter((x) => /rest\/posts/.test(x.u)).pop().corpo);
+  assert.equal(postP.author, 'urn:li:person:abc-sub');
+  console.log('ok · conectar e publicar no perfil pessoal (urn:li:person)');
 
   // ---- conexão por token + número da Página
   await assert.rejects(() => L.conectarComToken('curto', '123', 1), /acesso inteiro/);

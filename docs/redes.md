@@ -61,10 +61,13 @@ Endereço público assinado: `/social/arte/<id>/<n>.jpg?f=feed|google&v=<versão
   (até 20), texto até 500 (emoji conta 4) com o link rastreado `/r/<id>h`. Entra DESLIGADO; ao conectar, `liberar()` liga a rede, põe o Threads nos
   posts agendados e agenda uma cópia dos já publicados (origem `threads`, chave `<chave>#threads`), 1 por dia (20:00, 10:30, 15:00, 21:30), até 4 posts do Threads por dia.
   Reexecutar: `POST /api/social/threads/liberar`.
-- **LinkedIn** (`src/social/redes/linkedin.js`, rotas em `src/routes/social-linkedin.js`): Página da empresa "HOUSE Gestão Imobiliária". App em developer.linkedin.com
-  (aba Auth: `LINKEDIN_CLIENT_ID` e `LINKEDIN_CLIENT_SECRET` na Vercel; redirect `https://<imobiliária>/redes/retorno/linkedin`). Postar na Página exige o produto
-  **Community Management API** (escopos `w_organization_social` e `rw_organization_admin`), aprovado pelo LinkedIn (Development tier, depois Standard) e quem conecta
-  precisa ser administrador da Página. Sem aprovação só existe `w_member_social` (Share on LinkedIn), que posta no perfil pessoal: o botão "Testar com o perfil pessoal" usa isso.
+- **LinkedIn** (`src/social/redes/linkedin.js`, rotas em `src/routes/social-linkedin.js`): HOUSE Gestão Imobiliária. App em developer.linkedin.com
+  (aba Auth: `LINKEDIN_CLIENT_ID` e `LINKEDIN_CLIENT_SECRET` na Vercel; redirect `https://<imobiliária>/redes/retorno/linkedin`). O modo vigente é
+  `LINKEDIN_MODO=pagina|perfil` (padrão **perfil** enquanto a Página não tem Community Management). No modo perfil os escopos são
+  `openid profile w_member_social` (Share on LinkedIn + OpenID Connect) e o post sai no perfil de quem conectou; o painel mostra
+  "Publicando no perfil pessoal até o LinkedIn aprovar a Página". Postar na Página exige o produto **Community Management API**
+  (escopos `w_organization_social` e `rw_organization_admin`), um app separado, e as credenciais `LINKEDIN_PAGE_CLIENT_ID` /
+  `LINKEDIN_PAGE_CLIENT_SECRET` (quando existirem, o modo pagina as usa; senão cai no app atual). Quem conecta a Página precisa ser administrador.
   Também conecta colando token do gerador do portal + número da Página (`POST /api/social/linkedin/token`). Posta com Images API + Posts API (`Linkedin-Version` padrão 202611,
   `LINKEDIN_VERSION` troca): uma foto (`content.media`) ou várias (`multiImage`, até 10), arte em alta resolução igual à do Facebook, texto com os reservados do formato "little" escapados,
   até 4 hashtags e o link rastreado `/r/<id>n`. Token de 60 dias, renovado com o refresh token quando faltam < 3 dias (sem refresh, a tela avisa e é preciso reconectar).

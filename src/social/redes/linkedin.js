@@ -1,20 +1,21 @@
-// Redes e publicações · LINKEDIN (página da empresa "HOUSE Gestão Imobiliária").
+// Redes e publicações · LINKEDIN (HOUSE Gestão Imobiliária).
 //
-// Como o LinkedIn deixa publicar numa Página de empresa (documentação "Community Management API"):
-//   • w_organization_social  → postar na Página. Só vem com o produto "Community Management API" (Development tier
-//     primeiro, Standard depois), que o LinkedIn aprova depois de um formulário. Quem posta precisa ser
-//     administrador (ou editor de conteúdo) da Página.
-//   • rw_organization_admin  → listar as Páginas que a pessoa administra (vem no mesmo produto).
-//   • Sem aprovação só existe w_member_social ("Share on LinkedIn"): posta no PERFIL PESSOAL de quem conectou,
-//     nunca na Página. O botão "perfil pessoal" fica disponível para teste, mas não é o caminho do dia a dia.
+// Dois modos, controlados por LINKEDIN_MODO=pagina|perfil (padrão: perfil, enquanto o LinkedIn não aprovar a Página):
+//   • perfil  — escopos openid profile w_member_social (produto "Share on LinkedIn" + OpenID Connect).
+//     Publica no perfil pessoal do administrador que conectou. O painel avisa:
+//     "Publicando no perfil pessoal até o LinkedIn aprovar a Página".
+//   • pagina  — escopos w_organization_social rw_organization_admin (produto "Community Management API",
+//     Development depois Standard). Publica na Página. Quem conecta precisa ser administrador (ou editor).
 //
-// Variáveis de ambiente (Vercel): LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET (aba Auth do app em
-// developer.linkedin.com). Opcionais: LINKEDIN_VERSION (AAAAMM da API, padrão 202611) e LINKEDIN_ESCOPOS.
-// Os tokens ficam cifrados em social_contas, como os das outras redes. Sem as chaves, o botão "Conectar"
-// explica o que falta e nada é publicado.
+// Credenciais: LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET (app atual, Share on LinkedIn). Quando existir um
+// segundo app com Community Management, use LINKEDIN_PAGE_CLIENT_ID e LINKEDIN_PAGE_CLIENT_SECRET; o modo
+// pagina (e a renovação de token de conta tipo "pagina") passa a usá-las, sem quebrar o app do perfil.
+// Opcionais: LINKEDIN_VERSION (AAAAMM da API, padrão 202611) e LINKEDIN_ESCOPOS (substitui os escopos da Página).
+// Redirect: https://<imobiliária>/redes/retorno/linkedin. Tokens cifrados em social_contas. Sem as chaves do
+// modo vigente, o botão "Conectar" explica o que falta e nada é publicado.
 //
-// Liga e desliga: a rede entra DESLIGADA (ajustes.redes.linkedin = false). Ao conectar a conta, a tela liga a
-// rede sozinha e solta as cópias dos posts antigos que estavam guardadas ("pausado"). Sem conta ativa, nada sai.
+// Liga e desliga: a rede entra DESLIGADA (ajustes.redes.linkedin = false). Ao conectar a conta no painel, a tela
+// liga a rede sozinha e solta as cópias dos posts antigos que estavam guardadas ("pausado"). Sem conta ativa, nada sai.
 const crypto = require('crypto');
 const R = require('../redes');
 const planos = require('../planos');
@@ -24,13 +25,33 @@ const { one, all, run } = require('../../db');
 const API = 'https://api.linkedin.com';
 const ESCOPO_PAGINA = () => process.env.LINKEDIN_ESCOPOS || 'w_organization_social rw_organization_admin';
 const ESCOPO_PERFIL = 'openid profile w_member_social';
+const AVISO_PERFIL = 'Publicando no perfil pessoal até o LinkedIn aprovar a Página';
 const VERSAO = () => String(process.env.LINKEDIN_VERSION || '202611');
 const CHAVE_COPIA = '#linkedin';
 const HORAS = ['07:00', '13:00', '17:00'];
 const MAX_POR_DIA = 3;
 const MAX_IMAGENS = 10;
 
-const disponivel = () => !!(process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET);
+/** Modo vigente: 'perfil' (padrão) ou 'pagina'. Qualquer outro valor cai em perfil. */
+function modoPadrao() {
+  return String(process.env.LINKEDIN_MODO || 'perfil').trim().toLowerCase() === 'pagina' ? 'pagina' : 'perfil';
+}
+const appPaginaConfigurado = () => !!(process.env.LINKEDIN_PAGE_CLIENT_ID && process.env.LINKEDIN_PAGE_CLIENT_SECRET);
+/** Credenciais do app certo: no modo pagina, prefere LINKEDIN_PAGE_CLIENT_*; senão as do app atual. */
+function credenciais(modo) {
+  const pagina = modo === 'pagina' && appPaginaConfigurado();
+  return {
+    id: pagina ? process.env.LINKEDIN_PAGE_CLIENT_ID : process.env.LINKEDIN_CLIENT_ID,
+    secret: pagina ? process.env.LINKEDIN_PAGE_CLIENT_SECRET : process.env.LINKEDIN_CLIENT_SECRET,
+  };
+}
+function credenciaisDaConta(conta) {
+  let tipo = '';
+  try { tipo = (JSON.parse(conta && conta.dados ? conta.dados : '{}') || {}).tipo; } catch { tipo = ''; }
+  return credenciais(tipo === 'pagina' ? 'pagina' : 'perfil');
+}
+const disponivel = (modo) => { const c = credenciais(modo === 'pagina' || modo === 'perfil' ? modo : modoPadrao()); return !!(c.id && c.secret); };
+const escoposDoModo = (modo) => (modo === 'pagina' ? ESCOPO_PAGINA() : ESCOPO_PERFIL);
 const retorno = () => R.retorno('linkedin');
 const cab = () => ({ 'Linkedin-Version': VERSAO(), 'X-Restli-Protocol-Version': '2.0.0' });
 
@@ -52,11 +73,13 @@ async function pedir(url, o = {}) {
 const form = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]));
 
 // ------------------------------------------------------------------ conexão (OAuth no painel)
-/** Endereço do diálogo do LinkedIn. modo: 'pagina' (padrão, Página da empresa) ou 'perfil' (só perfil pessoal, sem aprovação). */
-function link(usuarioId, modo = 'pagina') {
-  const perfil = modo === 'perfil';
+/** Endereço do diálogo do LinkedIn. Sem modo, usa LINKEDIN_MODO (padrão: perfil). */
+function link(usuarioId, modo) {
+  const m = modo === 'pagina' || modo === 'perfil' ? modo : modoPadrao();
+  const { id } = credenciais(m);
+  if (!id) throw new Error('O app do LinkedIn ainda não foi configurado.');
   const u = new URL('https://www.linkedin.com/oauth/v2/authorization');
-  u.search = form({ response_type: 'code', client_id: process.env.LINKEDIN_CLIENT_ID, redirect_uri: retorno(), state: R.estado(usuarioId, perfil ? 'linkedinperfil' : 'linkedin'), scope: perfil ? ESCOPO_PERFIL : ESCOPO_PAGINA() }).toString();
+  u.search = form({ response_type: 'code', client_id: id, redirect_uri: retorno(), state: R.estado(usuarioId, m === 'perfil' ? 'linkedinperfil' : 'linkedin'), scope: escoposDoModo(m) }).toString();
   return u.toString();
 }
 /** Qual modo o state assinado pede (null = state inválido). */
@@ -67,9 +90,10 @@ function modoDoEstado(state, usuarioId) {
 }
 const expira = (seg) => (seg ? tempo.local(new Date(Date.now() + Number(seg) * 1000)) : null);
 
-async function trocarCodigo(code) {
+async function trocarCodigo(code, modo) {
+  const { id, secret } = credenciais(modo === 'pagina' ? 'pagina' : 'perfil');
   const { json } = await pedir('https://www.linkedin.com/oauth/v2/accessToken', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: form({ grant_type: 'authorization_code', code, redirect_uri: retorno(), client_id: process.env.LINKEDIN_CLIENT_ID, client_secret: process.env.LINKEDIN_CLIENT_SECRET }) });
+    body: form({ grant_type: 'authorization_code', code, redirect_uri: retorno(), client_id: id, client_secret: secret }) });
   if (!json.access_token) throw new Error('O LinkedIn não devolveu o token de acesso. Tente conectar de novo.');
   return json;
 }
@@ -102,19 +126,20 @@ function guardar(lista, t, usuarioId, extra = {}) {
 }
 
 /** Volta do LinkedIn: troca o código, acha a(s) Página(s) e grava a conta. Liga a rede e solta as cópias guardadas. */
-async function retornoOAuth(code, usuarioId, modo = 'pagina') {
-  const t = await trocarCodigo(code);
+async function retornoOAuth(code, usuarioId, modo) {
+  const m = modo === 'pagina' || modo === 'perfil' ? modo : modoPadrao();
+  const t = await trocarCodigo(code, m);
   let r;
-  if (modo === 'perfil') {
+  if (m === 'perfil') {
     const { json: p } = await pedir(`${API}/v2/userinfo`, { headers: { Authorization: `Bearer ${t.access_token}` } });
     if (!p.sub) throw new Error('Não consegui ler o perfil do LinkedIn.');
     guardar([{ urn: `urn:li:person:${p.sub}`, nome: p.name || 'Perfil pessoal', sub: p.sub }], t, usuarioId);
-    r = { modo, perfil: 1 };
+    r = { modo: m, perfil: 1 };
   } else {
     const paginas = await paginasDoToken(t.access_token);
     if (!paginas.length) throw new Error('Nenhuma Página do LinkedIn apareceu. Confira se você é administrador da página "HOUSE Gestão Imobiliária" e se o app foi verificado por ela.');
     guardar(paginas, t, usuarioId);
-    r = { modo, paginas: paginas.length };
+    r = { modo: m, paginas: paginas.length };
   }
   return { ...r, ...aoConectar() };
 }
@@ -146,7 +171,7 @@ async function tokenValido(conta) {
     return tk;
   }
   const { json } = await pedir('https://www.linkedin.com/oauth/v2/accessToken', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: form({ grant_type: 'refresh_token', refresh_token: refresh, client_id: process.env.LINKEDIN_CLIENT_ID, client_secret: process.env.LINKEDIN_CLIENT_SECRET }) });
+    body: form({ grant_type: 'refresh_token', refresh_token: refresh, client_id: credenciaisDaConta(conta).id, client_secret: credenciaisDaConta(conta).secret }) });
   if (!json.access_token) throw new Error('O LinkedIn não renovou o acesso. Conecte a conta de novo.');
   run('UPDATE social_contas SET token=?, refresh=coalesce(?, refresh), expira_em=? WHERE id=?', R.cifra(json.access_token), R.cifra(json.refresh_token || null), expira(json.expires_in), conta.id);
   return json.access_token;
@@ -257,7 +282,8 @@ function estado() {
   const conta = R.contaAtiva('linkedin');
   const c = (sql, ...a) => (one(sql, ...a) || {}).n || 0;
   return {
-    configurado: disponivel(), retorno: retorno(), escopos: ESCOPO_PAGINA(), versao: VERSAO(),
+    configurado: disponivel(), retorno: retorno(), modo: modoPadrao(), escopos: escoposDoModo(modoPadrao()),
+    aviso: modoPadrao() === 'perfil' ? AVISO_PERFIL : null, appPagina: appPaginaConfigurado(), versao: VERSAO(),
     ligado: planos.ajustes().redes.linkedin === true,
     conta: conta ? { id: conta.id, nome: conta.nome, tipo: conta.dados ? ((() => { try { return JSON.parse(conta.dados).tipo; } catch { return null; } })()) : null, expira_em: conta.expira_em, ultimo_erro: conta.ultimo_erro } : null,
     agendados: c(`SELECT count(*) n FROM social_posts WHERE status='agendado' AND agendado_para > ? AND redes LIKE '%"linkedin"%'`, tempo.local()),
@@ -265,4 +291,4 @@ function estado() {
   };
 }
 
-module.exports = { disponivel, link, modoDoEstado, retornoOAuth, conectarComToken, tokenValido, texto, escapar, publicar, distribuir, preparar, ligar, estado, CHAVE_COPIA, HORAS, MAX_POR_DIA };
+module.exports = { disponivel, link, modoPadrao, modoDoEstado, credenciais, escoposDoModo, AVISO_PERFIL, retornoOAuth, conectarComToken, tokenValido, texto, escapar, publicar, distribuir, preparar, ligar, estado, CHAVE_COPIA, HORAS, MAX_POR_DIA };
