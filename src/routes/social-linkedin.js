@@ -42,14 +42,14 @@ function montarPublico(publico) {
     const volta = (msg) => res.redirect(`/#/redes/contas?${new URLSearchParams({ conexao: msg })}`);
     const u = A.usuarioDaSessao(req);
     if (!u || !['adm', 'gestor'].includes(u.perfil)) return volta('Entre como administrador ou gestor para conectar as redes.');
-    if (req.query.error) return volta(/^user_cancelled/.test(String(req.query.error)) ? 'Conexão cancelada no LinkedIn.' : `O LinkedIn não autorizou: ${String(req.query.error_description || req.query.error).slice(0, 200)}`);
     const modo = L.modoDoEstado(req.query.state, u.id);
+    if (req.query.error) return volta(L.mensagemFalhaOAuth({ error: req.query.error, error_description: req.query.error_description, modo }));
     if (!modo) return volta('O pedido de conexão expirou. Tente de novo.');
     try {
       const r = await L.retornoOAuth(String(req.query.code || ''), u.id, modo);
       audit(u.id, 'social_conectou', `linkedin ${JSON.stringify(r)}`);
       volta('ok');
-    } catch (e) { volta(e.message); }
+    } catch (e) { volta(L.mensagemFalhaOAuth({ message: e.message, modo, status: e.status })); }
   });
 }
 

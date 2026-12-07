@@ -118,6 +118,14 @@ global.fetch = async (url, op = {}) => {
   assert.equal(L.estado().appPagina, false);
   console.log('ok · modo padrão perfil, escopos certos, e LINKEDIN_PAGE_CLIENT_* só no modo pagina');
 
+  // falha do OAuth da Página (produto em análise) vira mensagem amigável; cancelar e erros do perfil continuam claros
+  assert.equal(L.mensagemFalhaOAuth({ error: 'unauthorized_scope_error', error_description: 'Scope w_organization_social is not authorized', modo: 'pagina' }), L.AVISO_APROVACAO);
+  assert.equal(L.mensagemFalhaOAuth({ error: 'access_denied', modo: 'pagina' }), L.AVISO_APROVACAO);
+  assert.equal(L.mensagemFalhaOAuth({ message: 'O LinkedIn negou a permissão (partnerApiPostsExternal). Confira se o app tem o produto Community Management API aprovado.', modo: 'pagina', status: 403 }), L.AVISO_APROVACAO);
+  assert.equal(L.mensagemFalhaOAuth({ error: 'user_cancelled_authorize', modo: 'pagina' }), 'Conexão cancelada no LinkedIn.');
+  assert.equal(L.mensagemFalhaOAuth({ message: 'Nenhuma Página do LinkedIn apareceu. Confira se você é administrador da página "HOUSE Gestão Imobiliária" e se o app foi verificado por ela.', modo: 'pagina' }), 'Nenhuma Página do LinkedIn apareceu. Confira se você é administrador da página "HOUSE Gestão Imobiliária" e se o app foi verificado por ela.');
+  assert.ok(/não autorizou: something went wrong/.test(L.mensagemFalhaOAuth({ error: 'server_error', error_description: 'something went wrong', modo: 'perfil' })));
+
   // ---- calendário antes de conectar: 6 programados (3 por dia), 1 publicado, 2 prontos para postar
   const agora = tempo.local();
   const base0 = tempo.somaDias(agora.slice(0, 10), 1);
