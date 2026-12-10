@@ -236,6 +236,7 @@ FORM.setup = async (f) => {
     <p class="muted small">Desative esses usuários em Configurações quando terminar os testes.</p><div class="row"><span class="sp"></span><button class="btn pri" data-fecha>Entendi</button></div>`);
 };
 function telaLogin() {
+  if (typeof LEAD_AL !== 'undefined') { clearInterval(LEAD_AL.t); clearInterval(LEAD_AL.tick); LEAD_AL.vistos = null; const b = document.getElementById('lead-alerta'); if (b) b.remove(); }
   clearInterval(poll);
   if (typeof chatPara === 'function') chatPara();
   $('#root').innerHTML = `<main class="auth"><form class="card" data-form="login">
@@ -251,7 +252,7 @@ ACT.sair = async () => { await api('POST', '/api/logout').catch(() => {}); ME = 
 // ---------- moldura ----------
 const MENU = [
   ['Operação', [['#/painel', 'Painel'], ['#/chat', 'Mensagens'], ['#/imoveis', 'Carteira de imóveis'], ['#/imoveis/novo', 'Novo imóvel'], ['#/apartamentos', 'Imóveis da região', 'cond'], ['#/caixa', 'Imóveis da Caixa']]],
-  ['Vendas', [['#/leads', 'CRM e funil'], ['#/visitas', 'Visitas']]],
+  ['Vendas', [['#/alertas', 'Leads novos (5 min)'], ['#/leads', 'CRM e funil'], ['#/visitas', 'Visitas']]],
   ['Conteúdo', [['#/redes', 'Redes e publicações', 'redes'], ['#/portal', 'Portal de imóveis'], ['#/bairros', 'Páginas de bairros'], ['#/blog', MARCA.blog || MARCA.cliente + ' Blog']]],
     // Robôs e consultas saiu do menu junto com o Fisgar (06/11/2026). A rota #/robos continua
   // existindo e funcionando: isto aqui é só o item de menu. Para voltar, repor a entrada.
@@ -278,6 +279,7 @@ function shell() {
   temaAplica(temaAtual());   // escreve o rotulo do botao depois que o menu existe
   atualizaBadge();
   if (typeof chatInicia === 'function' && MARCA.mensagens !== false) chatInicia();
+  leadAlertaInicia();
   if (typeof lgpdConfere === 'function') lgpdConfere(); // aceite dos Termos e da Política (public/lgpd.js)
 }
 // Claro ou escuro: escolha do usuario, nao do sistema operacional. Guardada neste
@@ -372,6 +374,7 @@ async function rota() {
     else if (p[0] === 'whats' && p[1]) await telaWhats(+p[1]);
     else if (p[0] === 'whats') await telaEscritorio();
     else if (p[0] === 'visitas') await telaVisitas();
+    else if (p[0] === 'alertas') await telaAlertas();
     else if (p[0] === 'fisguei' && p[1]) await telaFisgueiAnuncio(+p[1], p[2] || 'dados');
     else if (p[0] === 'fisguei') await telaFisguei(new URLSearchParams(qs || ''));
     else if (p[0] === 'mercado') { location.replace('#/casas' + (qs ? '?' + qs : '')); return; }
@@ -443,6 +446,49 @@ ACT['blog-legenda'] = async (el) => {
 };
 
 // ---------- painel ----------
+// ---------- alerta de lead novo: prazo de 5 minutos para o primeiro contato ----------
+// Nada é enviado para fora (sem WhatsApp, e-mail ou SMS): é um aviso no painel, com som curto quando chega lead.
+let LEAD_AL = { leads: [], dif: 0, vistos: null, t: null, tick: null };
+const PRAZO_MS = 5 * 60000;
+const msDe = (s) => new Date(String(s).replace(' ', 'T')).getTime();
+const mmss = (ms) => { const s = Math.max(0, Math.floor(Math.abs(ms) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function bip() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 350); } catch {} }
+async function leadAlertaBusca() {
+  let r; try { r = await api('GET', '/api/leads/alertas'); } catch { return; }
+  if (!r.ligado) return;
+  LEAD_AL.dif = Date.now() - msDe(r.agora); LEAD_AL.leads = r.leads;
+  const ids = new Set(r.leads.map((l) => l.id));
+  if (LEAD_AL.vistos && r.leads.some((l) => !LEAD_AL.vistos.has(l.id))) bip();
+  LEAD_AL.vistos = ids;
+  leadAlertaDesenha();
+}
+function leadAlertaDesenha() {
+  let b = $('#lead-alerta');
+  if (!b) { b = document.createElement('a'); b.id = 'lead-alerta'; b.href = '#/alertas'; b.className = 'lead-alerta'; document.body.appendChild(b); }
+  const agora = Date.now() - LEAD_AL.dif, n = LEAD_AL.leads.length;
+  const atras = LEAD_AL.leads.filter((l) => agora - msDe(l.criado_em) > PRAZO_MS).length;
+  b.hidden = !n;
+  b.classList.toggle('estourou', atras > 0);
+  b.innerHTML = n ? `🔔 <b>${n}</b> lead${n > 1 ? 's' : ''} sem contato${atras ? ` · <b>${atras}</b> fora do prazo` : ''}` : '';
+  const lista = $('#alertas-lista'); if (lista) lista.innerHTML = alertasHTML();
+}
+function alertasHTML() {
+  const agora = Date.now() - LEAD_AL.dif;
+  if (!LEAD_AL.leads.length) return '<div class="empty">Nenhum lead esperando o primeiro contato. 👏</div>';
+  return `<div class="list">${LEAD_AL.leads.map((l) => { const passou = agora - msDe(l.criado_em), resta = PRAZO_MS - passou, fora = resta < 0;
+    return `<div class="item lead-al${fora ? ' fora' : ''}" style="flex-wrap:wrap"><div style="flex:1;min-width:200px"><a href="#/leads/${l.id}"><b>${esc(l.nome)}</b></a><div class="muted small">${esc(l.origem || 'sem origem')} · chegou há ${mmss(passou)} · ${esc(l.corretor_nome || 'sem corretor (adm distribui)')}</div></div>
+      <span class="pill ${fora ? 'bad' : 'warn'}">${fora ? 'Prazo estourado há ' + mmss(-resta) : 'Faltam ' + mmss(resta) + ' para 5 min'}</span>
+      <button type="button" class="btn sm pri" data-act="primeiro-contato" data-id="${l.id}">Registrar primeiro contato</button></div>`; }).join('')}</div>`;
+}
+function leadAlertaInicia() {
+  clearInterval(LEAD_AL.t); clearInterval(LEAD_AL.tick);
+  leadAlertaBusca(); LEAD_AL.t = setInterval(leadAlertaBusca, 30000); LEAD_AL.tick = setInterval(leadAlertaDesenha, 1000);
+}
+ACT['primeiro-contato'] = (el) => comBotao(el, async () => { await api('POST', `/api/leads/${el.dataset.id}/primeiro-contato`, {}); toast('Primeiro contato registrado'); await leadAlertaBusca(); if (location.hash.startsWith('#/leads/')) rota(); });
+async function telaAlertas() {
+  $('#main').innerHTML = `<h1>Leads novos</h1><p class="lead">Todo lead novo (portal, pedido de visita ou cadastro manual) aparece aqui até alguém registrar o primeiro contato. A meta é falar com o cliente em até <b>5 minutos</b>: o cronômetro corre desde a chegada e fica vermelho quando o prazo estoura. O corretor vê os seus leads; o administrador vê todos, inclusive os que ainda não têm corretor.</p><div id="alertas-lista"></div>`;
+  await leadAlertaBusca(); leadAlertaDesenha();
+}
 async function telaPainel() {
   if (veTudo() && typeof telaPainelAdm === 'function') return telaPainelAdm();
   const d = await api('GET', '/api/painel');
@@ -629,6 +675,41 @@ async function telaImoveis(qs) {
   await carrega();
 }
 
+// ---------- ficha por tipo: cada família mostra os campos que fazem sentido ----------
+const FAMILIAS = { apartamento: ['Apartamento', 'Cobertura', 'Flat', 'Studio', 'Kitnet', 'Loft'], casa: ['Casa', 'Sobrado', 'Casa em condomínio', 'Chácara', 'Sítio'], terreno: ['Terreno', 'Área', 'Terreno em condomínio'] };
+const familia = (t) => Object.keys(FAMILIAS).find((k) => FAMILIAS[k].includes(t)) || 'comercial';
+const FAM_NOME = { apartamento: 'Apartamento', casa: 'Casa', terreno: 'Terreno', comercial: 'Comercial' };
+// [chave, rótulo, famílias, tipo de campo]
+const DET_CAMPOS = [
+  ['andar', 'Andar', ['apartamento', 'comercial'], 'text'], ['torre', 'Torre / bloco', ['apartamento'], 'text'], ['elevador', 'Elevador', ['apartamento', 'comercial'], 'simnao'],
+  ['banheiros', 'Banheiros', ['apartamento', 'casa', 'comercial'], 'num'], ['mobiliado', 'Mobiliado', ['apartamento', 'casa'], 'simnao'], ['posicao', 'Posição (sol)', ['apartamento'], 'text'],
+  ['pavimentos', 'Pavimentos', ['casa', 'comercial'], 'num'], ['salas', 'Salas', ['casa', 'comercial'], 'num'],
+  ['frente', 'Frente (m)', ['terreno'], 'text'], ['fundos', 'Fundos (m)', ['terreno'], 'text'], ['topografia', 'Topografia', ['terreno'], 'topo'], ['zoneamento', 'Zoneamento', ['terreno', 'comercial'], 'text'],
+  ['pe_direito', 'Pé-direito (m)', ['comercial'], 'text'], ['docas', 'Docas', ['comercial'], 'num'], ['energia', 'Energia (ex.: trifásica)', ['comercial'], 'text'],
+];
+const detalhesObj = (im) => { try { return JSON.parse(im.detalhes || '{}') || {}; } catch { return {}; } };
+function detCampoHTML([k, l, fams, tp], val) {
+  const v = esc(val ?? '');
+  const inp = tp === 'simnao' ? `<select name="d_${k}"><option value=""></option>${['Sim', 'Não'].map((o) => `<option ${o === val ? 'selected' : ''}>${o}</option>`).join('')}</select>`
+    : tp === 'topo' ? `<select name="d_${k}"><option value=""></option>${['Plano', 'Aclive', 'Declive', 'Irregular'].map((o) => `<option ${o === val ? 'selected' : ''}>${o}</option>`).join('')}</select>`
+    : `<input name="d_${k}" value="${v}" ${tp === 'num' ? 'type="number" min="0"' : ''}>`;
+  return `<label class="f" data-fam="${fams.join(' ')}">${esc(l)}${inp}</label>`;
+}
+// esconde (sem apagar) o que não serve para a família; os valores escondidos continuam indo no envio
+function aplicaFamilia(f) {
+  const fam = familia(f.elements.tipo.value);
+  const ver = (n, ok) => { const el = f.elements[n]; if (el) el.closest('label').hidden = !ok; };
+  const rot = (n, t) => { const el = f.elements[n]; if (el) el.closest('label').firstChild.nodeValue = t; };
+  ver('quartos', fam === 'apartamento' || fam === 'casa'); ver('suites', fam === 'apartamento' || fam === 'casa');
+  ver('vagas', fam !== 'terreno'); ver('area_util', fam !== 'terreno');
+  rot('area_util', fam === 'casa' ? 'Área construída (m²)' : 'Área útil (m²)');
+  rot('area_total', fam === 'casa' || fam === 'terreno' ? 'Área do terreno (m²)' : 'Área total (m²)');
+  const comCond = fam === 'apartamento' || fam === 'comercial' || /condomínio/i.test(f.elements.tipo.value);
+  ver('valor_condominio', comCond);
+  const cd = f.querySelector('[data-bloco="condominio"]'); if (cd) cd.hidden = !comCond;
+  $$('[data-fam]', f).forEach((l) => { l.hidden = !l.dataset.fam.split(' ').includes(fam); });
+  const t = f.querySelector('#fam-tit'); if (t) t.textContent = 'Características de ' + FAM_NOME[fam].toLowerCase();
+}
 async function telaImovelForm(id) {
   const im = id ? await api('GET', `/api/imoveis/${id}`) : { tipo: 'Apartamento', status: 'captacao', cidade: 'Campinas', uf: 'SP', corretor_id: ME.id };
   const p = im.proprietario || {};
@@ -646,7 +727,7 @@ async function telaImovelForm(id) {
       <input type="hidden" name="lat" value="${v('lat')}"><input type="hidden" name="lon" value="${v('lon')}">
       <div class="row"><button type="button" class="btn pri" data-act="pesquisar-end">Pesquisar endereço</button><span class="muted small" id="end-msg"></span></div>
     </fieldset>
-    <fieldset><legend>Condomínio</legend>
+    <fieldset data-bloco="condominio"><legend>Condomínio</legend>
       <input type="hidden" name="condominio_id" value="${v('condominio_id')}">
       <label class="f">Nome do condomínio<input name="condominio_nome" value="${v('condominio_nome')}" list="cd-alternativas"></label><datalist id="cd-alternativas"></datalist>
       <div class="small" id="cd-reconhecido"></div>
@@ -664,6 +745,7 @@ async function telaImovelForm(id) {
         <label class="f">Aluguel/mês<input name="valor_locacao" value="${im.valor_locacao ? Number(im.valor_locacao).toLocaleString('pt-BR') : ''}" inputmode="numeric" placeholder="8.500"></label></div>
       <div class="grid g3"><label class="f">Valor de venda<input name="valor" value="${im.valor ? Number(im.valor).toLocaleString('pt-BR') : ''}" inputmode="numeric" placeholder="2.250.000"></label>
         <label class="f">Condomínio/mês<input name="valor_condominio" value="${v('valor_condominio')}" inputmode="decimal"></label><label class="f">IPTU/ano<input name="iptu" value="${v('iptu')}" inputmode="decimal"></label></div>
+      <div class="det-tipo"><b id="fam-tit" class="small">Características do tipo</b><div class="grid g3" style="margin-top:6px">${DET_CAMPOS.map((c) => detCampoHTML(c, detalhesObj(im)[c[0]])).join('')}</div></div>
       <label class="f">Descrição para o anúncio<textarea name="descricao">${v('descricao')}</textarea></label>
     </fieldset>
     <div class="grid" style="gap:16px;align-content:start">
@@ -682,6 +764,7 @@ async function telaImovelForm(id) {
   </div>
   <div class="row"><button class="btn pri" type="submit">${id ? 'Salvar alterações' : 'Salvar imóvel'}</button><span class="muted small">${id ? '' : 'Ao salvar, o sistema cria a pasta no Google Drive (se conectado) e procura compradores que combinam.'}</span></div>
   </form>`;
+  const fIm = $('form[data-form="imovel"]'); aplicaFamilia(fIm); fIm.elements.tipo.addEventListener('change', () => aplicaFamilia(fIm));
 }
 ACT['pesquisar-end'] = (btn) => comBotao(btn, async () => {
   const f = btn.closest('form'); const g = (n) => f.elements[n].value;
@@ -700,6 +783,7 @@ ACT['pesquisar-end'] = (btn) => comBotao(btn, async () => {
 });
 FORM.imovel = async (f) => {
   const d = formJSON(f); const id = f.dataset.id;
+  d.detalhes = {}; Object.keys(d).filter((k) => k.startsWith('d_')).forEach((k) => { d.detalhes[k.slice(2)] = d[k]; delete d[k]; });
   d.proprietario = { nome: d.p_nome, cpf: d.p_cpf, telefone: d.p_telefone, email: d.p_email, origem_dado: d.p_origem_dado, nao_contatar: d.p_nao_contatar };
   Object.keys(d).filter((k) => k.startsWith('p_')).forEach((k) => delete d[k]);
   if (id) { await api('PUT', `/api/imoveis/${id}`, d); toast('Imóvel salvo'); location.hash = `#/imoveis/${id}`; }
@@ -736,7 +820,10 @@ function abaDados(im) {
   const p = im.proprietario;
   $('#aba').innerHTML = `<div class="grid g21"><div class="grid" style="gap:16px">
     ${im.status === 'publicado' && !im.fotos.some((f) => !f.interna) ? `<div class="card" style="border-color:var(--bad,#b3412f)"><b>Este imóvel está como publicado, mas não aparece no portal.</b><p class="small" style="margin:6px 0 0">Ele só tem fotos <b>internas</b> (do anúncio de origem), que nunca vão para o portal. Envie pelo menos uma foto própria em <a href="#/imoveis/${im.id}/arquivos">Arquivos e Drive</a> e ele entra no portal na hora, com página automática.</p></div>` : ''}<div class="card" data-legenda="${esc(im.codigo + ' · ' + im.tipo + (im.condominio_nome ? ' · ' + im.condominio_nome : ''))}"><h3>Fotos</h3>${im.fotos.length ? `<div class="fotos">${im.fotos.map((f, n) => `<button type="button" class="foto${f.interna ? ' interna' : ''}" data-act="ver-foto" data-n="${n}" aria-label="Ampliar foto ${n + 1}${f.interna ? ' (interna)' : ''}"><img src="/api/arquivos/${f.id}" alt="${esc(f.nome)}" loading="lazy" referrerpolicy="no-referrer">${f.interna ? '<span class="foto-int" title="Foto do anúncio de origem: só para a equipe, não vai para o portal">interna</span>' : ''}</button>`).join('')}</div>${im.fotos.some((f) => f.interna) ? `<p class="small muted" style="margin:8px 0 0">Fotos <b>internas</b> vêm do anúncio de origem: ficam só no sistema e nunca vão para o portal. Para publicar, envie fotos próprias em <a href="#/imoveis/${im.id}/arquivos">Arquivos e Drive</a>.</p>` : ''}` : `<div class="noimg" style="max-width:280px">Sem fotos. Envie em <a href="#/imoveis/${im.id}/arquivos">Arquivos e Drive</a>.</div>`}</div>
-    <div class="grid g4">${[['Quartos', im.quartos ?? '—'], ['Suítes', im.suites ?? '—'], ['Vagas', im.vagas ?? '—'], ['Área útil', im.area_util ? im.area_util + ' m²' : '—']].map(([a, b]) => `<div class="card kpi"><div class="n" style="font-size:26px">${esc(b)}</div><div class="l">${a}</div></div>`).join('')}</div>
+    <div class="grid g4">${(familia(im.tipo) === 'terreno' ? [['Área do terreno', im.area_total ? im.area_total + ' m²' : '—'], ['Frente', detalhesObj(im).frente || '—'], ['Topografia', detalhesObj(im).topografia || '—'], ['Zoneamento', detalhesObj(im).zoneamento || '—']]
+      : familia(im.tipo) === 'comercial' ? [['Área útil', im.area_util ? im.area_util + ' m²' : '—'], ['Vagas', im.vagas ?? '—'], ['Banheiros', detalhesObj(im).banheiros || '—'], ['Pé-direito', detalhesObj(im).pe_direito || '—']]
+      : [['Quartos', im.quartos ?? '—'], ['Suítes', im.suites ?? '—'], ['Vagas', im.vagas ?? '—'], [familia(im.tipo) === 'casa' ? 'Área construída' : 'Área útil', im.area_util ? im.area_util + ' m²' : '—']]).map(([a, b]) => `<div class="card kpi"><div class="n" style="font-size:26px">${esc(b)}</div><div class="l">${a}</div></div>`).join('')}</div>
+    ${(() => { const d = detalhesObj(im), fam = familia(im.tipo); const l = DET_CAMPOS.filter((c) => c[2].includes(fam) && d[c[0]]); return l.length ? `<div class="card"><h3>Características de ${esc(FAM_NOME[fam].toLowerCase())}</h3><dl class="dl">${l.map((c) => `<dt>${esc(c[1])}</dt><dd>${esc(d[c[0]])}</dd>`).join('')}</dl></div>` : ''; })()}
     <div class="card"><h3>Descrição</h3><p style="margin:0;white-space:pre-wrap">${esc(im.descricao || 'Sem descrição.')}</p></div></div>
     <div class="grid" style="gap:16px;align-content:start">
     <div class="card"><h3>Valores</h3><dl class="dl"><dt>Negócio</dt><dd>${esc(FINALIDADE[im.finalidade || 'venda'])}</dd>${im.finalidade !== 'locacao' ? `<dt>Venda</dt><dd><b>${brl(im.valor)}</b></dd>` : ''}${im.finalidade && im.finalidade !== 'venda' ? `<dt>Aluguel</dt><dd><b>${brl(im.valor_locacao)}</b>/mês</dd>` : ''}<dt>Valor/m²</dt><dd>${im.valor && im.area_util ? brl(im.valor / im.area_util) : '—'}</dd><dt>Condomínio</dt><dd>${brl(im.valor_condominio)}</dd><dt>IPTU</dt><dd>${brl(im.iptu)}</dd></dl></div>
@@ -957,7 +1044,9 @@ async function telaLead(id) {
   const [l, imoveis] = await Promise.all([api('GET', `/api/leads/${id}`), api('GET', '/api/imoveis')]);
   $('#main').innerHTML = `<a class="btn sm" href="#/leads">← Funil</a>
   <div class="row" style="margin-top:12px"><div style="flex:1"><h1>${esc(l.nome)}</h1><div class="eyebrow depois">Lead · ${esc(l.origem || 'sem origem')}</div></div>
+    ${'primeiro_contato_em' in l && !l.primeiro_contato_em ? `<button type="button" class="btn" data-act="primeiro-contato" data-id="${l.id}">Registrar primeiro contato</button>` : ''}
     ${l.telefone ? `<a class="btn pri" href="#/whats/${l.id}">Abrir conversa</a>` : ''}</div>
+  ${'primeiro_contato_em' in l ? (l.primeiro_contato_em ? `<p class="muted small" style="margin:4px 0 0">Primeiro contato: ${esc(dataBR(l.primeiro_contato_em))}</p>` : `<div class="banner warn" style="margin-top:8px">Lead sem primeiro contato registrado. Meta: falar com o cliente em até 5 minutos da chegada.</div>`) : ''}
   <p class="lead">${esc(tel(l.telefone))}${l.email ? ' · ' + esc(l.email) : ''} · corretor ${esc(l.corretor_nome || '—')} ${l.nao_contatar ? '<span class="pill bad">não contatar</span>' : ''}</p>
   <div class="grid g2"><form class="card grid" data-form="lead" data-id="${l.id}" style="gap:12px;align-content:start"><h3>Dados e perfil de busca</h3>${camposLead(l)}<div><button class="btn pri" type="submit">Salvar</button></div></form>
   <div class="grid" style="gap:16px;align-content:start">

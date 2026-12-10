@@ -1686,3 +1686,12 @@ body.embutido h1{font-size:26px;margin-top:0}
 .ads-chips{display:flex;flex-wrap:wrap;gap:6px}
 .ads-chip{font:12px/1.2 'JetBrains Mono',monospace;background:var(--chip,rgba(0,0,0,.06));border-radius:999px;padding:5px 9px}
 .ads-chip.neg{opacity:.8}
+
+/* alerta de lead novo (prazo de 5 min) */
+.lead-alerta{position:fixed;top:12px;right:16px;z-index:60;background:#b8862f;color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.lead-alerta.estourou{background:#b3412f;animation:leadpulso 1.4s infinite}
+.lead-alerta[hidden]{display:none}
+@keyframes leadpulso{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.lead-al.fora{border-left:4px solid #b3412f}
+body.embutido .lead-alerta{display:none!important}
+.det-tipo{border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin:4px 0}

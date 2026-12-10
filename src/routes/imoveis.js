@@ -17,7 +17,7 @@ const r = express.Router();
 r.use(A.exigeLogin);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 30, fields: 30, fieldNameSize: 100, fieldSize: 100000, parts: 70 } });
 
-const PREFIXO = { 'Apartamento': 'AP', 'Cobertura': 'CB', 'Casa': 'CA', 'Casa em condomínio': 'CC', 'Sobrado': 'SO', 'Sala comercial': 'SL', 'Loja': 'LJ', 'Ponto comercial': 'PT', 'Prédio': 'PR', 'Hotel': 'HO', 'Galpão': 'GA', 'Terreno': 'TE', 'Chácara': 'CH' };
+const PREFIXO = { 'Apartamento': 'AP', 'Cobertura': 'CB', 'Casa': 'CA', 'Casa em condomínio': 'CC', 'Sobrado': 'SO', 'Sala comercial': 'SL', 'Loja': 'LJ', 'Ponto comercial': 'PT', 'Prédio': 'PR', 'Hotel': 'HO', 'Galpão': 'GA', 'Terreno': 'TE', 'Chácara': 'CH', 'Flat': 'FL', 'Studio': 'ST', 'Kitnet': 'KT', 'Loft': 'LF', 'Salão': 'SA', 'Barracão': 'BA', 'Área': 'AR', 'Terreno em condomínio': 'TC', 'Sítio': 'SI' };
 const TIPOS = Object.keys(PREFIXO);
 const STATUS = ['captacao', 'aguardando_autorizacao', 'publicado', 'off_market', 'vendido', 'alugado', 'suspenso'];
 const FINALIDADES = ['venda', 'locacao', 'venda_locacao'];
@@ -186,6 +186,18 @@ function campos(b, u) {
   };
 }
 
+// Campos próprios de cada tipo de imóvel (andar, torre, pavimentos, frente, topografia…) ficam em detalhes (JSON).
+// Só as chaves conhecidas são gravadas; o que não veio no envio continua como estava.
+const DETALHES = { andar: 10, torre: 40, elevador: 3, banheiros: 3, salas: 3, pavimentos: 3, area_terreno: 12, area_construida: 12, frente: 12, fundos: 12, topografia: 20, zoneamento: 40, pe_direito: 12, docas: 3, energia: 30, posicao: 20, mobiliado: 3 };
+function detalhesDe(b, atual) {
+  if (!temColuna('imoveis', 'detalhes') || b.detalhes === undefined) return {};
+  let antes = {}; try { antes = JSON.parse((atual && atual.detalhes) || '{}') || {}; } catch {}
+  const veio = typeof b.detalhes === 'string' ? (() => { try { return JSON.parse(b.detalhes); } catch { return {}; } })() : (b.detalhes || {});
+  const d = { ...antes };
+  for (const [k, max] of Object.entries(DETALHES)) if (veio[k] !== undefined) { const v = String(veio[k] ?? '').trim().slice(0, max); if (v) d[k] = v; else delete d[k]; }
+  return { detalhes: Object.keys(d).length ? JSON.stringify(d) : null };
+}
+
 // Local das chaves e corretor da captação: só o adm/gestor e o próprio captador veem e editam.
 // O captador só pode ser escolhido por adm/gestor. Campo ausente no envio = mantém o que já estava.
 const podeVerReservado = (u, im) => A.veTudo(u) || (im && (im.captador_id === u.id || im.corretor_id === u.id));
@@ -211,7 +223,7 @@ r.post('/', async (req, res) => {
   const c = campos(b, req.usuario);
   c.condominio_id = salvarCondominio(b);
   c.proprietario_id = salvarProprietario(b.proprietario);
-  Object.assign(c, chavesCaptador(b, req.usuario, null));
+  Object.assign(c, chavesCaptador(b, req.usuario, null), detalhesDe(b, null));
   c.codigo = proximoCodigo(c.tipo);
   const cols = Object.keys(c);
   const id = Number(run(`INSERT INTO imoveis(${cols.join(',')}) VALUES(${cols.map(() => '?').join(',')})`, ...cols.map((k) => c[k])).lastInsertRowid);
@@ -238,7 +250,7 @@ r.put('/:id', (req, res) => {
   if (!A.veTudo(req.usuario)) c.corretor_id = atual.corretor_id;
   c.condominio_id = salvarCondominio(b) ?? atual.condominio_id;
   c.proprietario_id = salvarProprietario(b.proprietario, atual.proprietario_id);
-  Object.assign(c, chavesCaptador(b, req.usuario, atual));
+  Object.assign(c, chavesCaptador(b, req.usuario, atual), detalhesDe(b, atual));
   const cols = Object.keys(c);
   run(`UPDATE imoveis SET ${cols.map((k) => k + '=?').join(',')}, atualizado_em=datetime('now','localtime') WHERE id=?`, ...cols.map((k) => c[k]), atual.id);
   audit(req.usuario.id, 'imovel_alterado', atual.codigo);

@@ -66,5 +66,29 @@ const assert = require('assert');
   assert.equal((await req('GET', `/api/leads/${ld.j.id}`, null, adm)).j.etapa, 'visita_realizada'); console.log('ok · realizada → visita realizada');
   assert.equal((await req('PATCH', `/api/leads/${ld.j.id}/etapa`, { etapa: 'visita_agendada' }, adm)).s, 200);
 
+  // alerta de lead novo (prazo de 5 min) — nada é enviado para fora
+  const nl = await req('POST', '/api/leads', { nome: 'Lead Alerta', telefone: '19 99999-0002', corretor_id: id1 }, adm);
+  let al = (await req('GET', '/api/leads/alertas', null, adm)).j;
+  assert.equal(al.ligado, true); assert.equal(al.prazo_min, 5); assert.ok(al.leads.some((x) => x.id === nl.j.id)); console.log('ok · adm vê o lead novo no alerta');
+  assert.ok((await req('GET', '/api/leads/alertas', null, ck1)).j.leads.some((x) => x.id === nl.j.id)); console.log('ok · corretor responsável vê o alerta');
+  assert.ok(!(await req('GET', '/api/leads/alertas', null, ck2)).j.leads.some((x) => x.id === nl.j.id)); console.log('ok · outro corretor não vê');
+  assert.equal((await req('POST', `/api/leads/${nl.j.id}/primeiro-contato`, {}, ck2)).s, 403);
+  assert.equal((await req('POST', `/api/leads/${nl.j.id}/primeiro-contato`, {}, ck1)).s, 200);
+  al = (await req('GET', '/api/leads/alertas', null, adm)).j; assert.ok(!al.leads.some((x) => x.id === nl.j.id));
+  assert.ok((await req('GET', `/api/leads/${nl.j.id}`, null, adm)).j.primeiro_contato_em); console.log('ok · primeiro contato tira o lead do alerta');
+
+  // ficha por tipo: detalhes em JSON, sem apagar o que já existe
+  const ap = await req('POST', '/api/imoveis', { tipo: 'Studio', bairro: 'Centro', valor: '300.000', detalhes: { andar: '7', torre: 'B', elevador: 'Sim', xss: 'nao entra' } }, adm);
+  assert.equal(ap.s, 200, JSON.stringify(ap.j));
+  let fa = (await req('GET', `/api/imoveis/${ap.j.id}`, null, adm)).j;
+  assert.deepEqual(JSON.parse(fa.detalhes), { andar: '7', torre: 'B', elevador: 'Sim' }); console.log('ok · Studio grava andar/torre/elevador');
+  assert.equal((await req('PUT', `/api/imoveis/${ap.j.id}`, { ...fa, proprietario: null, detalhes: { torre: 'C', andar: '' } }, adm)).s, 200);
+  fa = (await req('GET', `/api/imoveis/${ap.j.id}`, null, adm)).j;
+  assert.deepEqual(JSON.parse(fa.detalhes), { torre: 'C', elevador: 'Sim' }); console.log('ok · edição mescla os detalhes');
+  const te = await req('POST', '/api/imoveis', { tipo: 'Área', bairro: 'Rural', valor: '1.000.000', detalhes: { frente: '20', topografia: 'Plano', zoneamento: 'ZR1' } }, adm);
+  assert.equal(te.s, 200); const ft = (await req('GET', `/api/imoveis/${te.j.id}`, null, adm)).j;
+  assert.equal((await req('PUT', `/api/imoveis/${te.j.id}`, { ...ft, proprietario: null, valor: '1.100.000' }, adm)).s, 200);
+  assert.equal(JSON.parse((await req('GET', `/api/imoveis/${te.j.id}`, null, adm)).j.detalhes).topografia, 'Plano'); console.log('ok · tipo "Área" edita sem erro e mantém detalhes');
+
   srv.close(); console.log('\nTODOS OS TESTES PASSARAM'); process.exit(0);
 })().catch((e) => { console.error('FALHOU', e); process.exit(1); });

@@ -27,6 +27,27 @@ function camposLead(b, u) {
   };
 }
 
+// ---- alerta de lead novo: prazo de 5 minutos para o primeiro contato ----
+const temPrimeiro = () => temColuna('leads', 'primeiro_contato_em');
+r.get('/leads/alertas', (req, res) => {
+  if (!temPrimeiro()) return res.json({ ligado: false, leads: [] });
+  const u = req.usuario;
+  // adm/gestor: todos (inclusive sem corretor); corretor: os seus
+  const w = A.veTudo(u) ? '' : ' AND l.corretor_id=' + Number(u.id);
+  const leads = all(`SELECT l.id, l.nome, l.origem, l.etapa, l.criado_em, l.corretor_id, us.nome corretor_nome FROM leads l LEFT JOIN usuarios us ON us.id=l.corretor_id
+    WHERE l.primeiro_contato_em IS NULL AND l.etapa NOT IN ('perdido') AND l.criado_em >= datetime('now','localtime','-7 day')${w} ORDER BY l.criado_em DESC LIMIT 50`);
+  res.json({ ligado: true, prazo_min: 5, agora: one("SELECT datetime('now','localtime') t").t, leads });
+});
+r.post('/leads/:id/primeiro-contato', (req, res) => {
+  const l = leadPermitido(req.usuario, req.params.id);
+  if (!temPrimeiro()) falha(400, 'Recurso ainda não liberado neste banco.');
+  if (!l.primeiro_contato_em) {
+    run("UPDATE leads SET primeiro_contato_em=datetime('now','localtime'), ultimo_contato=datetime('now','localtime'), corretor_id=coalesce(corretor_id, ?) WHERE id=?", req.usuario.id, l.id);
+    const como = txt(req.body && req.body.como, 60);
+    run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', l.id, 'contato', `Primeiro contato registrado${como ? ' (' + como + ')' : ''}.`, req.usuario.id);
+  }
+  res.json({ ok: true });
+});
 r.get('/leads', (req, res) => {
   const u = req.usuario; const p = []; let w = 'WHERE 1=1';
   if (!A.veTudo(u)) { w += ' AND l.corretor_id=?'; p.push(u.id); }

@@ -18,6 +18,8 @@ const clube = require('../portal/clube');
 const { SLUG, CODIGO } = require('../portal/config');
 const { normTel } = require('../services/whatsapp');
 const { temColuna } = require('../util');
+// Quem recebe o lead do portal: o corretor responsável pelo imóvel ou, sem ele, o captador. Sem nenhum, fica para o adm.
+const donoDoImovel = (id) => { const x = one(`SELECT corretor_id${temColuna('imoveis', 'captador_id') ? ', captador_id' : ''} FROM imoveis WHERE id=?`, id) || {}; return x.corretor_id || x.captador_id || null; };
 const og = require('../og');
 const cfg = require('../config');
 const tenant = require('../tenant');
@@ -307,7 +309,7 @@ api.post('/interesse', async (req, res) => {
   } else {
     leadId = Number(run(`INSERT INTO leads(nome,telefone,email,origem,etapa,temperatura,corretor_id,tipo_desejado,bairros,busca,ultimo_contato)
       VALUES(?,?,?,?,?,?,?,?,?,?,datetime('now','localtime'))`,
-    nome, tel, email, redes ? `${ORIGEM_PORTAL} · redes (${redes.rede})` : ORIGEM_PORTAL, 'novo', 'quente', one('SELECT corretor_id FROM imoveis WHERE id=?', im.id).corretor_id || null,
+    nome, tel, email, redes ? `${ORIGEM_PORTAL} · redes (${redes.rede})` : ORIGEM_PORTAL, 'novo', 'quente', donoDoImovel(im.id),
     im.tipo, im.bairro, `Veio pelo portal: ${im.codigo}`).lastInsertRowid);
   }
   // Pedido de visita: o lead entra no funil como NOVO (passa pela qualificação) e o pedido aparece na tela Visitas,
@@ -315,7 +317,7 @@ api.post('/interesse', async (req, res) => {
   if (visita && temColuna('visitas', 'origem')) {
     const h = { 'Manhã': '09:00', 'Tarde': '14:00', 'Fim de semana': '10:00' }[periodo] || '09:00';
     const dd = dia ? dia.split('/').reverse().join('-') : new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-    const corretor = one('SELECT corretor_id FROM leads WHERE id=?', leadId).corretor_id || one('SELECT corretor_id FROM imoveis WHERE id=?', im.id).corretor_id || null;
+    const corretor = one('SELECT corretor_id FROM leads WHERE id=?', leadId).corretor_id || donoDoImovel(im.id);
     run('INSERT INTO visitas(lead_id,imovel_id,corretor_id,data_hora,origem) VALUES(?,?,?,?,?)', leadId, im.id, corretor, `${dd} ${h}`, `portal: ${[dia, periodo].filter(Boolean).join(', ') || 'qualquer dia'}`);
   }
   run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', leadId, 'portal', redes ? `${linhas}\nChegou pela publicação #${redes.post} no ${redes.rede}.` : linhas, null);

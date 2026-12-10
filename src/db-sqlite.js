@@ -356,7 +356,9 @@ for (const [t, c, def] of [['fisguei_anuncios', 'imovel_id', 'INTEGER REFERENCES
   ['imoveis', 'captador_id', 'INTEGER REFERENCES usuarios(id)'],
   ['imoveis', 'inativo_motivo', 'TEXT'],
   ['imoveis', 'inativo_em', 'TEXT'],
-  ['visitas', 'origem', 'TEXT']]) {
+  ['visitas', 'origem', 'TEXT'],
+  ['leads', 'primeiro_contato_em', 'TEXT'],
+  ['imoveis', 'detalhes', 'TEXT']]) {
   if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`);
 }
 
