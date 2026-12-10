@@ -13,10 +13,11 @@ const dataBR = (s) => (s ? new Date(s.replace(' ', 'T')).toLocaleString('pt-BR',
 const tel = (t) => { const d = String(t || '').replace(/\D/g, '').replace(/^55/, ''); return d.length >= 10 ? `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}` : t || ''; };
 
 const STATUS = { captacao: ['Em captação', 'warn'], aguardando_autorizacao: ['Aguardando autorização', 'bad'], publicado: ['Publicado', 'ok'], off_market: ['Off-market', 'info'], vendido: ['Vendido', 'gold'], alugado: ['Alugado', 'gold'], suspenso: ['Suspenso', 'bad'] };
-const ETAPAS = [['novo', 'Novo'], ['qualificado', 'Qualificado'], ['visita', 'Visita'], ['proposta', 'Proposta'], ['escritura', 'Escritura'], ['perdido', 'Perdido']];
+const ETAPAS = [['novo', 'Novo'], ['qualificado', 'Qualificado'], ['visita_agendada', 'Visita agendada'], ['visita_realizada', 'Visita realizada'], ['visita', 'Visita'], ['proposta', 'Proposta'], ['escritura', 'Escritura'], ['perdido', 'Perdido']];
 const TEMP = { quente: 'bad', morno: 'warn', frio: 'info' };
 const stPill = (s) => `<span class="pill ${(STATUS[s] || ['', 'info'])[1]}">${esc((STATUS[s] || [s])[0])}</span>`;
 
+let MOTIVOS_INATIVO = [];
 let ME = null, TIPOS = [], CART_ETAPAS = [], ORIGENS = [], USUARIOS = [], poll = null;
 const veTudo = () => ME && (ME.perfil === 'adm' || ME.perfil === 'gestor');
 
@@ -182,7 +183,7 @@ async function carregaBase() {
   if (!carregaBase.p) {
     carregaBase.p = (async () => {
       const [t, u] = await Promise.all([api('GET', '/api/imoveis/tipos'), api('GET', '/api/usuarios')]);
-      TIPOS = t.tipos; CART_ETAPAS = t.etapas || []; ORIGENS = t.origens || []; USUARIOS = u.filter((x) => x.ativo !== 0);
+      TIPOS = t.tipos; CART_ETAPAS = t.etapas || []; MOTIVOS_INATIVO = t.motivos_inativacao || []; ORIGENS = t.origens || []; USUARIOS = u.filter((x) => x.ativo !== 0);
     })().catch((e) => { carregaBase.p = null; throw e; });
   }
   return carregaBase.p;
@@ -487,7 +488,7 @@ function cartAcoes(i) {
   const b = i.busca_dono;
   if (b && b.status === 'escolher') return `<a class="btn sm" href="#/fisguei/${b.anuncio_id}" title="Prédio com várias pessoas no endereço: escolha quem consultar">Prédio: escolher quem consultar</a>`;
   if (b && ['fila', 'buscando'].includes(b.status)) return `<span class="pill ${BUSCA_DONO[b.status][0]}">${BUSCA_DONO[b.status][1]}</span>`;
-  if (!i.logradouro || !i.numero) return `<a class="btn sm" href="#/imoveis/${i.id}/editar" title="A consulta acha o dono pela rua e número">Completar endereço para localizar o dono</a>`;
+  if (!i.logradouro || !i.numero) return `<button type="button" class="btn sm" data-act="cart-end" data-id="${i.id}" title="A consulta de proprietários acha o dono pela rua e pelo número. Este imóvel ainda não tem endereço completo.">Falta endereço · completar aqui</button>`;
   const aviso = b && BUSCA_DONO[b.status] ? `<span class="pill ${BUSCA_DONO[b.status][0]}">${BUSCA_DONO[b.status][1]}</span>` : '';
   return `${aviso}<button type="button" class="btn sm pri" data-act="cart-loc" data-id="${i.id}" title="Busca o dono pela rua e número na consulta de proprietários (gasta créditos)">${b ? 'Tentar de novo' : 'Localizar proprietário'}</button>`;
 }
@@ -500,6 +501,11 @@ async function cartLocaliza(ids) {
   if (r.criados && !(r.extensao && r.extensao.vivo && r.extensao.fisgar_aberto)) setTimeout(() => toast('A busca acontece quando o Fisgar estiver aberto no Chrome com a extensão.', true), 1200);
   rota();
 }
+ACT['cart-end'] = (el) => modal(`<h2>Completar endereço</h2><p class="muted small">A consulta de proprietários acha o dono pela <b>rua e número</b>. Os imóveis importados vieram sem endereço, por isso o botão não consulta ainda. Preencha e salve: nada é consultado agora e nenhum crédito é gasto.</p>
+  <form data-form="cart-end" data-id="${el.dataset.id}" class="grid" style="gap:10px"><label class="f">Rua<input name="logradouro" required></label>
+  <div class="grid g3"><label class="f">Número<input name="numero" required></label><label class="f">Unidade<input name="unidade" placeholder="Apto, bloco"></label><label class="f">CEP<input name="cep" inputmode="numeric"></label></div>
+  <div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Salvar endereço</button></div></form>`);
+FORM['cart-end'] = async (f) => { await api('PATCH', `/api/imoveis/${f.dataset.id}/endereco`, formJSON(f)); fechaModal(); toast('Endereço salvo. Agora o botão Localizar proprietário fica disponível.'); rota(); };
 ACT['cart-loc'] = (el) => comBotao(el, () => cartLocaliza([+el.dataset.id]));
 ACT['cart-loc-todos'] = (el) => comBotao(el, () => cartLocaliza(el.dataset.ids.split(',').map(Number)));
 const imTabela = (l) => `<div class="card tbl"><table><thead><tr><th>Código</th><th>Imóvel</th><th>Bairro</th><th class="num">Valor</th><th>Etapa</th><th>Dono</th><th>Ficha</th><th>Corretor</th></tr></thead><tbody>
@@ -523,6 +529,7 @@ const imCards = (l, o = {}) => `<div class="imcards${o.mini ? ' mini' : ''}">${l
 // ---------- carteira: filtros ----------
 let CART_F = {}, CART_PORTAL = null;
 const FINALIDADE = { venda: 'Venda', locacao: 'Locação', venda_locacao: 'Venda e locação' };
+const INATIVOS = ['vendido', 'alugado', 'suspenso'];
 const CART_CAMPOS = ['neg', 'etapa', 'dono', 'ficha', 'exclusivo', 'portal', 'origem', 'corretor', 'status', 'autorizacoes'];
 function cartFiltra(l) {
   const f = CART_F;
@@ -530,7 +537,7 @@ function cartFiltra(l) {
     if (f.neg === 'venda' && i.finalidade === 'locacao') return false;
     if (f.neg === 'locacao' && !(i.finalidade === 'locacao' || i.finalidade === 'venda_locacao')) return false;
     if (f.etapa && i.etapa !== f.etapa) return false;
-    if (f.status && i.status !== f.status) return false;
+    if (f.status === 'inativos' ? !INATIVOS.includes(i.status) : f.status === 'ativos' ? INATIVOS.includes(i.status) : (f.status && i.status !== f.status)) return false;
     if (f.autorizacoes === '1' && !i.autorizacao_status && i.status !== 'aguardando_autorizacao') return false;
     if (f.dono === 'com' && !i.dono) return false;
     if (f.dono === 'sem' && i.dono) return false;
@@ -556,7 +563,7 @@ function cartFiltrosHTML() {
     <select class="inp" data-cart="exclusivo" aria-label="Exclusividade">${opt('exclusivo', [['', 'Exclusividade: todos'], ['sim', 'Com exclusividade'], ['nao', 'Sem exclusividade']])}</select>
     <select class="inp" data-cart="portal" aria-label="Portal">${opt('portal', [['', 'Portal: todos'], ['sim', 'Com página no portal'], ['nao', 'Sem página no portal']])}</select>
     <select class="inp" data-cart="origem" aria-label="Origem">${opt('origem', [['', 'Origem: todas'], ...ORIGENS])}</select>
-    <select class="inp" data-cart="status" aria-label="Status">${opt('status', [['', 'Status: todos'], ...Object.entries(STATUS).map(([k, [l]]) => [k, l])])}</select>
+    <select class="inp" data-cart="status" aria-label="Status">${opt('status', [['', 'Status: todos'], ['ativos', 'Só ativos'], ['inativos', 'Só inativos'], ...Object.entries(STATUS).map(([k, [l]]) => [k, l])])}</select>
     <select class="inp" data-cart="autorizacoes" aria-label="Autorizações">${opt('autorizacoes', [['', 'Autorizações: todos'], ['1', 'Com autorização ou aguardando']])}</select>
     ${veTudo() ? `<select class="inp" data-cart="corretor" aria-label="Corretor">${opt('corretor', [['', 'Corretor: todos'], ...USUARIOS.map((u) => [String(u.id), u.nome])])}</select>` : ''}
     ${CART_CAMPOS.some((k) => f[k]) ? '<button type="button" class="btn sm" data-act="cart-limpa">Limpar filtros</button>' : ''}`;
@@ -668,7 +675,8 @@ async function telaImovelForm(id) {
       <label class="chk"><input type="checkbox" name="p_nao_contatar" ${p.nao_contatar ? 'checked' : ''}> Não contatar por marketing</label>
     </fieldset>
     <fieldset><legend>Responsável e exclusividade</legend>
-      ${veTudo() ? `<label class="f">Corretor responsável<select name="corretor_id">${opcoesUsuarios(im.corretor_id, 'Escolha')}</select></label>` : ''}
+      ${veTudo() ? `<label class="f">Corretor responsável<select name="corretor_id">${opcoesUsuarios(im.corretor_id, 'Escolha')}</select></label><label class="f">Corretor da captação<select name="captador_id">${opcoesUsuarios(im.captador_id, 'Sem captador')}</select></label>` : ''}
+      ${!id || 'chaves_local' in im ? `<label class="f">Local das chaves <span class="muted small">(só adm e corretor do imóvel veem)</span><input name="chaves_local" maxlength="300" value="${v('chaves_local')}" placeholder="Ex.: na imobiliária, quadro 12 · com o porteiro · com o proprietário"></label>` : ''}
       <div class="grid g2"><label class="chk"><input type="checkbox" name="exclusivo" ${im.exclusivo ? 'checked' : ''}> Exclusividade ${esc(MARCA.cliente)}</label><label class="f">Exclusivo até<input type="date" name="exclusivo_ate" value="${v('exclusivo_ate')}"></label></div>
     </fieldset></div>
   </div>
@@ -702,6 +710,12 @@ FORM.imovel = async (f) => {
   }
 };
 
+ACT['im-inativar'] = (el) => modal(`<h2>Inativar imóvel</h2><p class="muted small">O imóvel sai do portal e fica guardado na carteira com a data e o motivo. Dá para reativar depois.</p>
+  <form data-form="im-inativar" data-id="${el.dataset.id}" class="grid" style="gap:10px"><label class="f">Motivo<select name="motivo" required><option value="">Escolha</option>${MOTIVOS_INATIVO.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>
+  <label class="f">Observação (obrigatória em "Outro")<input name="obs" maxlength="300"></label>
+  <div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Inativar</button></div></form>`);
+FORM['im-inativar'] = async (f) => { await api('POST', `/api/imoveis/${f.dataset.id}/inativar`, formJSON(f)); fechaModal(); toast('Imóvel inativado. Ele saiu do portal.'); rota(); };
+ACT['im-reativar'] = (el) => comBotao(el, async () => { if (!confirm('Reativar este imóvel? Ele volta como "Em captação"; publique de novo quando estiver pronto.')) return; await api('POST', `/api/imoveis/${el.dataset.id}/reativar`); toast('Imóvel reativado'); rota(); });
 async function telaFicha(id, aba, sub) {
   const im = await api('GET', `/api/imoveis/${id}`);
   const ABAS = [['dados', 'Dados'], ['arquivos', 'Arquivos e Drive'], ['compradores', 'Compradores'], ['link', 'Link interno'], ['autorizacao', 'Autorização de venda'], ['contratos', 'Contratos']];
@@ -710,8 +724,10 @@ async function telaFicha(id, aba, sub) {
     <select class="inp" style="width:auto" data-status-imovel="${im.id}">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${k === im.status ? 'selected' : ''}>${l}</option>`).join('')}</select>
     ${im.condominio_id ? `<a class="btn" href="#/condominios/${im.condominio_id}">Condomínio</a><a class="btn" href="/condominio-3d.html?id=${im.condominio_id}&imovel=${im.id}" target="_blank" rel="noopener">Ver no 3D</a>` : ''}
     <a class="btn" href="#/imoveis/${im.id}/editar">Editar</a>
+    ${INATIVOS.includes(im.status) ? `<button type="button" class="btn" data-act="im-reativar" data-id="${im.id}">Reativar</button>` : `<button type="button" class="btn" data-act="im-inativar" data-id="${im.id}" title="Tira o imóvel do portal e guarda o motivo">Inativar</button>`}
     ${im.status === 'publicado' ? `<button type="button" class="btn" data-act="ads-abrir" data-id="${im.id}" title="Monta a campanha de Pesquisa do Google para este imóvel (criada sempre pausada)">Anunciar no Google</button>` : ''}</div>
   <p class="lead">${esc([im.logradouro, im.numero].filter(Boolean).join(', '))}${im.unidade ? ' · ' + esc(im.unidade) : ''} · ${esc(im.bairro || '')}, ${esc(im.cidade || '')} · <b>${brl(im.valor)}</b> · corretor ${esc(im.corretor_nome || '—')}</p>
+  ${INATIVOS.includes(im.status) ? `<div class="banner warn">Imóvel inativo${im.inativo_motivo ? ': <b>' + esc(im.inativo_motivo) + '</b>' : ''}${im.inativo_em ? ' · desde ' + esc(dataBR(im.inativo_em)) : ''}. Não aparece no portal.</div>` : ''}
   <div class="tabs">${ABAS.map(([k, l]) => `<a href="#/imoveis/${im.id}/${k}" class="${aba === k ? 'on' : ''}">${l}</a>`).join('')}</div><div id="aba"></div>`;
   $('[data-status-imovel]').addEventListener('change', async (e) => { try { await api('PATCH', `/api/imoveis/${im.id}/status`, { status: e.target.value }); toast('Status alterado'); } catch (er) { toast(er.message, true); } });
   await ({ dados: abaDados, arquivos: abaArquivos, compradores: abaCompradores, link: abaLink, autorizacao: abaAutorizacao, contratos: abaContratos }[aba] || abaDados)(im, sub);
@@ -727,6 +743,7 @@ function abaDados(im) {
     <div class="card"><h3>Condomínio</h3><dl class="dl"><dt>Nome</dt><dd>${esc(im.condominio_nome || '—')}</dd><dt>Ano</dt><dd>${esc(im.ano_construcao || '—')}</dd><dt>Lazer</dt><dd>${esc(im.lazer || '—')}</dd><dt>Adm.</dt><dd>${esc(im.administradora || '—')}</dd></dl></div>
     <div class="card"><h3>Proprietário</h3>${p ? `<dl class="dl"><dt>Nome</dt><dd>${esc(p.nome)}</dd><dt>CPF</dt><dd>${esc(p.cpf || '—')}</dd><dt>Telefone</dt><dd>${esc(tel(p.telefone) || '—')}</dd><dt>E-mail</dt><dd>${esc(p.email || '—')}</dd><dt>Origem</dt><dd>${esc(p.origem_dado)}</dd></dl>${p.nao_contatar ? '<span class="pill bad" style="margin-top:8px">não contatar</span>' : ''}` : `<p class="muted" style="margin:0 0 8px">Não cadastrado. <a href="#/imoveis/${im.id}/editar">Adicionar à mão</a> ou localize pela consulta de proprietários:</p><div class="row" style="gap:8px">${cartAcoes({ ...im, dono: null })}</div>`}
       <div class="row" style="margin-top:10px">${im.exclusivo ? `<span class="pill gold">Exclusivo${im.exclusivo_ate ? ' até ' + new Date(im.exclusivo_ate + 'T12:00').toLocaleDateString('pt-BR') : ''}</span>` : '<span class="pill warn">Sem exclusividade</span>'}</div></div>
+    ${'chaves_local' in im || im.captador_nome ? `<div class="card"><h3>Captação e chaves <span class="pill info">restrito</span></h3><dl class="dl"><dt>Captador</dt><dd>${esc(im.captador_nome || '—')}</dd><dt>Chaves</dt><dd>${esc(im.chaves_local || '—')}</dd></dl><p class="muted small" style="margin:6px 0 0">Só o administrador e o corretor do imóvel veem este quadro.</p></div>` : ''}
     ${im.ficha ? `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Ficha</h3>${fichaBarra(im.ficha)}</div>
       ${im.ficha.falta.length ? `<ul class="cart-falta">${im.ficha.falta.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted small" style="margin:8px 0 0">Tudo preenchido.</p>'}</div>` : ''}
     ${im.fisguei_ids && im.fisguei_ids.length ? '<div class="card" id="ficha-fisgar"><h3>Dados da consulta</h3><p class="muted small">Carregando…</p></div>' : ''}
@@ -900,7 +917,7 @@ async function telaLeads(qs = new URLSearchParams()) {
   <div class="row" style="margin-bottom:12px"><input class="inp" id="busca-ld" placeholder="Buscar por nome, telefone ou o que procura" style="flex:1;min-width:200px"><button class="btn pri" data-act="novo-lead">+ Novo lead</button></div><div class="kanban" id="kb"></div>`;
   const carrega = async () => {
     const leads = await api('GET', '/api/leads?' + new URLSearchParams({ q: $('#busca-ld').value, aguardando: aguardando ? '1' : '' }));
-    $('#kb').innerHTML = ETAPAS.map(([k, l]) => { const c = leads.filter((x) => x.etapa === k); return `<div class="col" data-etapa="${k}"><h4>${l}<span class="mono">${c.length}</span></h4>
+    $('#kb').innerHTML = ETAPAS.filter(([k]) => k !== 'visita' || leads.some((x) => x.etapa === 'visita')).map(([k, l]) => { const c = leads.filter((x) => x.etapa === k); return `<div class="col" data-etapa="${k}"><h4>${l}<span class="mono">${c.length}</span></h4>
       ${c.map((x) => `<div class="lc" draggable="true" data-lead="${x.id}"><b>${esc(x.nome)}</b><div class="muted">${esc(x.busca || tel(x.telefone) || '')}</div>
         <div class="row" style="margin-top:6px;gap:6px"><span class="pill ${TEMP[x.temperatura]}">${esc(x.temperatura)}</span>${x.valor_max ? `<span class="small muted">até ${brl(x.valor_max)}</span>` : ''}</div>
         <div class="muted small" style="margin-top:4px">${esc(x.origem || '')}${veTudo() ? ' · ' + esc(x.corretor_nome || 'sem corretor') : ''}</div>
@@ -998,14 +1015,21 @@ ACT.aprovar = (el) => comBotao(el, async () => { await api('POST', `/api/whats/$
 ACT.sugerir = (el) => comBotao(el, async () => { await api('POST', `/api/whats/${el.dataset.id}/sugerir`); await carregaConversa(+el.dataset.id); });
 
 // ---------- visitas ----------
+let VIS_LEADS = [], VIS_IMS = [];
+FORM['visita-nova'] = async (f) => { const d = formJSON(f); const im = VIS_IMS.find((i) => i.codigo.toUpperCase() === String(d.codigo || '').trim().toUpperCase()); if (!im) throw new Error('Código de imóvel não encontrado.'); await api('POST', '/api/visitas', { lead_id: d.lead_id, imovel_id: im.id, data_hora: d.data_hora }); toast('Visita agendada'); rota(); };
 async function telaVisitas() {
-  const l = await api('GET', '/api/visitas');
+  const [l, ls, ims] = await Promise.all([api('GET', '/api/visitas'), api('GET', '/api/leads').catch(() => []), api('GET', '/api/imoveis').catch(() => [])]);
+  VIS_LEADS = ls; VIS_IMS = ims;
   const dias = {}; l.forEach((v) => (dias[v.data_hora.slice(0, 10)] = dias[v.data_hora.slice(0, 10)] || []).push(v));
   const hoje = new Date().toISOString().slice(0, 10);
-  $('#main').innerHTML = `<h1>Visitas</h1><p class="lead">Confirme, registre como foi e cancele visitas. Agende pela ficha do lead. Funciona no celular pelo endereço da rede mostrado na janela do sistema.</p>
+  $('#main').innerHTML = `<h1>Visitas</h1><p class="lead">A agenda de visitas da equipe. Toda visita tem um cliente (lead), um imóvel e um horário. Os pedidos feitos no portal ("Agendar visita") aparecem aqui como <b>pedido do portal</b>, com o horário a confirmar com o cliente. Confirme, registre como foi (o lead passa para <b>Visita realizada</b> no funil) ou cancele.</p>
+  <details class="card" style="margin-bottom:12px"><summary><b>+ Agendar uma visita</b></summary><form data-form="visita-nova" class="grid" style="gap:10px;margin-top:10px"><div class="grid g3">
+    <label class="f">Cliente (lead)<select name="lead_id" required>${VIS_LEADS.map((x) => `<option value="${x.id}">${esc(x.nome)}</option>`).join('') || '<option value="">Nenhum lead</option>'}</select></label>
+    <label class="f">Imóvel (código)<input name="codigo" required list="vis-cod" placeholder="AP000001"></label><datalist id="vis-cod">${VIS_IMS.map((i) => `<option value="${esc(i.codigo)}">`).join('')}</datalist>
+    <label class="f">Data e hora<input type="datetime-local" name="data_hora" required></label></div><div><button class="btn pri" type="submit">Agendar</button> <span class="muted small">O lead passa para Visita agendada.</span></div></form></details>
   ${Object.keys(dias).length ? Object.entries(dias).map(([d, vs]) => `<h3 style="margin-top:16px">${new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })}${d === hoje ? ' · hoje' : ''}</h3>
     <div class="list">${vs.map((v) => `<div class="item" style="flex-wrap:wrap"><span class="mono" style="min-width:48px">${v.data_hora.slice(11, 16)}</span><a href="#/imoveis/${v.imovel_id}" aria-label="Abrir imóvel ${esc(v.codigo)}">${miniFoto(v)}</a><div style="flex:1;min-width:200px">
-      <div class="t">${esc(v.codigo)} · ${esc(v.condominio || [v.logradouro, v.numero].filter(Boolean).join(', '))}</div><div class="muted small">${esc(v.lead)} · ${esc(tel(v.telefone))}${veTudo() ? ' · ' + esc(v.corretor || '') : ''}${v.avaliacao ? ' · “' + esc(v.avaliacao) + '”' : ''}</div></div>
+      <div class="t">${esc(v.codigo)} · ${esc(v.condominio || [v.logradouro, v.numero].filter(Boolean).join(', '))}</div><div class="muted small">${esc(v.lead)} · ${esc(tel(v.telefone))}${veTudo() ? ' · ' + esc(v.corretor || '') : ''}${v.avaliacao ? ' · “' + esc(v.avaliacao) + '”' : ''}${v.origem ? ` <span class="pill gold" title="${esc(v.origem)}">pedido do portal · horário a confirmar</span>` : ''}</div></div>
       <span class="pill ${v.status === 'realizada' ? 'ok' : v.status === 'cancelada' ? 'bad' : v.status === 'confirmada' ? 'info' : 'warn'}">${esc(v.status)}</span>
       ${['agendada', 'confirmada'].includes(v.status) ? `<div class="row" style="gap:6px">${v.status === 'agendada' ? `<button class="btn sm" data-act="visita" data-id="${v.id}" data-st="confirmada">Confirmar</button>` : ''}<button class="btn sm pri" data-act="visita" data-id="${v.id}" data-st="realizada">Realizada</button><button class="btn sm danger" data-act="visita" data-id="${v.id}" data-st="cancelada">Cancelar</button></div>` : ''}</div>`).join('')}</div>`).join('')
     : '<div class="empty">Nenhuma visita nos últimos 30 dias nem agendada.</div>'}`;

@@ -3,16 +3,19 @@ const express = require('express');
 const A = require('../auth');
 const cfg = require('../config');
 const { one, all, run, audit } = require('../db');
-const { falha, num, int, txt, leadPermitido, imovelPermitido } = require('../util');
+const { temColuna, falha, num, int, txt, leadPermitido, imovelPermitido } = require('../util');
+// Etapas "visita agendada" e "visita realizada" só onde o banco já aceita (migração house-ajustes-lorenzo.sql).
+const etapasVisita = () => temColuna('visitas', 'origem');
 const match = require('../services/match');
 const wa = require('../services/whatsapp');
 
 const r = express.Router();
 
-const ETAPAS = ['novo', 'qualificado', 'visita', 'proposta', 'escritura', 'perdido'];
+const ETAPAS = ['novo', 'qualificado', 'visita_agendada', 'visita_realizada', 'visita', 'proposta', 'escritura', 'perdido'];
 const TEMP = ['quente', 'morno', 'frio'];
 
 function camposLead(b, u) {
+  if (b.etapa && !etapasVisita() && /^visita_/.test(b.etapa)) falha(400, 'Etapa ainda não liberada neste banco.');
   if (b.etapa && !ETAPAS.includes(b.etapa)) falha(400, 'Etapa inválida.');
   if (b.temperatura && !TEMP.includes(b.temperatura)) falha(400, 'Temperatura inválida.');
   return {
@@ -69,6 +72,7 @@ r.put('/leads/:id', (req, res) => {
 r.patch('/leads/:id/etapa', (req, res) => {
   const l = leadPermitido(req.usuario, req.params.id);
   if (!ETAPAS.includes(req.body.etapa)) falha(400, 'Etapa inválida.');
+  if (/^visita_/.test(req.body.etapa) && !etapasVisita()) falha(400, 'Etapa ainda não liberada neste banco.');
   if (req.body.etapa !== l.etapa) {
     run('UPDATE leads SET etapa=? WHERE id=?', req.body.etapa, l.id);
     run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', l.id, 'etapa', `Etapa: ${l.etapa} → ${req.body.etapa}`, req.usuario.id);
@@ -84,11 +88,12 @@ r.post('/leads/:id/nota', (req, res) => {
 });
 
 // ---- visitas ----
+r.get('/etapas', (req, res) => res.json({ visita_detalhada: etapasVisita() }));
 r.get('/visitas', (req, res) => {
   const u = req.usuario;
   res.json(all(`SELECT v.*, l.nome lead, l.telefone, i.codigo, i.logradouro, i.numero, c.nome condominio, us.nome corretor, (SELECT f.id FROM arquivos f WHERE f.imovel_id=i.id AND f.categoria IN ('Fotos','Fotos internas') AND f.mime LIKE 'image/%' ORDER BY CASE WHEN f.categoria='Fotos' THEN 0 ELSE 1 END, f.id LIMIT 1) capa FROM visitas v
      JOIN leads l ON l.id=v.lead_id JOIN imoveis i ON i.id=v.imovel_id LEFT JOIN condominios c ON c.id=i.condominio_id LEFT JOIN usuarios us ON us.id=v.corretor_id
-     WHERE date(v.data_hora) >= date('now','localtime','-30 day') ${A.veTudo(u) ? '' : 'AND v.corretor_id=' + u.id} ORDER BY v.data_hora`));
+     WHERE date(v.data_hora) >= date('now','localtime','-30 day') ${A.veTudo(u) ? '' : 'AND v.corretor_id=' + Number(u.id)} ORDER BY v.data_hora`));
 });
 r.post('/visitas', (req, res) => {
   const l = leadPermitido(req.usuario, req.body.lead_id);
@@ -98,7 +103,11 @@ r.post('/visitas', (req, res) => {
   const corretor = A.veTudo(req.usuario) ? (int(req.body.corretor_id) || l.corretor_id || req.usuario.id) : req.usuario.id;
   const id = Number(run('INSERT INTO visitas(lead_id,imovel_id,corretor_id,data_hora) VALUES(?,?,?,?)', l.id, im.id, corretor, dh.replace('T', ' ')).lastInsertRowid);
   run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', l.id, 'visita', `Visita ao ${im.codigo} agendada para ${dh.replace('T', ' ')}.`, req.usuario.id);
-  if (['novo', 'qualificado'].includes(l.etapa)) run("UPDATE leads SET etapa='visita' WHERE id=?", l.id);
+  if (!etapasVisita()) { if (['novo', 'qualificado'].includes(l.etapa)) run("UPDATE leads SET etapa='visita' WHERE id=?", l.id); }
+  else if (['novo', 'qualificado', 'visita'].includes(l.etapa)) {
+    run("UPDATE leads SET etapa='visita_agendada' WHERE id=?", l.id);
+    run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', l.id, 'etapa', `Etapa: ${l.etapa} → visita_agendada`, req.usuario.id);
+  }
   res.json({ id });
 });
 r.patch('/visitas/:id', (req, res) => {
@@ -108,6 +117,15 @@ r.patch('/visitas/:id', (req, res) => {
   if (st && !['agendada', 'confirmada', 'realizada', 'cancelada'].includes(st)) falha(400, 'Status inválido.');
   run('UPDATE visitas SET status=coalesce(?,status), avaliacao=coalesce(?,avaliacao) WHERE id=?', st || null, txt(req.body.avaliacao, 500), v.id);
   if (st) run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', v.lead_id, 'visita', `Visita ${st}${req.body.avaliacao ? ': ' + req.body.avaliacao : ''}.`, req.usuario.id);
+  // pedido do portal sem corretor: quem confirma assume a visita
+  if (st && !v.corretor_id) run('UPDATE visitas SET corretor_id=? WHERE id=?', req.usuario.id, v.id);
+  if (st === 'realizada' && etapasVisita()) {
+    const l = one('SELECT etapa FROM leads WHERE id=?', v.lead_id);
+    if (l && ['novo', 'qualificado', 'visita', 'visita_agendada'].includes(l.etapa)) {
+      run("UPDATE leads SET etapa='visita_realizada' WHERE id=?", v.lead_id);
+      run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', v.lead_id, 'etapa', `Etapa: ${l.etapa} → visita_realizada`, req.usuario.id);
+    }
+  }
   res.json({ ok: true });
 });
 

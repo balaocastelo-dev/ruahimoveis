@@ -1,0 +1,70 @@
+// Ajustes do Lorenzo (09/12/2026): chaves e captador restritos, inativar com motivo, endereço sem consulta paga,
+// etapas "visita agendada" / "visita realizada".
+const os = require('os'), path = require('path'), fs = require('fs');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hh-'));
+process.env.HOUSE_DB = path.join(tmp, 't.db');
+process.env.SECRET_KEY = process.env.SECRET_KEY || 'x'.repeat(48);
+process.env.IA_MODO = 'desligado';
+const app = require('../server');
+const assert = require('assert');
+
+(async () => {
+  const srv = app.listen(0); const base = `http://127.0.0.1:${srv.address().port}`;
+  const req = async (m, url, body, ck) => {
+    const r = await fetch(base + url, { method: m, headers: { 'Content-Type': 'application/json', cookie: ck || '' }, body: body ? JSON.stringify(body) : undefined, redirect: 'manual' });
+    const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; }
+    return { s: r.status, j, ck: (r.headers.get('set-cookie') || '').split(';')[0] };
+  };
+  const st = await req('POST', '/api/setup', { nome: 'Adm', email: 'adm@exemplo.test', senha: 'Teste1234', exemplo: true });
+  const adm = st.ck; assert.equal(st.s, 200);
+  const login = async (c) => (await req('POST', '/api/login', { email: c.email, senha: c.senha })).ck;
+  const [c1, c2] = st.j.exemplo.corretores;
+  const ck1 = await login(c1), ck2 = await login(c2);
+  const u = (await req('GET', '/api/usuarios', null, adm)).j;
+  const id1 = u.find((x) => x.email === c1.email).id;
+
+  const im = await req('POST', '/api/imoveis', { tipo: 'Casa', bairro: 'Cambuí', valor: '900.000', status: 'publicado', chaves_local: 'Quadro 12 na imobiliária', corretor_id: '' }, adm);
+  assert.equal(im.s, 200, JSON.stringify(im.j));
+  let f = (await req('GET', `/api/imoveis/${im.j.id}`, null, adm)).j;
+  assert.equal(f.chaves_local, 'Quadro 12 na imobiliária'); console.log('ok · adm grava e vê o local das chaves');
+  assert.equal((await req('GET', `/api/imoveis/${im.j.id}`, null, ck1)).s, 403); console.log('ok · corretor sem vínculo não abre o imóvel');
+
+  await req('PUT', `/api/imoveis/${im.j.id}`, { ...f, captador_id: id1, proprietario: null }, adm);
+  f = (await req('GET', `/api/imoveis/${im.j.id}`, null, ck1)).j;
+  assert.equal(f.chaves_local, 'Quadro 12 na imobiliária'); assert.equal(f.captador_nome, c1.nome); console.log('ok · captador vê chaves e captação');
+  assert.equal((await req('GET', `/api/imoveis/${im.j.id}`, null, ck2)).s, 403); console.log('ok · outro corretor continua bloqueado');
+  const lista2 = (await req('GET', '/api/imoveis', null, ck2)).j;
+  assert.ok(lista2.every((i) => !('chaves_local' in i) || i.corretor_id != null)); assert.ok(!lista2.some((i) => i.id === im.j.id));
+  // corretor não troca o captador
+  await req('PUT', `/api/imoveis/${im.j.id}`, { ...f, captador_id: '', proprietario: null }, ck1);
+  assert.equal((await req('GET', `/api/imoveis/${im.j.id}`, null, adm)).j.captador_id, id1); console.log('ok · só adm escolhe o captador');
+
+  // endereço sem consulta paga
+  assert.equal((await req('PATCH', `/api/imoveis/${im.j.id}/endereco`, { logradouro: 'Rua X' }, adm)).s, 400);
+  assert.equal((await req('PATCH', `/api/imoveis/${im.j.id}/endereco`, { logradouro: 'Rua Teste', numero: '10' }, adm)).s, 200);
+  const g = (await req('GET', `/api/imoveis/${im.j.id}`, null, adm)).j; assert.equal(g.valor, 900000); assert.equal(g.chaves_local, 'Quadro 12 na imobiliária');
+  console.log('ok · completar endereço não mexe no resto da ficha');
+
+  // inativar
+  assert.equal((await req('POST', `/api/imoveis/${im.j.id}/inativar`, {}, adm)).s, 400);
+  assert.equal((await req('POST', `/api/imoveis/${im.j.id}/inativar`, { motivo: 'outro' }, adm)).s, 400);
+  const ina = await req('POST', `/api/imoveis/${im.j.id}/inativar`, { motivo: 'vendido_outra' }, adm);
+  assert.equal(ina.j.status, 'suspenso');
+  const gi = (await req('GET', `/api/imoveis/${im.j.id}`, null, adm)).j;
+  assert.ok(/outra imobiliária/.test(gi.inativo_motivo) && gi.inativo_em); console.log('ok · inativar exige motivo e grava data e motivo');
+  const dados = require('../src/portal/dados');
+  assert.ok(!dados.imovelAVenda(gi.codigo)); console.log('ok · inativo sai do portal');
+  await req('POST', `/api/imoveis/${im.j.id}/reativar`, {}, adm);
+  const gr = (await req('GET', `/api/imoveis/${im.j.id}`, null, adm)).j; assert.equal(gr.status, 'captacao'); assert.equal(gr.inativo_motivo, null); console.log('ok · reativar');
+
+  // etapas de visita
+  const ld = await req('POST', '/api/leads', { nome: 'Cliente Visita', telefone: '19 99999-0001' }, adm);
+  const vi = await req('POST', '/api/visitas', { lead_id: ld.j.id, imovel_id: im.j.id, data_hora: '2026-12-20T10:00' }, adm);
+  assert.equal(vi.s, 200);
+  assert.equal((await req('GET', `/api/leads/${ld.j.id}`, null, adm)).j.etapa, 'visita_agendada'); console.log('ok · agendar → visita agendada');
+  await req('PATCH', `/api/visitas/${vi.j.id}`, { status: 'realizada', avaliacao: 'Gostou' }, adm);
+  assert.equal((await req('GET', `/api/leads/${ld.j.id}`, null, adm)).j.etapa, 'visita_realizada'); console.log('ok · realizada → visita realizada');
+  assert.equal((await req('PATCH', `/api/leads/${ld.j.id}/etapa`, { etapa: 'visita_agendada' }, adm)).s, 200);
+
+  srv.close(); console.log('\nTODOS OS TESTES PASSARAM'); process.exit(0);
+})().catch((e) => { console.error('FALHOU', e); process.exit(1); });

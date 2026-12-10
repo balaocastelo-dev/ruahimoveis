@@ -11,7 +11,7 @@ const txt = (v, max = 500) => (v === null || v === undefined ? null : String(v).
 function imovelPermitido(u, id) {
   const im = one('SELECT * FROM imoveis WHERE id=?', id);
   if (!im) falha(404, 'Imóvel não encontrado.');
-  if (!veTudo(u) && im.corretor_id !== u.id) falha(403, 'Este imóvel é de outro corretor.');
+  if (!veTudo(u) && im.corretor_id !== u.id && im.captador_id !== u.id) falha(403, 'Este imóvel é de outro corretor.');
   return im;
 }
 function leadPermitido(u, id) {
@@ -36,4 +36,11 @@ const brl = (v) => (v || v === 0 ? 'R$ ' + Number(v).toLocaleString('pt-BR', { m
 // O robô de captação se chama Thiago (antes o nome visível era TH-IA-GO).
 const nomeRobo = (s) => String(s ?? '').replace(/TH-IA-GO(?:\s+CORRETOR)?/gi, 'Thiago');
 
-module.exports = { Erro, falha, num, int, txt, imovelPermitido, leadPermitido, cpfValido, fmtCpf, brl, nomeRobo };
+// Colunas novas que só existem nos bancos já migrados (ex.: schema house). Sem a coluna, o recurso fica desligado.
+const _cols = new Map();
+function temColuna(tabela, coluna) {
+  const k = tabela + '.' + coluna;
+  if (!_cols.has(k)) { try { one(`SELECT ${coluna} FROM ${tabela} LIMIT 0`); _cols.set(k, true); } catch { _cols.set(k, false); } }
+  return _cols.get(k);
+}
+module.exports = { temColuna, Erro, falha, num, int, txt, imovelPermitido, leadPermitido, cpfValido, fmtCpf, brl, nomeRobo };

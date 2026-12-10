@@ -137,7 +137,9 @@ const ramo = http.createServer((req, res) => {
     const r1 = await post('/api/publico/portal/interesse', { codigo: 'CA9001', nome: 'Ana Compradora', telefone: '(19) 99876-5432', email: 'ana@exemplo.com', mensagem: 'Quero saber mais', visita: true, dia: '2026-11-03', periodo: 'Manhã', aceite: true });
     assert.equal(r1.s, 200, JSON.stringify(r1.j));
     const lead = one("SELECT * FROM leads WHERE telefone='5519998765432'");
-    assert.ok(lead && lead.origem === 'Portal Imobiliária' && lead.etapa === 'visita' && lead.temperatura === 'quente');
+    assert.ok(lead && lead.origem === 'Portal Imobiliária' && lead.etapa === 'novo' && lead.temperatura === 'quente', 'pedido de visita entra no funil como novo');
+    const vis = all('SELECT * FROM visitas WHERE lead_id=?', lead.id);
+    assert.ok(vis.length === 1 && vis[0].data_hora === '2026-11-03 09:00' && /portal/.test(vis[0].origem) && vis[0].status === 'agendada', JSON.stringify(vis)); console.log('ok · pedido de visita do portal: lead NOVO + visita na tela Visitas');
     const it = all('SELECT * FROM interacoes WHERE lead_id=?', lead.id);
     assert.ok(it.some((i) => /VISITA/.test(i.texto) && /CA9001/.test(i.texto) && /03\/11\/2026/.test(i.texto))); console.log('ok · "agendar visita" vira lead quente no CRM com o imóvel e a data');
     await post('/api/publico/portal/interesse', { codigo: 'CA9001', nome: 'Ana C.', telefone: '19998765432', aceite: true });
