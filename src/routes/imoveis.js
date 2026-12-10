@@ -6,7 +6,7 @@ const multer = require('multer');
 const A = require('../auth');
 const cfg = require('../config');
 const { one, all, run, audit } = require('../db');
-const { falha, num, int, txt, imovelPermitido, cpfValido, fmtCpf, brl } = require('../util');
+const { temColuna, falha, num, int, txt, imovelPermitido, cpfValido, fmtCpf, brl } = require('../util');
 const endereco = require('../services/endereco');
 const drive = require('../services/drive');
 const match = require('../services/match');
@@ -21,6 +21,7 @@ const PREFIXO = { 'Apartamento': 'AP', 'Cobertura': 'CB', 'Casa': 'CA', 'Casa em
 const TIPOS = Object.keys(PREFIXO);
 const STATUS = ['captacao', 'aguardando_autorizacao', 'publicado', 'off_market', 'vendido', 'alugado', 'suspenso'];
 const FINALIDADES = ['venda', 'locacao', 'venda_locacao'];
+const MOTIVOS_INATIVO_LISTA = [['vendido_nos', 'Vendido por nós'], ['vendido_outra', 'Vendido por outra imobiliária'], ['proprietario_desistiu', 'Proprietário desistiu'], ['outro', 'Outro']];
 
 function proximoCodigo(tipo) {
   const p = PREFIXO[tipo] || 'IM';
@@ -31,13 +32,13 @@ function proximoCodigo(tipo) {
 const SELECT = `SELECT i.*, c.nome condominio_nome, c.ano_construcao, c.lazer, c.administradora, u.nome corretor_nome
   FROM imoveis i LEFT JOIN condominios c ON c.id=i.condominio_id LEFT JOIN usuarios u ON u.id=i.corretor_id`;
 
-r.get('/tipos', (req, res) => res.json({ tipos: TIPOS, status: STATUS, finalidades: FINALIDADES, etapas: carteira.ETAPAS, origens: carteira.ORIGENS }));
+r.get('/tipos', (req, res) => res.json({ motivos_inativacao: MOTIVOS_INATIVO_LISTA, tipos: TIPOS, status: STATUS, finalidades: FINALIDADES, etapas: carteira.ETAPAS, origens: carteira.ORIGENS }));
 
 r.get('/endereco', async (req, res) => res.json(await endereco.pesquisar(req.query)));
 
 r.get('/', (req, res) => {
   const u = req.usuario; const p = []; let w = 'WHERE 1=1';
-  if (!A.veTudo(u)) { w += ' AND i.corretor_id=?'; p.push(u.id); }
+  if (!A.veTudo(u)) { w += ' AND (i.corretor_id=? OR i.captador_id=?)'; p.push(u.id, u.id); }
   if (req.query.status) { w += ' AND i.status=?'; p.push(req.query.status); }
   if (req.query.neg === 'locacao') w += " AND i.finalidade IN ('locacao','venda_locacao')";
   else if (req.query.neg === 'venda') w += " AND i.finalidade IN ('venda','venda_locacao')";
@@ -54,7 +55,7 @@ r.get('/', (req, res) => {
   }
   const fotos = `${require('../services/fotos-internas').capaSQL('i')} capa,
     (SELECT count(*) FROM arquivos f WHERE f.imovel_id=i.id AND f.categoria='Fotos' AND f.mime LIKE 'image/%') n_fotos`;
-  res.json(carteira.enriquece(all(`${SELECT.replace('SELECT i.*,', 'SELECT i.*, ' + fotos + ',')} ${w} ORDER BY i.atualizado_em DESC LIMIT 3000`, ...p).map(semDono)).map(({ descricao, ...i }) => i));
+  res.json(carteira.enriquece(all(`${SELECT.replace('SELECT i.*,', 'SELECT i.*, ' + fotos + ',')} ${w} ORDER BY i.atualizado_em DESC LIMIT 3000`, ...p).map(semDono)).map(({ descricao, ...i }) => reservado(u, i)));
 });
 const semDono = ({ drive_subpastas, ...i }) => i;
 
@@ -96,7 +97,7 @@ function localizarDono(im, usuario) {
   return { ...out, anuncio_id: an.id };
 }
 const extrasFisgar = () => { const P = require('../fisguei/pedidos'); return { por_busca: 1 + P.limites().max_consultas, creditos: require('../fisguei/inteligencia').creditos(), extensao: P.resumo().extensao }; };
-const SEM_END = 'Preencha a rua e o número do imóvel: a consulta de proprietários acha o dono pelo endereço.';
+const SEM_END = 'Falta a rua e o número deste imóvel. A consulta de proprietários acha o dono pelo endereço: complete o endereço na ficha e tente de novo.';
 r.post('/localizar-dono', async (req, res) => {
   const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map((x) => parseInt(x, 10)).filter(Number.isFinite).slice(0, 200);
   if (!ids.length) falha(400, 'Escolha ao menos um imóvel.');
@@ -130,7 +131,7 @@ r.get('/:id', (req, res) => {
   const internas = all("SELECT id,nome FROM arquivos WHERE imovel_id=? AND categoria='Fotos internas' ORDER BY id", im.id).map((f) => ({ ...f, interna: true }));
   const fotos = [...proprias, ...internas];
   const [extra] = carteira.enriquece([{ ...im, n_fotos: proprias.length }]);
-  res.json({ ...semDono(im), etapa: extra.etapa, origem: extra.origem, ficha: extra.ficha, fisguei_ids: extra.fisguei_ids, busca_dono: extra.busca_dono, proprietario: dono, fotos, drive_link: im.drive_pasta_id && A.veTudo(req.usuario) ? `https://drive.google.com/drive/folders/${im.drive_pasta_id}` : null });
+  res.json({ ...reservado(req.usuario, semDono(im)), captador_nome: im.captador_id && podeVerReservado(req.usuario, im) ? (one('SELECT nome FROM usuarios WHERE id=?', im.captador_id) || {}).nome || null : null, etapa: extra.etapa, origem: extra.origem, ficha: extra.ficha, fisguei_ids: extra.fisguei_ids, busca_dono: extra.busca_dono, proprietario: dono, fotos, drive_link: im.drive_pasta_id && A.veTudo(req.usuario) ? `https://drive.google.com/drive/folders/${im.drive_pasta_id}` : null });
 });
 
 function salvarCondominio(b) {
@@ -185,6 +186,22 @@ function campos(b, u) {
   };
 }
 
+// Local das chaves e corretor da captação: só o adm/gestor e o próprio captador veem e editam.
+// O captador só pode ser escolhido por adm/gestor. Campo ausente no envio = mantém o que já estava.
+const podeVerReservado = (u, im) => A.veTudo(u) || (im && (im.captador_id === u.id || im.corretor_id === u.id));
+function chavesCaptador(b, u, atual) {
+  const out = {};
+  if (!temColuna('imoveis', 'chaves_local')) return out;
+  if (b.chaves_local !== undefined && podeVerReservado(u, atual || { corretor_id: u.id })) out.chaves_local = txt(b.chaves_local, 300);
+  if (b.captador_id !== undefined && A.veTudo(u)) {
+    const id = int(b.captador_id) || null;
+    if (id && !one('SELECT id FROM usuarios WHERE id=?', id)) falha(400, 'Corretor da captação inválido.');
+    out.captador_id = id;
+  } else if (!atual && !A.veTudo(u)) out.captador_id = u.id; // corretor que cadastra é o captador
+  return out;
+}
+const reservado = (u, im) => (podeVerReservado(u, im) ? im : (({ chaves_local, ...x }) => x)(im));
+
 // Completa a foto de quem já está na carteira sem nenhuma: fotos do anúncio de origem ou a fachada real da rua.
 r.post('/completar-fotos', A.exigePerfil('adm', 'gestor'), (req, res) => res.json(require('../services/fotos-internas').completaCarteira()));
 
@@ -194,6 +211,7 @@ r.post('/', async (req, res) => {
   const c = campos(b, req.usuario);
   c.condominio_id = salvarCondominio(b);
   c.proprietario_id = salvarProprietario(b.proprietario);
+  Object.assign(c, chavesCaptador(b, req.usuario, null));
   c.codigo = proximoCodigo(c.tipo);
   const cols = Object.keys(c);
   const id = Number(run(`INSERT INTO imoveis(${cols.join(',')}) VALUES(${cols.map(() => '?').join(',')})`, ...cols.map((k) => c[k])).lastInsertRowid);
@@ -220,6 +238,7 @@ r.put('/:id', (req, res) => {
   if (!A.veTudo(req.usuario)) c.corretor_id = atual.corretor_id;
   c.condominio_id = salvarCondominio(b) ?? atual.condominio_id;
   c.proprietario_id = salvarProprietario(b.proprietario, atual.proprietario_id);
+  Object.assign(c, chavesCaptador(b, req.usuario, atual));
   const cols = Object.keys(c);
   run(`UPDATE imoveis SET ${cols.map((k) => k + '=?').join(',')}, atualizado_em=datetime('now','localtime') WHERE id=?`, ...cols.map((k) => c[k]), atual.id);
   audit(req.usuario.id, 'imovel_alterado', atual.codigo);
@@ -229,8 +248,44 @@ r.put('/:id', (req, res) => {
 r.patch('/:id/status', (req, res) => {
   const im = imovelPermitido(req.usuario, req.params.id);
   if (!STATUS.includes(req.body.status)) falha(400, 'Status inválido.');
-  run("UPDATE imoveis SET status=?, atualizado_em=datetime('now','localtime') WHERE id=?", req.body.status, im.id);
+  const ativo = ['captacao', 'aguardando_autorizacao', 'publicado', 'off_market'].includes(req.body.status);
+  run(`UPDATE imoveis SET status=?, ${ativo && temColuna('imoveis', 'inativo_motivo') ? 'inativo_motivo=NULL, inativo_em=NULL, ' : ''}atualizado_em=datetime('now','localtime') WHERE id=?`, req.body.status, im.id);
   audit(req.usuario.id, 'imovel_status', `${im.codigo} → ${req.body.status}`);
+  res.json({ ok: true });
+});
+
+// Inativar: tira o imóvel do portal (só "publicado" aparece lá) e guarda quando e por quê.
+const MOTIVOS_INATIVO = Object.fromEntries(MOTIVOS_INATIVO_LISTA);
+r.post('/:id/inativar', (req, res) => {
+  const im = imovelPermitido(req.usuario, req.params.id);
+  const b = req.body || {};
+  if (!MOTIVOS_INATIVO[b.motivo]) falha(400, 'Escolha o motivo da inativação.');
+  const obs = txt(b.obs, 300);
+  if (b.motivo === 'outro' && !obs) falha(400, 'Descreva o motivo.');
+  const texto = MOTIVOS_INATIVO[b.motivo] + (obs ? ': ' + obs : '');
+  if (!temColuna('imoveis', 'inativo_motivo')) falha(400, 'Inativação ainda não está liberada neste banco.');
+  const st = b.motivo === 'vendido_nos' ? (im.finalidade === 'locacao' ? 'alugado' : 'vendido') : 'suspenso';
+  run("UPDATE imoveis SET status=?, inativo_motivo=?, inativo_em=datetime('now','localtime'), atualizado_em=datetime('now','localtime') WHERE id=?", st, texto, im.id);
+  audit(req.usuario.id, 'imovel_inativado', `${im.codigo} → ${st} (${MOTIVOS_INATIVO[b.motivo]})`);
+  res.json({ ok: true, status: st });
+});
+r.post('/:id/reativar', (req, res) => {
+  const im = imovelPermitido(req.usuario, req.params.id);
+  if (!temColuna('imoveis', 'inativo_motivo')) falha(400, 'Inativação ainda não está liberada neste banco.');
+  run("UPDATE imoveis SET status='captacao', inativo_motivo=NULL, inativo_em=NULL, atualizado_em=datetime('now','localtime') WHERE id=?", im.id);
+  audit(req.usuario.id, 'imovel_reativado', im.codigo);
+  res.json({ ok: true, status: 'captacao' });
+});
+
+// Completa só o endereço (rua, número, unidade, CEP) sem mexer no resto da ficha. Não consulta nada pago.
+r.patch('/:id/endereco', (req, res) => {
+  const im = imovelPermitido(req.usuario, req.params.id);
+  const b = req.body || {};
+  const logradouro = txt(b.logradouro, 150), numero = txt(b.numero, 20);
+  if (!logradouro || !numero) falha(400, 'Informe a rua e o número.');
+  run("UPDATE imoveis SET logradouro=?, numero=?, unidade=coalesce(?,unidade), cep=coalesce(?,cep), atualizado_em=datetime('now','localtime') WHERE id=?",
+    logradouro, numero, txt(b.unidade, 40), endereco.soDigitos(b.cep) || null, im.id);
+  audit(req.usuario.id, 'imovel_alterado', `${im.codigo}: endereço completado`);
   res.json({ ok: true });
 });
 

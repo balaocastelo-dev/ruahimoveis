@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS leads (
   telefone TEXT, email TEXT,
   origem TEXT,
   etapa TEXT NOT NULL DEFAULT 'novo'
-    CHECK (etapa IN ('novo','qualificado','visita','proposta','escritura','perdido')),
+    CHECK (etapa IN ('novo','qualificado','visita_agendada','visita_realizada','visita','proposta','escritura','perdido')),
   temperatura TEXT NOT NULL DEFAULT 'morno' CHECK (temperatura IN ('quente','morno','frio')),
   corretor_id INTEGER REFERENCES usuarios(id),
   busca TEXT,
@@ -351,7 +351,12 @@ for (const [t, c, def] of [['fisguei_anuncios', 'imovel_id', 'INTEGER REFERENCES
   ['arquivos', 'marca_origem', 'TEXT'],
   ['fisguei_anuncios', 'aluguel', 'REAL'],
   ['imoveis', 'finalidade', "TEXT NOT NULL DEFAULT 'venda'"],
-  ['imoveis', 'valor_locacao', 'REAL']]) {
+  ['imoveis', 'valor_locacao', 'REAL'],
+  ['imoveis', 'chaves_local', 'TEXT'],
+  ['imoveis', 'captador_id', 'INTEGER REFERENCES usuarios(id)'],
+  ['imoveis', 'inativo_motivo', 'TEXT'],
+  ['imoveis', 'inativo_em', 'TEXT'],
+  ['visitas', 'origem', 'TEXT']]) {
   if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`);
 }
 

@@ -17,6 +17,7 @@ const versoes = require('../portal/versoes');
 const clube = require('../portal/clube');
 const { SLUG, CODIGO } = require('../portal/config');
 const { normTel } = require('../services/whatsapp');
+const { temColuna } = require('../util');
 const og = require('../og');
 const cfg = require('../config');
 const tenant = require('../tenant');
@@ -306,8 +307,16 @@ api.post('/interesse', async (req, res) => {
   } else {
     leadId = Number(run(`INSERT INTO leads(nome,telefone,email,origem,etapa,temperatura,corretor_id,tipo_desejado,bairros,busca,ultimo_contato)
       VALUES(?,?,?,?,?,?,?,?,?,?,datetime('now','localtime'))`,
-    nome, tel, email, redes ? `${ORIGEM_PORTAL} · redes (${redes.rede})` : ORIGEM_PORTAL, visita ? 'visita' : 'novo', 'quente', one('SELECT corretor_id FROM imoveis WHERE id=?', im.id).corretor_id || null,
+    nome, tel, email, redes ? `${ORIGEM_PORTAL} · redes (${redes.rede})` : ORIGEM_PORTAL, 'novo', 'quente', one('SELECT corretor_id FROM imoveis WHERE id=?', im.id).corretor_id || null,
     im.tipo, im.bairro, `Veio pelo portal: ${im.codigo}`).lastInsertRowid);
+  }
+  // Pedido de visita: o lead entra no funil como NOVO (passa pela qualificação) e o pedido aparece na tela Visitas,
+  // com a data preferida (ou hoje) e o horário a confirmar pelo corretor.
+  if (visita && temColuna('visitas', 'origem')) {
+    const h = { 'Manhã': '09:00', 'Tarde': '14:00', 'Fim de semana': '10:00' }[periodo] || '09:00';
+    const dd = dia ? dia.split('/').reverse().join('-') : new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    const corretor = one('SELECT corretor_id FROM leads WHERE id=?', leadId).corretor_id || one('SELECT corretor_id FROM imoveis WHERE id=?', im.id).corretor_id || null;
+    run('INSERT INTO visitas(lead_id,imovel_id,corretor_id,data_hora,origem) VALUES(?,?,?,?,?)', leadId, im.id, corretor, `${dd} ${h}`, `portal: ${[dia, periodo].filter(Boolean).join(', ') || 'qualquer dia'}`);
   }
   run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', leadId, 'portal', redes ? `${linhas}\nChegou pela publicação #${redes.post} no ${redes.rede}.` : linhas, null);
   audit(null, 'portal_interesse', `${im.codigo} · lead ${leadId}${existente ? ' (já existia)' : ''}${visita ? ' · visita' : ''}`);
