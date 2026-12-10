@@ -451,7 +451,8 @@ ACT['blog-legenda'] = async (el) => {
 let LEAD_AL = { leads: [], dif: 0, vistos: null, t: null, tick: null };
 const PRAZO_MS = 5 * 60000;
 const msDe = (s) => new Date(String(s).replace(' ', 'T')).getTime();
-const mmss = (ms) => { const s = Math.max(0, Math.floor(Math.abs(ms) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// até 1 h: 4:35 · até 1 dia: 2h05min · depois: 3d 4h
+const mmss = (ms) => { const s = Math.max(0, Math.floor(Math.abs(ms) / 1000)); if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`; if (s >= 3600) return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}min`; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 function bip() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 350); } catch {} }
 async function leadAlertaBusca() {
   let r; try { r = await api('GET', '/api/leads/alertas'); } catch { return; }
