@@ -47,6 +47,10 @@
     {
       "path": "/cron/revista-pdf",
       "schedule": "15 8 * * *"
+    },
+    {
+      "path": "/cron/roleta",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

@@ -252,7 +252,7 @@ ACT.sair = async () => { await api('POST', '/api/logout').catch(() => {}); ME = 
 // ---------- moldura ----------
 const MENU = [
   ['Operação', [['#/painel', 'Painel'], ['#/chat', 'Mensagens'], ['#/imoveis', 'Carteira de imóveis'], ['#/imoveis/novo', 'Novo imóvel'], ['#/apartamentos', 'Imóveis da região', 'cond'], ['#/caixa', 'Imóveis da Caixa']]],
-  ['Vendas', [['#/alertas', 'Leads novos (5 min)'], ['#/leads', 'CRM e funil'], ['#/visitas', 'Visitas']]],
+  ['Vendas', [['#/alertas', 'Leads novos (5 min)'], ['#/roleta', 'Roleta de leads'], ['#/leads', 'CRM e funil'], ['#/visitas', 'Visitas'], ['#/whats/conversas', 'Atendimento WhatsApp']]],
   ['Conteúdo', [['#/redes', 'Redes e publicações', 'redes'], ['#/portal', 'Portal de imóveis'], ['#/bairros', 'Páginas de bairros'], ['#/blog', MARCA.blog || MARCA.cliente + ' Blog']]],
     // Robôs e consultas saiu do menu junto com o Fisgar (06/11/2026). A rota #/robos continua
   // existindo e funcionando: isto aqui é só o item de menu. Para voltar, repor a entrada.
@@ -280,6 +280,8 @@ function shell() {
   atualizaBadge();
   if (typeof chatInicia === 'function' && MARCA.mensagens !== false) chatInicia();
   leadAlertaInicia();
+  roletaPulso();
+  if (!window._roletaPulso) window._roletaPulso = setInterval(roletaPulso, 60000);
   if (typeof lgpdConfere === 'function') lgpdConfere(); // aceite dos Termos e da Política (public/lgpd.js)
 }
 // Claro ou escuro: escolha do usuario, nao do sistema operacional. Guardada neste
@@ -333,7 +335,7 @@ function marcaNav(h) {
   $$('#nav a').forEach((a) => {
     const n = a.dataset.nav;
     const pai = { '#/imoveis': '#/imoveis/novo' };
-    const hh = /^#\/whats\//.test(h) ? '#/whats' : h;
+    const hh = (h.startsWith('#/whats/conversas') || /^#\/whats\/\d+/.test(h)) ? '#/whats/conversas' : h;
     const on = hh === n || (pai[n] ? hh.startsWith(n + '/') && hh !== pai[n] : !Object.values(pai).includes(n) && hh.startsWith(n + '/'));
     a.classList.toggle('on', on);
   });
@@ -363,6 +365,7 @@ async function rota() {
     else if (p[0] === 'imoveis' && p[1] && p[2] === 'editar') await telaImovelForm(+p[1]);
     else if (p[0] === 'imoveis' && p[1]) await telaFicha(+p[1], p[2] || 'dados', p[3]);
     else if (p[0] === 'imoveis') await telaImoveis(new URLSearchParams(qs || ''));
+    else if (p[0] === 'roleta') await telaRoleta();
     else if (p[0] === 'leads' && p[1]) await telaLead(+p[1]);
     else if (p[0] === 'leads') await telaLeads(new URLSearchParams(qs || ''));
     else if (p[0] === 'avisos') await telaAvisos();
@@ -476,14 +479,22 @@ function leadAlertaDesenha() {
 function alertasHTML() {
   const agora = Date.now() - LEAD_AL.dif;
   if (!LEAD_AL.leads.length) return '<div class="empty">Nenhum lead esperando o primeiro contato. 👏</div>';
-  return `<div class="list">${LEAD_AL.leads.map((l) => { const passou = agora - msDe(l.criado_em), resta = PRAZO_MS - passou, fora = resta < 0;
-    return `<div class="item lead-al${fora ? ' fora' : ''}" style="flex-wrap:wrap"><div style="flex:1;min-width:200px"><a href="#/leads/${l.id}"><b>${esc(l.nome)}</b></a><div class="muted small">${esc(l.origem || 'sem origem')} · chegou há ${mmss(passou)} · ${esc(l.corretor_nome || 'sem corretor (adm distribui)')}</div></div>
+  return `<div class="list">${LEAD_AL.leads.map((l) => { const passou = agora - msDe(l.desde || l.criado_em), resta = PRAZO_MS - passou, fora = resta < 0;
+    return `<div class="item lead-al${fora ? ' fora' : ''}" style="flex-wrap:wrap"><div style="flex:1;min-width:200px"><a href="#/leads/${l.id}"><b>${esc(l.nome)}</b></a><div class="muted small">${esc(l.origem || 'sem origem')} · chegou há ${mmss(passou)} · ${esc(l.corretor_nome || 'sem corretor (adm distribui)')}${l.roleta_repasse ? ' · repassado pela roleta' : ''}</div></div>
       <span class="pill ${fora ? 'bad' : 'warn'}">${fora ? 'Prazo estourado há ' + mmss(-resta) : 'Faltam ' + mmss(resta) + ' para 5 min'}</span>
       <button type="button" class="btn sm pri" data-act="primeiro-contato" data-id="${l.id}">Registrar primeiro contato</button></div>`; }).join('')}</div>`;
 }
 function leadAlertaInicia() {
   clearInterval(LEAD_AL.t); clearInterval(LEAD_AL.tick);
   leadAlertaBusca(); LEAD_AL.t = setInterval(leadAlertaBusca, 30000); LEAD_AL.tick = setInterval(leadAlertaDesenha, 1000);
+}
+async function roletaPulso() {
+  let on = false; try { on = localStorage.getItem('hh-roleta') === '1'; } catch { return; }
+  if (!on) return;
+  try {
+    const r = await api('POST', '/api/roleta/presenca');
+    if (!r.online) { try { localStorage.removeItem('hh-roleta'); } catch {} }
+  } catch {}
 }
 ACT['primeiro-contato'] = (el) => comBotao(el, async () => { await api('POST', `/api/leads/${el.dataset.id}/primeiro-contato`, {}); toast('Primeiro contato registrado'); await leadAlertaBusca(); if (location.hash.startsWith('#/leads/')) rota(); });
 async function telaAlertas() {
@@ -557,7 +568,7 @@ ACT['cart-loc'] = (el) => comBotao(el, () => cartLocaliza([+el.dataset.id]));
 ACT['cart-loc-todos'] = (el) => comBotao(el, () => cartLocaliza(el.dataset.ids.split(',').map(Number)));
 const imTabela = (l) => `<div class="card tbl"><table><thead><tr><th>Código</th><th>Imóvel</th><th>Bairro</th><th class="num">Valor</th><th>Etapa</th><th>Dono</th><th>Ficha</th><th>Corretor</th></tr></thead><tbody>
   ${l.map((i) => `<tr class="click" data-act="ir" data-href="#/imoveis/${i.id}"><td class="mono"><span class="row" style="gap:8px;flex-wrap:nowrap">${miniFoto(i)}${esc(i.codigo)}</span></td><td><b>${esc(i.tipo)}</b><br><span class="muted">${esc(imSub(i))}${i.quartos ? ' · ' + i.quartos + 'q' : ''}${i.area_util ? ' · ' + Math.round(i.area_util) + ' m²' : ''}</span></td>
-  <td>${esc(i.bairro)}</td><td class="num">${brl(i.valor)}</td><td>${etapaPill(i.etapa)}${semFotoPortal(i)}${i.exclusivo ? ' <span class="pill gold">exclusivo</span>' : ''}<br><span class="muted small">${STATUS[i.status] ? STATUS[i.status][0] : ''}</span></td>
+  <td>${esc(i.bairro)}</td><td class="num">${brl(i.valor)}</td><td>${etapaPill(i.etapa)}${apPill(i)}${semFotoPortal(i)}${i.exclusivo ? ' <span class="pill gold">exclusivo</span>' : ''}<br><span class="muted small">${STATUS[i.status] ? STATUS[i.status][0] : ''}</span></td>
   <td class="small">${i.dono ? `${esc(i.dono.nome)}${i.dono.telefone ? '<br><span class="muted">' + esc(tel(i.dono.telefone)) + '</span>' : ''}` : cartAcoes(i) || '<span class="muted">—</span>'}</td><td>${fichaBarra(i.ficha)}</td><td>${esc(i.corretor_nome)}</td></tr>`).join('')}</tbody></table></div>`;
 // Cards de imóvel com foto, usados em toda parte (lista, painel, lead).
 // o.badge(i): selo sobre a foto · o.extra(i): conteúdo extra no corpo · o.acoes(i): botões abaixo do card · o.mini: cards menores
@@ -566,7 +577,7 @@ const imCards = (l, o = {}) => `<div class="imcards${o.mini ? ' mini' : ''}">${l
   const acoes = o.acoes ? o.acoes(i) : '';
   return `<div class="imcardw${acoes ? ' com-acoes' : ''}"><a class="imcard" href="${o.href ? o.href(i) : '#/imoveis/' + i.id}">
     <div class="imfoto">${fotoCadeia(imFotos(i), `${i.tipo} ${i.codigo}`)}${i.capa && i.n_fotos === 0 ? '<span class="im-int" title="Foto do anúncio de origem: só para a equipe">foto interna</span>' : ''}
-      <span class="imst">${i.etapa ? etapaPill(i.etapa) : stPill(i.status)}${semFotoPortal(i)}${i.exclusivo ? ' <span class="pill gold">exclusivo</span>' : ''}</span>${o.badge ? `<span class="imbadge">${o.badge(i)}</span>` : ''}${i.n_fotos > 1 ? `<span class="imnf">📷 ${i.n_fotos}</span>` : ''}</div>
+      <span class="imst">${i.etapa ? etapaPill(i.etapa) : stPill(i.status)}${apPill(i)}${semFotoPortal(i)}${i.exclusivo ? ' <span class="pill gold">exclusivo</span>' : ''}</span>${o.badge ? `<span class="imbadge">${o.badge(i)}</span>` : ''}${i.n_fotos > 1 ? `<span class="imnf">📷 ${i.n_fotos}</span>` : ''}</div>
     <div class="imcorpo"><div class="row" style="justify-content:space-between;gap:8px"><span class="mono small muted">${esc(i.codigo)}</span><span class="small muted">${esc(i.corretor_nome || '')}</span></div>
       <div class="imtit">${esc(i.tipo)}${imSub(i) ? ' · ' + esc(imSub(i)) : ''}</div>
       <div class="muted small">${esc([i.bairro, i.cidade].filter(Boolean).join(' · '))}</div>
@@ -577,7 +588,8 @@ const imCards = (l, o = {}) => `<div class="imcards${o.mini ? ' mini' : ''}">${l
 let CART_F = {}, CART_PORTAL = null;
 const FINALIDADE = { venda: 'Venda', locacao: 'Locação', venda_locacao: 'Venda e locação' };
 const INATIVOS = ['vendido', 'alugado', 'suspenso'];
-const CART_CAMPOS = ['neg', 'etapa', 'dono', 'ficha', 'exclusivo', 'portal', 'origem', 'corretor', 'status', 'autorizacoes'];
+const CART_CAMPOS = ['neg', 'etapa', 'dono', 'ficha', 'exclusivo', 'portal', 'origem', 'corretor', 'status', 'autorizacoes', 'aprovacao'];
+const apPill = (i) => i.aprovacao === 'pendente' ? ' <span class="pill warn">pendente de aprovação</span>' : i.aprovacao === 'ajuste' ? ' <span class="pill warn">ajuste solicitado</span>' : i.aprovacao === 'reprovado' ? ' <span class="pill bad">reprovado</span>' : '';
 function cartFiltra(l) {
   const f = CART_F;
   return l.filter((i) => {
@@ -597,6 +609,7 @@ function cartFiltra(l) {
     if (f.exclusivo === 'nao' && i.exclusivo) return false;
     if (f.origem && i.origem !== f.origem) return false;
     if (f.corretor && String(i.corretor_id || '') !== f.corretor) return false;
+    if (f.aprovacao === 'pendente' && !['pendente', 'ajuste'].includes(i.aprovacao)) return false;
     if (f.portal && CART_PORTAL) { const no = CART_PORTAL.has(i.codigo); if ((f.portal === 'sim') !== no) return false; }
     return true;
   });
@@ -611,6 +624,7 @@ function cartFiltrosHTML() {
     <select class="inp" data-cart="portal" aria-label="Portal">${opt('portal', [['', 'Portal: todos'], ['sim', 'Com página no portal'], ['nao', 'Sem página no portal']])}</select>
     <select class="inp" data-cart="origem" aria-label="Origem">${opt('origem', [['', 'Origem: todas'], ...ORIGENS])}</select>
     <select class="inp" data-cart="status" aria-label="Status">${opt('status', [['', 'Status: todos'], ['ativos', 'Só ativos'], ['inativos', 'Só inativos'], ...Object.entries(STATUS).map(([k, [l]]) => [k, l])])}</select>
+    <select class="inp" data-cart="aprovacao" aria-label="Aprovação">${opt('aprovacao', [['', 'Aprovação: todas'], ['pendente', 'Pendentes de aprovação']])}</select>
     <select class="inp" data-cart="autorizacoes" aria-label="Autorizações">${opt('autorizacoes', [['', 'Autorizações: todos'], ['1', 'Com autorização ou aguardando']])}</select>
     ${veTudo() ? `<select class="inp" data-cart="corretor" aria-label="Corretor">${opt('corretor', [['', 'Corretor: todos'], ...USUARIOS.map((u) => [String(u.id), u.nome])])}</select>` : ''}
     ${CART_CAMPOS.some((k) => f[k]) ? '<button type="button" class="btn sm" data-act="cart-limpa">Limpar filtros</button>' : ''}`;
@@ -758,7 +772,8 @@ async function telaImovelForm(id) {
       <label class="chk"><input type="checkbox" name="p_nao_contatar" ${p.nao_contatar ? 'checked' : ''}> Não contatar por marketing</label>
     </fieldset>
     <fieldset><legend>Responsável e exclusividade</legend>
-      ${veTudo() ? `<label class="f">Corretor responsável<select name="corretor_id">${opcoesUsuarios(im.corretor_id, 'Escolha')}</select></label><label class="f">Corretor da captação<select name="captador_id">${opcoesUsuarios(im.captador_id, 'Sem captador')}</select></label>` : ''}
+      ${veTudo() ? `<label class="f">Corretor responsável<select name="corretor_id">${opcoesUsuarios(im.corretor_id, 'Escolha')}</select></label><label class="f">Corretor da captação<select name="captador_id">${opcoesUsuarios(im.captador_id, 'Sem captador')}</select></label>` : `<label class="chk"><input type="checkbox" name="sem_captador"> Deixar este imóvel sem captador</label>`}
+      ${veTudo() ? '' : '<p class="muted small" style="margin:0">Para publicar no portal, um administrativo precisa aprovar o anúncio e a descrição.</p>'}
       ${!id || 'chaves_local' in im ? `<label class="f">Local das chaves <span class="muted small">(só adm e corretor do imóvel veem)</span><input name="chaves_local" maxlength="300" value="${v('chaves_local')}" placeholder="Ex.: na imobiliária, quadro 12 · com o porteiro · com o proprietário"></label>` : ''}
       <div class="grid g2"><label class="chk"><input type="checkbox" name="exclusivo" ${im.exclusivo ? 'checked' : ''}> Exclusividade ${esc(MARCA.cliente)}</label><label class="f">Exclusivo até<input type="date" name="exclusivo_ate" value="${v('exclusivo_ate')}"></label></div>
     </fieldset></div>
@@ -787,10 +802,11 @@ FORM.imovel = async (f) => {
   d.detalhes = {}; Object.keys(d).filter((k) => k.startsWith('d_')).forEach((k) => { d.detalhes[k.slice(2)] = d[k]; delete d[k]; });
   d.proprietario = { nome: d.p_nome, cpf: d.p_cpf, telefone: d.p_telefone, email: d.p_email, origem_dado: d.p_origem_dado, nao_contatar: d.p_nao_contatar };
   Object.keys(d).filter((k) => k.startsWith('p_')).forEach((k) => delete d[k]);
-  if (id) { await api('PUT', `/api/imoveis/${id}`, d); toast('Imóvel salvo'); location.hash = `#/imoveis/${id}`; }
+  if (id) { const r = await api('PUT', `/api/imoveis/${id}`, d); toast(r.aprovacao_aviso || 'Imóvel salvo', !!r.aprovacao_aviso); location.hash = `#/imoveis/${id}`; }
   else {
     const r = await api('POST', '/api/imoveis', d);
-    if (r.aviso) toast(r.aviso, true); else toast(`Imóvel ${r.codigo} criado${r.compradores.length ? ` · ${r.compradores.length} comprador(es) combinam` : ''}`);
+    if (r.aprovacao_aviso) toast(r.aprovacao_aviso, true);
+    else if (r.aviso) toast(r.aviso, true); else toast(`Imóvel ${r.codigo} criado${r.compradores.length ? ` · ${r.compradores.length} comprador(es) combinam` : ''}`);
     location.hash = `#/imoveis/${r.id}${r.compradores.length ? '/compradores' : ''}`;
   }
 };
@@ -801,20 +817,99 @@ ACT['im-inativar'] = (el) => modal(`<h2>Inativar imóvel</h2><p class="muted sma
   <div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Inativar</button></div></form>`);
 FORM['im-inativar'] = async (f) => { await api('POST', `/api/imoveis/${f.dataset.id}/inativar`, formJSON(f)); fechaModal(); toast('Imóvel inativado. Ele saiu do portal.'); rota(); };
 ACT['im-reativar'] = (el) => comBotao(el, async () => { if (!confirm('Reativar este imóvel? Ele volta como "Em captação"; publique de novo quando estiver pronto.')) return; await api('POST', `/api/imoveis/${el.dataset.id}/reativar`); toast('Imóvel reativado'); rota(); });
+ACT['im-aprovar'] = (el) => comBotao(el, async () => { await api('POST', `/api/imoveis/${el.dataset.id}/aprovacao`, { acao: 'aprovar' }); toast('Anúncio aprovado. Ele pode entrar no portal.'); rota(); });
+ACT['im-ajuste'] = (el) => modal(`<h2>${el.dataset.acao === 'reprovar' ? 'Reprovar anúncio' : 'Pedir ajuste'}</h2><form data-form="im-ajuste" data-id="${el.dataset.id}" data-acao="${esc(el.dataset.acao)}" class="grid" style="gap:10px"><label class="f">Observação para o corretor<textarea name="obs" required></textarea></label><div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Enviar</button></div></form>`);
+FORM['im-ajuste'] = async (f) => { await api('POST', `/api/imoveis/${f.dataset.id}/aprovacao`, { acao: f.dataset.acao, ...formJSON(f) }); fechaModal(); toast('Registrado'); rota(); };
+
+async function telaRoleta() {
+  const d = await api('GET', '/api/roleta');
+  if (!d.ligado && d.ligada === false) {
+    $('#main').innerHTML = `<h1>Roleta de leads</h1><div class="banner warn">A roleta ainda não está liberada neste banco. Aplique <span class="mono">sql/house-roleta-aprovacao.sql</span> no schema house.</div>`;
+    return;
+  }
+  const online = (d.corretores || []).filter((c) => c.online);
+  $('#main').innerHTML = `<h1>Roleta de leads</h1>
+  <p class="lead">A fila é por ordem e só entra quem está <b>logado na roleta</b>. Se o corretor não registrar o primeiro contato em <b>5 minutos</b>, o lead passa para o próximo. O número oficial é <b>(19) 98375-1535</b>.</p>
+  <div class="row" style="gap:8px;margin-bottom:12px;flex-wrap:wrap">
+    ${ME.perfil === 'corretor' ? `<button type="button" class="btn ${d.eu && d.eu.online ? 'danger' : 'pri'}" data-act="roleta-toggle" data-on="${d.eu && d.eu.online ? '0' : '1'}">${d.eu && d.eu.online ? 'Sair da roleta' : 'Entrar na roleta'}</button>` : ''}
+    <a class="btn" href="#/leads?lembretes=1">Lembretes de 3 dias${d.lembretes ? ` (${d.lembretes})` : ''}</a>
+    ${veTudo() ? `<a class="btn" href="#/leads?arquivados=1">Arquivados${d.arquivados ? ` (${d.arquivados})` : ''}</a>` : ''}
+    <a class="btn" href="#/whats/conversas">Atendimento WhatsApp</a>
+  </div>
+  ${d.sem_corretor ? `<div class="banner warn">${d.sem_corretor} lead(s) na fila sem corretor logado.</div>` : ''}
+  <div class="grid g2">
+    <div class="card"><h3>Quem está na roleta</h3>
+      <p class="muted small">Online agora: <b>${online.length}</b>. ${d.eu && d.eu.online ? 'Você está logado nesta fila.' : 'Você não está recebendo lead da roleta.'}</p>
+      <div class="list">${(d.corretores || []).map((c, i, arr) => `<div class="item"><span class="mono">${c.ordem == null ? '—' : c.ordem + 1}</span><div style="flex:1"><b>${esc(c.nome)}</b></div>${c.online ? '<span class="pill ok">online</span>' : '<span class="pill">offline</span>'}
+        ${veTudo() ? `<button type="button" class="btn sm" data-act="roleta-ordem" data-dir="-1" data-id="${c.id}" ${i === 0 ? 'disabled' : ''}>Subir</button><button type="button" class="btn sm" data-act="roleta-ordem" data-dir="1" data-id="${c.id}" ${i === arr.length - 1 ? 'disabled' : ''}>Descer</button>${c.online ? `<button type="button" class="btn sm danger" data-act="roleta-deslogar" data-id="${c.id}">Deslogar</button>` : ''}` : ''}</div>`).join('') || '<div class="empty">Nenhum corretor ativo.</div>'}</div></div>
+    <div class="card"><h3>Filas por campanha</h3>
+      <p class="muted small">O administrativo escolhe quem participa e em qual ordem. A mensagem do cliente cai na fila cuja palavra combinar (Minha Casa Minha Vida, Médio Padrão, Alto Padrão ou outra).</p>
+      ${(d.campanhas || []).map((c) => `<div style="margin-top:12px"><b>${esc(c.nome)}</b> ${c.padrao ? '<span class="pill info">padrão</span>' : (c.ativa ? '' : '<span class="pill bad">inativa</span>')}
+        <div class="muted small">${esc(c.palavras || (c.padrao ? 'quando nenhuma campanha combina' : 'sem palavras-chave'))}</div>
+        <div class="list">${(c.corretores || []).length ? (c.corretores || []).map((x, n, arr) => `<div class="item"><span class="mono">${n + 1}</span><span style="flex:1">${esc(x.nome)}</span>${veTudo() ? `<button type="button" class="btn sm" data-act="roleta-fila" data-camp="${c.id}" data-dir="-1" data-id="${x.id}" ${n === 0 ? 'disabled' : ''}>Subir</button><button type="button" class="btn sm" data-act="roleta-fila" data-camp="${c.id}" data-dir="1" data-id="${x.id}" ${n === arr.length - 1 ? 'disabled' : ''}>Descer</button>` : ''}</div>`).join('') : '<div class="muted small">Nesta fila, vale quem estiver online na ordem geral.</div>'}</div>
+        ${veTudo() && !c.padrao ? `<button type="button" class="btn sm" data-act="roleta-campanha" data-id="${c.id}">Editar fila</button>` : ''}</div>`).join('')}
+      ${veTudo() ? `<form data-form="roleta-campanha-nova" class="grid" style="gap:8px;margin-top:14px"><h4 style="margin:0">Nova campanha</h4><input class="inp" name="nome" placeholder="Nome da campanha" required><input class="inp" name="palavras" placeholder="Palavras-chave, separadas por vírgula"><button class="btn" type="submit">Cadastrar</button></form>` : ''}</div>
+  </div>`;
+  window._roletaDados = d;
+}
+ACT['roleta-toggle'] = (el) => comBotao(el, async () => {
+  if (el.dataset.on === '1') { await api('POST', '/api/roleta/entrar'); try { localStorage.setItem('hh-roleta', '1'); } catch {} toast('Você entrou na roleta.'); }
+  else { await api('POST', '/api/roleta/sair'); try { localStorage.removeItem('hh-roleta'); } catch {} toast('Você saiu da roleta.'); }
+  rota();
+});
+ACT['roleta-deslogar'] = (el) => comBotao(el, async () => { await api('POST', `/api/roleta/corretores/${el.dataset.id}/deslogar`); toast('Corretor deslogado da roleta.'); rota(); });
+ACT['roleta-ordem'] = (el) => comBotao(el, async () => {
+  const ids = (window._roletaDados.corretores || []).map((c) => c.id);
+  const i = ids.indexOf(+el.dataset.id), j = i + (+el.dataset.dir);
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  const n = ids.slice(); const [x] = n.splice(i, 1); n.splice(j, 0, x);
+  await api('PUT', '/api/roleta/ordem', { ids: n }); rota();
+});
+ACT['roleta-campanha'] = (el) => {
+  const c = (window._roletaDados.campanhas || []).find((x) => x.id === +el.dataset.id);
+  if (!c) return;
+  const escolhidos = new Set((c.corretores || []).map((x) => x.id));
+  const lista = (window._roletaDados.corretores || []).map((u) => `<label class="chk"><input type="checkbox" name="c${u.id}" ${escolhidos.has(u.id) ? 'checked' : ''}> ${esc(u.nome)}</label>`).join('');
+  modal(`<h2>Fila: ${esc(c.nome)}</h2><form data-form="roleta-campanha" data-id="${c.id}" class="grid" style="gap:8px"><label class="f">Nome<input name="nome" value="${esc(c.nome)}" required></label><label class="f">Palavras-chave<input name="palavras" value="${esc(c.palavras || '')}"></label><label class="chk"><input type="checkbox" name="ativa" ${c.ativa ? 'checked' : ''}> Fila ativa</label><div class="small">Marque quem participa. A ordem é a da roleta geral, entre os marcados.</div>${lista}<div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Salvar</button></div></form>`);
+};
+ACT['roleta-fila'] = (el) => comBotao(el, async () => {
+  const c = (window._roletaDados.campanhas || []).find((x) => x.id === +el.dataset.camp);
+  if (!c) return;
+  const ids = c.corretores.map((x) => x.id);
+  const i = ids.indexOf(+el.dataset.id), j = i + (+el.dataset.dir);
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  const n = ids.slice(); const [x] = n.splice(i, 1); n.splice(j, 0, x);
+  await api('PUT', `/api/roleta/campanhas/${c.id}`, { corretores: n }); rota();
+});
+FORM['roleta-campanha-nova'] = async (f) => { await api('POST', '/api/roleta/campanhas', formJSON(f)); toast('Campanha cadastrada'); rota(); };
+FORM['roleta-campanha'] = async (f) => {
+  const d = formJSON(f);
+  const c0 = (window._roletaDados.campanhas || []).find((x) => x.id === +f.dataset.id);
+  const marcados = (window._roletaDados.corretores || []).filter((u) => d['c' + u.id]).map((u) => u.id);
+  const antes = ((c0 && c0.corretores) || []).map((x) => x.id).filter((id) => marcados.includes(id));
+  const corretores = [...antes, ...marcados.filter((id) => !antes.includes(id))];
+  await api('PUT', `/api/roleta/campanhas/${f.dataset.id}`, { nome: d.nome, palavras: d.palavras, ativa: !!d.ativa, corretores });
+  fechaModal(); toast('Fila salva'); rota();
+};
 async function telaFicha(id, aba, sub) {
   const im = await api('GET', `/api/imoveis/${id}`);
-  const ABAS = [['dados', 'Dados'], ['arquivos', 'Arquivos e Drive'], ['compradores', 'Compradores'], ['link', 'Link interno'], ['autorizacao', 'Autorização de venda'], ['contratos', 'Contratos']];
+  if (im.pode_editar === false && aba !== 'dados') aba = 'dados';
+  const ABAS = [['dados', 'Dados'], ['arquivos', 'Arquivos e Drive'], ['compradores', 'Compradores'], ['link', 'Link interno'], ['autorizacao', 'Autorização de venda'], ['contratos', 'Contratos']].filter(([k]) => im.pode_editar !== false || k === 'dados');
   $('#main').innerHTML = `<a class="btn sm" href="#/imoveis">← Imóveis</a>
   <div class="row" style="margin-top:12px;align-items:flex-end"><div style="flex:1;min-width:240px"><h1>${esc(im.tipo)}${im.condominio_nome ? ' · ' + esc(im.condominio_nome) : ''}</h1><div class="eyebrow depois mono">${esc(im.codigo)} ${etapaPill(im.etapa)}</div></div>
-    <select class="inp" style="width:auto" data-status-imovel="${im.id}">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${k === im.status ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${im.pode_editar === false ? `<span class="pill info">${esc(STATUS[im.status] ? STATUS[im.status][0] : im.status)}</span>` : `<select class="inp" style="width:auto" data-status-imovel="${im.id}">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${k === im.status ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
     ${im.condominio_id ? `<a class="btn" href="#/condominios/${im.condominio_id}">Condomínio</a><a class="btn" href="/condominio-3d.html?id=${im.condominio_id}&imovel=${im.id}" target="_blank" rel="noopener">Ver no 3D</a>` : ''}
-    <a class="btn" href="#/imoveis/${im.id}/editar">Editar</a>
-    ${INATIVOS.includes(im.status) ? `<button type="button" class="btn" data-act="im-reativar" data-id="${im.id}">Reativar</button>` : `<button type="button" class="btn" data-act="im-inativar" data-id="${im.id}" title="Tira o imóvel do portal e guarda o motivo">Inativar</button>`}
-    ${im.status === 'publicado' ? `<button type="button" class="btn" data-act="ads-abrir" data-id="${im.id}" title="Monta a campanha de Pesquisa do Google para este imóvel (criada sempre pausada)">Anunciar no Google</button>` : ''}</div>
+    ${im.pode_editar === false ? '' : `<a class="btn" href="#/imoveis/${im.id}/editar">Editar</a>`}
+    ${im.pode_editar === false ? '' : (INATIVOS.includes(im.status) ? `<button type="button" class="btn" data-act="im-reativar" data-id="${im.id}">Reativar</button>` : `<button type="button" class="btn" data-act="im-inativar" data-id="${im.id}" title="Tira o imóvel do portal e guarda o motivo">Inativar</button>`)}
+    ${im.status === 'publicado' && im.pode_editar !== false ? `<button type="button" class="btn" data-act="ads-abrir" data-id="${im.id}" title="Monta a campanha de Pesquisa do Google para este imóvel (criada sempre pausada)">Anunciar no Google</button>` : ''}</div>
   <p class="lead">${esc([im.logradouro, im.numero].filter(Boolean).join(', '))}${im.unidade ? ' · ' + esc(im.unidade) : ''} · ${esc(im.bairro || '')}, ${esc(im.cidade || '')} · <b>${brl(im.valor)}</b> · corretor ${esc(im.corretor_nome || '—')}</p>
   ${INATIVOS.includes(im.status) ? `<div class="banner warn">Imóvel inativo${im.inativo_motivo ? ': <b>' + esc(im.inativo_motivo) + '</b>' : ''}${im.inativo_em ? ' · desde ' + esc(dataBR(im.inativo_em)) : ''}. Não aparece no portal.</div>` : ''}
+  ${im.aprovacao === 'pendente' ? `<div class="banner warn">Pendente de aprovação. O anúncio só entra no portal depois que um administrativo revisar a descrição.</div>` : ''}
+  ${im.aprovacao === 'ajuste' ? `<div class="banner warn">O administrativo pediu ajuste${im.aprovacao_obs ? ': <b>' + esc(im.aprovacao_obs) + '</b>' : ''}. Corrija e salve de novo.</div>` : ''}
+  ${im.aprovacao === 'reprovado' ? `<div class="banner warn">Anúncio reprovado${im.aprovacao_obs ? ': <b>' + esc(im.aprovacao_obs) + '</b>' : ''}.</div>` : ''}
+  ${veTudo() && (im.aprovacao === 'pendente' || im.aprovacao === 'ajuste') ? `<div class="row" style="margin:8px 0;gap:8px"><button type="button" class="btn pri" data-act="im-aprovar" data-id="${im.id}">Aprovar e publicar</button><button type="button" class="btn" data-act="im-ajuste" data-id="${im.id}" data-acao="ajuste">Pedir ajuste</button><button type="button" class="btn danger" data-act="im-ajuste" data-id="${im.id}" data-acao="reprovar">Reprovar</button></div>` : ''}
   <div class="tabs">${ABAS.map(([k, l]) => `<a href="#/imoveis/${im.id}/${k}" class="${aba === k ? 'on' : ''}">${l}</a>`).join('')}</div><div id="aba"></div>`;
-  $('[data-status-imovel]').addEventListener('change', async (e) => { try { await api('PATCH', `/api/imoveis/${im.id}/status`, { status: e.target.value }); toast('Status alterado'); } catch (er) { toast(er.message, true); } });
+  const selSt = $('[data-status-imovel]'); if (selSt) selSt.addEventListener('change', async (e) => { try { const r = await api('PATCH', `/api/imoveis/${im.id}/status`, { status: e.target.value }); toast(r.aprovacao_aviso || 'Status alterado', !!r.aprovacao_aviso); if (r.aprovacao_aviso) rota(); } catch (er) { toast(er.message, true); } });
   await ({ dados: abaDados, arquivos: abaArquivos, compradores: abaCompradores, link: abaLink, autorizacao: abaAutorizacao, contratos: abaContratos }[aba] || abaDados)(im, sub);
 }
 function abaDados(im) {
@@ -829,7 +924,7 @@ function abaDados(im) {
     <div class="grid" style="gap:16px;align-content:start">
     <div class="card"><h3>Valores</h3><dl class="dl"><dt>Negócio</dt><dd>${esc(FINALIDADE[im.finalidade || 'venda'])}</dd>${im.finalidade !== 'locacao' ? `<dt>Venda</dt><dd><b>${brl(im.valor)}</b></dd>` : ''}${im.finalidade && im.finalidade !== 'venda' ? `<dt>Aluguel</dt><dd><b>${brl(im.valor_locacao)}</b>/mês</dd>` : ''}<dt>Valor/m²</dt><dd>${im.valor && im.area_util ? brl(im.valor / im.area_util) : '—'}</dd><dt>Condomínio</dt><dd>${brl(im.valor_condominio)}</dd><dt>IPTU</dt><dd>${brl(im.iptu)}</dd></dl></div>
     <div class="card"><h3>Condomínio</h3><dl class="dl"><dt>Nome</dt><dd>${esc(im.condominio_nome || '—')}</dd><dt>Ano</dt><dd>${esc(im.ano_construcao || '—')}</dd><dt>Lazer</dt><dd>${esc(im.lazer || '—')}</dd><dt>Adm.</dt><dd>${esc(im.administradora || '—')}</dd></dl></div>
-    <div class="card"><h3>Proprietário</h3>${p ? `<dl class="dl"><dt>Nome</dt><dd>${esc(p.nome)}</dd><dt>CPF</dt><dd>${esc(p.cpf || '—')}</dd><dt>Telefone</dt><dd>${esc(tel(p.telefone) || '—')}</dd><dt>E-mail</dt><dd>${esc(p.email || '—')}</dd><dt>Origem</dt><dd>${esc(p.origem_dado)}</dd></dl>${p.nao_contatar ? '<span class="pill bad" style="margin-top:8px">não contatar</span>' : ''}` : `<p class="muted" style="margin:0 0 8px">Não cadastrado. <a href="#/imoveis/${im.id}/editar">Adicionar à mão</a> ou localize pela consulta de proprietários:</p><div class="row" style="gap:8px">${cartAcoes({ ...im, dono: null })}</div>`}
+    <div class="card"><h3>Proprietário</h3>${p ? `<dl class="dl"><dt>Nome</dt><dd>${esc(p.nome)}</dd>${im.dono_completo === false ? '' : `<dt>CPF</dt><dd>${esc(p.cpf || '—')}</dd>`}<dt>Telefone</dt><dd>${esc(tel(p.telefone) || '—')}</dd>${im.dono_completo === false ? '' : `<dt>E-mail</dt><dd>${esc(p.email || '—')}</dd><dt>Origem</dt><dd>${esc(p.origem_dado || '—')}</dd>`}</dl>${im.dono_completo === false ? '<p class="muted small" style="margin:6px 0 0">Nome e telefone ficam visíveis para toda a equipe. CPF, e-mail e chaves só o administrativo e o corretor do imóvel veem.</p>' : ''}${p.nao_contatar ? '<span class="pill bad" style="margin-top:8px">não contatar</span>' : ''}` : `<p class="muted" style="margin:0 0 8px">Não cadastrado. ${im.pode_editar === false ? '' : `<a href="#/imoveis/${im.id}/editar">Adicionar à mão</a> ou localize pela consulta de proprietários:`}</p><div class="row" style="gap:8px">${cartAcoes({ ...im, dono: null })}</div>`}
       <div class="row" style="margin-top:10px">${im.exclusivo ? `<span class="pill gold">Exclusivo${im.exclusivo_ate ? ' até ' + new Date(im.exclusivo_ate + 'T12:00').toLocaleDateString('pt-BR') : ''}</span>` : '<span class="pill warn">Sem exclusividade</span>'}</div></div>
     ${'chaves_local' in im || im.captador_nome ? `<div class="card"><h3>Captação e chaves <span class="pill info">restrito</span></h3><dl class="dl"><dt>Captador</dt><dd>${esc(im.captador_nome || '—')}</dd><dt>Chaves</dt><dd>${esc(im.chaves_local || '—')}</dd></dl><p class="muted small" style="margin:6px 0 0">Só o administrador e o corretor do imóvel veem este quadro.</p></div>` : ''}
     ${im.ficha ? `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Ficha</h3>${fichaBarra(im.ficha)}</div>
@@ -1001,14 +1096,18 @@ FORM.contrato = async (f) => {
 // ---------- CRM ----------
 async function telaLeads(qs = new URLSearchParams()) {
   const aguardando = qs.get('aguardando') === '1';
-  $('#main').innerHTML = `<h1>${aguardando ? 'Leads aguardando resposta' : 'Funil de vendas'}</h1>${aguardando ? '<p class="muted">Última mensagem recebida do cliente, ainda sem resposta. <a href="#/leads">Ver todos</a></p>' : ''}<p class="lead"><span class="so-mouse">Arraste o cartão para mudar a etapa.</span><span class="so-toque">Use "Mover para" no cartão para mudar a etapa; deslize para o lado para ver as outras colunas.</span> ${veTudo() ? 'Você vê os leads de todos os corretores.' : 'Você vê só os seus leads.'}</p>
+  const lembretes = qs.get('lembretes') === '1';
+  const arquivados = qs.get('arquivados') === '1';
+  const titulo = arquivados ? 'Leads arquivados' : lembretes ? 'Lembretes de andamento' : aguardando ? 'Leads aguardando resposta' : 'Funil de vendas';
+  $('#main').innerHTML = `<h1>${titulo}</h1>${aguardando ? '<p class="muted">Última mensagem recebida do cliente, ainda sem resposta. <a href="#/leads">Ver todos</a></p>' : ''}${lembretes ? '<p class="muted">Leads em atendimento sem atualização há 3 dias ou mais. <a href="#/leads">Ver o funil</a></p>' : ''}${arquivados ? '<p class="muted">Mais de 30 dias sem contato. O administrativo pode retrabalhar e redistribuir. <a href="#/leads">Ver o funil</a></p>' : ''}<p class="lead"><span class="so-mouse">Arraste o cartão para mudar a etapa.</span><span class="so-toque">Use "Mover para" no cartão para mudar a etapa; deslize para o lado para ver as outras colunas.</span> ${veTudo() ? 'Você vê os leads de todos os corretores.' : 'Você vê só os seus leads.'}</p>
+  <div class="row" style="gap:8px;margin-bottom:8px"><a class="btn sm ${!lembretes && !arquivados ? 'pri' : ''}" href="#/leads">Funil</a><a class="btn sm ${lembretes ? 'pri' : ''}" href="#/leads?lembretes=1">Lembretes (3 dias)</a>${veTudo() ? `<a class="btn sm ${arquivados ? 'pri' : ''}" href="#/leads?arquivados=1">Arquivados</a>` : ''}</div>
   <div class="row" style="margin-bottom:12px"><input class="inp" id="busca-ld" placeholder="Buscar por nome, telefone ou o que procura" style="flex:1;min-width:200px"><button class="btn pri" data-act="novo-lead">+ Novo lead</button></div><div class="kanban" id="kb"></div>`;
   const carrega = async () => {
-    const leads = await api('GET', '/api/leads?' + new URLSearchParams({ q: $('#busca-ld').value, aguardando: aguardando ? '1' : '' }));
+    const leads = await api('GET', '/api/leads?' + new URLSearchParams({ q: $('#busca-ld').value, aguardando: aguardando ? '1' : '', lembretes: lembretes ? '1' : '', arquivados: arquivados ? '1' : '' }));
     $('#kb').innerHTML = ETAPAS.filter(([k]) => k !== 'visita' || leads.some((x) => x.etapa === 'visita')).map(([k, l]) => { const c = leads.filter((x) => x.etapa === k); return `<div class="col" data-etapa="${k}"><h4>${l}<span class="mono">${c.length}</span></h4>
       ${c.map((x) => `<div class="lc" draggable="true" data-lead="${x.id}"><b>${esc(x.nome)}</b><div class="muted">${esc(x.busca || tel(x.telefone) || '')}</div>
         <div class="row" style="margin-top:6px;gap:6px"><span class="pill ${TEMP[x.temperatura]}">${esc(x.temperatura)}</span>${x.valor_max ? `<span class="small muted">até ${brl(x.valor_max)}</span>` : ''}</div>
-        <div class="muted small" style="margin-top:4px">${esc(x.origem || '')}${veTudo() ? ' · ' + esc(x.corretor_nome || 'sem corretor') : ''}</div>
+        <div class="muted small" style="margin-top:4px">${esc(x.origem || '')}${x.campanha_nome ? ' · ' + esc(x.campanha_nome) : ''}${veTudo() ? ' · ' + esc(x.corretor_nome || 'sem corretor') : ''}${x.lembrete ? ' · <span class="pill warn">atualizar andamento</span>' : ''}</div>
         <label class="lc-mover so-toque"><span>Mover para</span><select data-lead="${x.id}" aria-label="Mover ${esc(x.nome)} para outra etapa">${ETAPAS.map(([k2, l2]) => `<option value="${k2}" ${k2 === k ? 'selected' : ''}>${l2}</option>`).join('')}</select></label></div>`).join('')}</div>`; }).join('');
     $$('.lc-mover').forEach((m) => m.addEventListener('click', (e) => e.stopPropagation()));
     $$('.lc-mover select').forEach((sel) => sel.addEventListener('change', async () => { try { await api('PATCH', `/api/leads/${sel.dataset.lead}/etapa`, { etapa: sel.value }); toast('Etapa alterada'); carrega(); } catch (er) { toast(er.message, true); } }));
@@ -1046,30 +1145,43 @@ async function telaLead(id) {
   $('#main').innerHTML = `<a class="btn sm" href="#/leads">← Funil</a>
   <div class="row" style="margin-top:12px"><div style="flex:1"><h1>${esc(l.nome)}</h1><div class="eyebrow depois">Lead · ${esc(l.origem || 'sem origem')}</div></div>
     ${'primeiro_contato_em' in l && !l.primeiro_contato_em ? `<button type="button" class="btn" data-act="primeiro-contato" data-id="${l.id}">Registrar primeiro contato</button>` : ''}
-    ${l.telefone ? `<a class="btn pri" href="#/whats/${l.id}">Abrir conversa</a>` : ''}</div>
+    ${l.telefone ? `<a class="btn pri" href="#/whats/${l.id}">Abrir conversa</a>` : ''}
+    ${l.whatsapp && l.whatsapp.link && l.whatsapp.modo !== 'oficial' ? `<a class="btn" href="${esc(l.whatsapp.link)}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : ''}</div>
   ${'primeiro_contato_em' in l ? (l.primeiro_contato_em ? `<p class="muted small" style="margin:4px 0 0">Primeiro contato: ${esc(dataBR(l.primeiro_contato_em))}</p>` : `<div class="banner warn" style="margin-top:8px">Lead sem primeiro contato registrado. Meta: falar com o cliente em até 5 minutos da chegada.</div>`) : ''}
-  <p class="lead">${esc(tel(l.telefone))}${l.email ? ' · ' + esc(l.email) : ''} · corretor ${esc(l.corretor_nome || '—')} ${l.nao_contatar ? '<span class="pill bad">não contatar</span>' : ''}</p>
+  ${l.lembrete ? `<div class="banner warn">Sem atualização de andamento há 3 dias ou mais. Registre o que aconteceu com este cliente.</div>` : ''}
+  ${l.arquivado_em ? `<div class="banner warn">Arquivado em ${esc(dataBR(l.arquivado_em))} por falta de contato. ${veTudo() ? 'Você pode retrabalhar e redistribuir.' : ''}</div>` : ''}
+  <p class="lead">${esc(tel(l.telefone))}${l.email ? ' · ' + esc(l.email) : ''} · corretor ${esc(l.corretor_nome || '—')}${l.campanha_nome ? ' · fila ' + esc(l.campanha_nome) : ''} ${l.nao_contatar ? '<span class="pill bad">não contatar</span>' : ''}</p>
   <div class="grid g2"><form class="card grid" data-form="lead" data-id="${l.id}" style="gap:12px;align-content:start"><h3>Dados e perfil de busca</h3>${camposLead(l)}<div><button class="btn pri" type="submit">Salvar</button></div></form>
   <div class="grid" style="gap:16px;align-content:start">
     <div class="card"><h3>Imóveis que combinam</h3>${l.imoveis.length ? `${imCards(l.imoveis, { mini: true, badge: (i) => `<span class="pill ok">${i.score}% combina</span>`, extra: (i) => `<div class="muted small" style="margin-top:4px">${esc(i.motivos.join(' · '))}</div>`, acoes: (i) => `<button class="btn sm" data-act="enviar-link" data-imovel="${i.id}" data-lead="${l.id}">Enviar link</button>` })}` : '<div class="empty">Preencha verba, quartos ou tipo para ver o match.</div>'}</div>
     <form class="card grid" data-form="visita" data-lead="${l.id}" style="gap:10px"><h3>Agendar visita</h3><div class="grid g2"><label class="f">Imóvel<select name="imovel_id" required>${(l.imoveis.length ? l.imoveis : imoveis).map((i) => `<option value="${i.id}">${esc(i.codigo)} · ${esc(i.condominio || i.condominio_nome || i.tipo)}</option>`).join('')}</select></label>
       <label class="f">Data e hora<input type="datetime-local" name="data_hora" required></label></div><div><button class="btn" type="submit">Agendar</button></div>
       ${l.visitas.length ? `<div class="list">${l.visitas.map((v) => `<div class="small"><span class="mono">${dataBR(v.data_hora)}</span> · ${esc(v.codigo)} · <span class="pill ${v.status === 'realizada' ? 'ok' : v.status === 'cancelada' ? 'bad' : 'info'}">${esc(v.status)}</span>${v.avaliacao ? ' · ' + esc(v.avaliacao) : ''}</div>`).join('')}</div>` : ''}</form>
+    <div class="card"><h3>Andamento do atendimento</h3>
+      <p class="muted small" style="margin:0 0 8px">Cada nota fica com data, hora e autor. Sem atualização por 3 dias, o lead entra no lembrete. Sem contato por 30 dias, vai para Arquivados.</p>
+      <form data-form="andamento" data-id="${l.id}" class="grid" style="gap:8px;margin-bottom:10px"><textarea class="inp" name="texto" rows="3" placeholder="O que aconteceu neste atendimento?" required></textarea><div><button class="btn pri" type="submit">Registrar andamento</button></div></form>
+      <div class="timeline">${(l.andamentos || []).map((i) => `<div><span class="when">${dataBR(i.criado_em)} · ${esc(i.autor || 'Sistema')}</span><br>${esc(i.texto)}</div>`).join('') || '<span class="muted small">Nenhum andamento ainda.</span>'}</div>
+      ${veTudo() && l.arquivado_em ? `<form data-form="retrabalhar" data-id="${l.id}" class="grid" style="gap:8px;margin-top:12px"><h4 style="margin:0">Retrabalhar</h4><label class="f">Enviar para o corretor<select name="corretor_id">${opcoesUsuarios('', 'Devolver para a roleta')}</select></label><div><button class="btn" type="submit">Redistribuir</button></div></form>` : ''}</div>
     <div class="card"><h3>Histórico</h3><form data-form="nota" data-id="${l.id}" class="copybox" style="margin-bottom:10px"><input class="inp" name="texto" placeholder="Anotar ligação, conversa, objeção…" required><button class="btn" type="submit">Anotar</button></form>
       <div class="timeline">${l.interacoes.map((i) => `<div><span class="when">${dataBR(i.criado_em)} · ${esc(i.autor || 'Sistema')}</span><br>${esc(i.texto)}</div>`).join('') || '<span class="muted small">Sem registros.</span>'}</div></div>
   </div></div>`;
 }
 FORM.lead = async (f) => { await api('PUT', `/api/leads/${f.dataset.id}`, formJSON(f)); toast('Lead salvo'); rota(); };
 FORM.nota = async (f) => { await api('POST', `/api/leads/${f.dataset.id}/nota`, formJSON(f)); rota(); };
+FORM.andamento = async (f) => { await api('POST', `/api/leads/${f.dataset.id}/andamento`, formJSON(f)); toast('Andamento registrado'); rota(); };
+FORM.retrabalhar = async (f) => { const d = formJSON(f); await api('POST', `/api/leads/${f.dataset.id}/retrabalhar`, d.corretor_id ? { corretor_id: d.corretor_id } : {}); toast('Lead redistribuído'); rota(); };
 FORM.visita = async (f) => { await api('POST', '/api/visitas', { ...formJSON(f), lead_id: f.dataset.lead }); toast('Visita agendada'); rota(); };
 ACT['enviar-link'] = (el) => comBotao(el, async () => { const r = await api('POST', `/api/imoveis/${el.dataset.imovel}/links`, { lead_id: el.dataset.lead, dias: 7 }); await copiar(r.url); toast('Link de 7 dias copiado. Cole na conversa com o cliente.'); });
 
 // ---------- WhatsApp ----------
 async function telaWhats(leadId) {
-  const d = await api('GET', '/api/whats');
-  $('#main').innerHTML = `<a class="muted small" href="#/whats">← Escritório virtual</a><h1>Conversas do CRM</h1>
-  <p class="lead">Todas as conversas com clientes, de todos os agentes e da API oficial. Respostas sugeridas pelos agentes do escritório aparecem aqui para aprovar.</p>
-  ${d.modo === 'simulado' ? `<div class="banner warn"><b>Modo simulado:</b> a API oficial do WhatsApp ainda não foi configurada. Use “Simular mensagem recebida” para testar o fluxo; nada é enviado de verdade.</div>` : ''}
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  const d = await api('GET', '/api/whats?' + new URLSearchParams({ corretor_id: qs.get('corretor') || '', situacao: qs.get('situacao') || '' }));
+  window._waTeste = !!(d.teste || d.modo === 'simulado');
+  $('#main').innerHTML = `<a class="muted small" href="#/whats">← Escritório virtual</a><h1>Atendimento WhatsApp</h1>
+  <p class="lead">Caixa de entrada do número oficial <b>${esc(d.numero || '(19) 98375-1535')}</b>. Vários corretores atendem por este único número. ${veTudo() ? 'Você acompanha todas as conversas.' : 'Você vê as conversas dos seus leads.'}</p>
+  ${d.modo === 'simulado' || d.teste ? `<div class="banner warn"><b>Modo de teste.</b> A API oficial da Meta ainda não está configurada (variáveis ${esc((d.variaveis || []).join(', '))}). Enquanto isso, chame o cliente no WhatsApp pelo botão e registre o andamento no painel. Nada é enviado pelo número oficial até a integração ser ativada.</div>` : `<div class="banner">Integração oficial ativa. As respostas saem pelo número <b>${esc(d.numero || '')}</b>.</div>`}
+  ${veTudo() ? `<div class="row" style="gap:8px;margin:8px 0"><select class="inp" id="wa-corretor" style="width:auto"><option value="">Todos os corretores</option>${USUARIOS.filter((u) => u.perfil === 'corretor').map((u) => `<option value="${u.id}">${esc(u.nome)}</option>`).join('')}</select><select class="inp" id="wa-sit" style="width:auto"><option value="">Todas</option><option value="aguardando">Aguardando resposta</option><option value="atendendo">Em atendimento</option></select><button type="button" class="btn" data-act="wa-filtrar">Filtrar</button></div>` : ''}
   <div class="grid g12"><div class="grid" style="gap:12px;align-content:start">
     ${d.modo === 'simulado' ? `<form class="card grid" data-form="simular" style="gap:8px"><h3>Simular mensagem recebida</h3><div class="grid g2"><input class="inp" name="telefone" placeholder="(19) 99999-0000" required><input class="inp" name="nome" placeholder="Nome do cliente"></div><input class="inp" name="texto" placeholder="Oi, vi o apartamento…" required><button class="btn" type="submit">Receber</button></form>` : ''}
     <div class="card list" id="conversas">${d.conversas.length ? d.conversas.map((c) => `<div class="item click ${c.id === leadId ? 'sel' : ''}" data-act="ir" data-href="#/whats/${c.id}"><div style="flex:1;min-width:0"><div class="t">${esc(c.nome)}</div>
@@ -1089,7 +1201,8 @@ async function carregaConversa(leadId, silencioso) {
   if (silencioso && box.dataset.sig === assinatura) return;
   const rascunho = $('#wmsg') ? $('#wmsg').value : '';
   box.dataset.sig = assinatura;
-  box.innerHTML = `<div class="row"><b>${esc(d.lead.nome)}</b><span class="muted small">${esc(tel(d.lead.telefone))}</span><span class="sp"></span><a class="btn sm" href="#/leads/${d.lead.id}">Ficha do lead</a></div>
+  const zap = d.lead.telefone ? `https://wa.me/${String(d.lead.telefone).replace(/\D/g, '')}` : '';
+  box.innerHTML = `<div class="row"><b>${esc(d.lead.nome)}</b><span class="muted small">${esc(tel(d.lead.telefone))}</span><span class="sp"></span>${window._waTeste && zap ? `<a class="btn sm pri" href="${esc(zap)}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : ''}<a class="btn sm" href="#/leads/${d.lead.id}">Ficha do lead</a></div>
     <div class="chat" id="chat" style="margin-top:10px">${msgs.map((m) => `<div class="msg ${m.direcao}">${esc(m.texto)}<small>${esc(m.autor || '')} · ${dataBR(m.criado_em)}${m.direcao === 'saida' ? ' · ' + esc(m.status || '') : ''}</small></div>`).join('') || '<span class="muted small">Sem mensagens.</span>'}</div>
     ${d.lead.nao_contatar ? '<div class="banner warn" style="margin-top:10px">Este cliente pediu para não receber mensagens.</div>' : `
     ${sug ? `<div class="sug" style="margin-top:10px"><span class="small"><b>Sugestão ${esc(autorDaIA(sug.autor) ? 'da IA' : 'de ' + sug.autor)}</b> · confira antes de enviar</span><textarea class="inp" id="sugtxt" rows="3">${esc(sug.texto)}</textarea>
@@ -1103,6 +1216,7 @@ FORM.enviar = async (f) => { await api('POST', `/api/whats/${f.dataset.id}/envia
 FORM.simular = async (f) => { const r = await api('POST', '/api/whats/simular', formJSON(f)); toast('Mensagem recebida. A IA pode levar alguns segundos para sugerir.'); navega(`#/whats/${r.lead_id}`); };
 ACT.aprovar = (el) => comBotao(el, async () => { await api('POST', `/api/whats/${el.dataset.id}/enviar`, { texto: $('#sugtxt').value, da_ia: true }); await carregaConversa(+el.dataset.id); atualizaBadge(); });
 ACT.sugerir = (el) => comBotao(el, async () => { await api('POST', `/api/whats/${el.dataset.id}/sugerir`); await carregaConversa(+el.dataset.id); });
+ACT['wa-filtrar'] = () => { const c = $('#wa-corretor'), s = $('#wa-sit'); location.hash = '#/whats/conversas?' + new URLSearchParams({ corretor: c ? c.value : '', situacao: s ? s.value : '' }); };
 
 // ---------- visitas ----------
 let VIS_LEADS = [], VIS_IMS = [];
@@ -1150,7 +1264,7 @@ async function telaConfig(qs) {
       : dv.configurado ? `<p class="small">Clique para entrar com a conta Google da ${esc(MARCA.cliente)} e autorizar o sistema a criar as pastas dos imóveis.</p>${adm ? '<button class="btn pri sm" data-act="drive-conectar">Conectar Google Drive</button>' : '<p class="muted small">Peça ao administrativo.</p>'}`
       : `<p class="small">Falta configurar o acesso do Google no arquivo <span class="mono">.env</span> (GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET). O passo a passo está no arquivo <b>COMO-CONFIGURAR.txt</b>.</p><p class="small">URI de redirecionamento para cadastrar no Google:<br><span class="mono">${esc(dv.redirect)}</span></p>`}</div>
     <div class="card"><div class="row"><h3 style="margin:0">WhatsApp</h3><span class="sp"></span>${ig.whatsapp.modo === 'oficial' ? '<span class="pill ok">API oficial</span>' : '<span class="pill warn">simulado</span>'}</div>
-      <p class="small">${ig.whatsapp.modo === 'oficial' ? `Webhook: <span class="mono">${esc(ig.whatsapp.webhook)}</span><br>Assinatura da Meta: ${ig.whatsapp.segredo ? '<b>verificada</b>' : '<b style="color:var(--bad)">falta WA_APP_SECRET — webhooks recusados</b>'}` : 'Sem as credenciais da Cloud API no .env, o sistema funciona em modo de teste. O passo a passo está no COMO-CONFIGURAR.txt.'}</p></div>
+      <p class="small">${ig.whatsapp.modo === 'oficial' ? `Número oficial: <b>${esc(ig.whatsapp.numero || '')}</b><br>Webhook: <span class="mono">${esc(ig.whatsapp.webhook)}</span><br>Assinatura da Meta: ${ig.whatsapp.segredo ? '<b>verificada</b>' : '<b style="color:var(--bad)">falta WHATSAPP_APP_SECRET — webhooks recusados</b>'}` : `Modo de teste. Número oficial da HOUSE: <b>${esc(ig.whatsapp.numero || '(19) 98375-1535')}</b>. Sem WHATSAPP_ACCESS_TOKEN e WHATSAPP_PHONE_NUMBER_ID a equipe chama o cliente pelo botão e registra o andamento no painel.`}</p></div>
     <div class="card"><div class="row"><h3 style="margin:0">IA local (Ollama)</h3><span class="sp"></span>${ig.ia.ok ? (ig.ia.instalado ? '<span class="pill ok">pronta</span>' : '<span class="pill warn">modelo faltando</span>') : '<span class="pill bad">desligada</span>'}</div>
       <p class="small">Modelo: <span class="mono">${esc(ig.ia.modelo)}</span><br>Modo: <b>${esc({ desligado: 'desligada', sugerir: 'sugere e o corretor aprova', automatico: 'responde sozinha' }[ig.ia.modo] || ig.ia.modo)}</b>
       ${ig.ia.ok && !ig.ia.instalado ? `<br>Rode no PowerShell: <span class="mono">ollama pull ${esc(ig.ia.modelo)}</span>` : ''}${!ig.ia.ok ? '<br>Abra o Ollama no PC para ativar as sugestões.' : ''}</p></div>
@@ -1171,13 +1285,22 @@ ACT['drive-sair'] = (el) => comBotao(el, async () => { if (!confirm('Desconectar
 ACT['drive-pendentes'] = (el) => comBotao(el, async () => { const r = await api('POST', '/api/drive/enviar-pendentes'); toast(`${r.enviados} enviado(s)${r.pendentes ? ', ' + r.pendentes + ' com erro' : ''}`, !!r.pendentes); rota(); });
 ACT['novo-usuario'] = () => modal(`<h2>Novo usuário</h2><form data-form="novo-usuario" class="grid" style="gap:12px"><label class="f">Nome<input name="nome" required></label>
   <div class="grid g2"><label class="f">E-mail (login)<input name="email" type="email" required></label><label class="f">Telefone<input name="telefone" inputmode="tel"></label></div>
-  <div class="grid g2"><label class="f">Perfil<select name="perfil"><option value="corretor">Corretor (vê só os seus)</option><option value="gestor">Gestor (vê tudo)</option><option value="adm">Administrativo (vê tudo e gerencia usuários)</option></select></label>
+  <div class="grid g2"><label class="f">Perfil<select name="perfil"><option value="corretor">Corretor (vê a carteira e os próprios leads)</option><option value="gestor">Gestor (vê tudo)</option><option value="adm">Administrativo (vê tudo e gerencia usuários)</option></select></label>
   <label class="f">Senha inicial<input name="senha" required minlength="8" value="${'Casa' + Math.random().toString().slice(2, 8)}"></label></div>
   <p class="muted small" style="margin:0">Passe a senha ao corretor e peça para trocar no primeiro acesso.</p><div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Criar</button></div></form>`);
 FORM['novo-usuario'] = async (f) => { await api('POST', '/api/usuarios', formJSON(f)); fechaModal(); await carregaBase(); toast('Usuário criado'); rota(); };
 ACT['reset-senha'] = (el) => modal(`<h2>Nova senha</h2><form data-form="reset-senha" data-id="${el.dataset.id}" class="grid" style="gap:12px"><label class="f">Nova senha<input name="senha" required minlength="8" value="${'Casa' + Math.random().toString().slice(2, 8)}"></label><p class="muted small" style="margin:0">A pessoa será desconectada e entra com a nova senha.</p><div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Salvar</button></div></form>`);
 FORM['reset-senha'] = async (f) => { await api('PATCH', `/api/usuarios/${f.dataset.id}`, formJSON(f)); fechaModal(); toast('Senha alterada'); };
-ACT.ativo = (el) => comBotao(el, async () => { await api('PATCH', `/api/usuarios/${el.dataset.id}`, { ativo: +el.dataset.v }); await carregaBase(); rota(); });
+ACT.ativo = (el) => {
+  if (el.dataset.v === '1') return comBotao(el, async () => { await api('PATCH', `/api/usuarios/${el.dataset.id}`, { ativo: 1 }); await carregaBase(); rota(); });
+  const outros = USUARIOS.filter((u) => String(u.id) !== el.dataset.id);
+  modal(`<h2>Desativar corretor</h2><p class="muted small">O que fazer com os imóveis em que esta pessoa é captadora ou responsável?</p><form data-form="desativar-usuario" data-id="${el.dataset.id}" class="grid" style="gap:10px"><label class="chk"><input type="radio" name="imoveis" value="sem_captador" checked> Deixar os imóveis sem captador</label><label class="chk"><input type="radio" name="imoveis" value="transferir"> Transferir para outro corretor</label><label class="f">Corretor<select name="transferir_para">${outros.map((u) => `<option value="${u.id}">${esc(u.nome)}</option>`).join('') || '<option value="">Nenhum outro</option>'}</select></label><div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Desativar</button></div></form>`);
+};
+FORM['desativar-usuario'] = async (f) => {
+  const d = formJSON(f);
+  await api('PATCH', `/api/usuarios/${f.dataset.id}`, { ativo: 0, imoveis: d.imoveis, transferir_para: d.transferir_para });
+  fechaModal(); await carregaBase(); toast('Usuário desativado'); rota();
+};
 FORM['meu-telefone'] = async (f) => { await api('POST', '/api/me/telefone', formJSON(f)); ME = await api('GET', '/api/me'); toast('WhatsApp salvo'); };
 FORM['minha-senha'] = async (f) => { await api('POST', '/api/me/senha', formJSON(f)); f.reset(); toast('Senha trocada'); };
 

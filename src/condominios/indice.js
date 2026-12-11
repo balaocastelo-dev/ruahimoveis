@@ -57,7 +57,7 @@ function ligar(noAr, conds) {
     if (!grade.has(k)) grade.set(k, []);
     grade.get(k).push({ c, nu });
   }
-  const pontos = new Map(all("SELECT id, lat, lon FROM imoveis WHERE status='publicado' AND lat IS NOT NULL AND lon IS NOT NULL").map((r) => [Number(r.id), r]));
+  const pontos = new Map(all(`SELECT id, lat, lon FROM imoveis WHERE ${require('../portal/publicado').where('imoveis')} AND lat IS NOT NULL AND lon IS NOT NULL`).map((r) => [Number(r.id), r]));
   const porCond = new Map();
   for (const x of noAr) {
     const im = x.imovel;

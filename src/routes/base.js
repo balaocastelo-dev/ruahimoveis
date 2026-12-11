@@ -2,7 +2,8 @@
 const express = require('express');
 const A = require('../auth');
 const { one, all, run, audit } = require('../db');
-const { falha, txt } = require('../util');
+const { falha, txt, temColuna } = require('../util');
+const roleta = require('../services/roleta');
 const drive = require('../services/drive');
 const wa = require('../services/whatsapp');
 const ia = require('../services/ia');
@@ -76,6 +77,7 @@ r.patch('/usuarios/:id', A.exigePerfil('adm'), (req, res) => {
   if (u.id === req.usuario.id && (b.ativo === 0 || (b.perfil && b.perfil !== 'adm'))) falha(400, 'Você não pode desativar ou rebaixar o próprio acesso.');
   if (b.perfil && !['adm', 'gestor', 'corretor'].includes(b.perfil)) falha(400, 'Perfil inválido.');
   if (b.senha && !A.senhaValida(b.senha)) falha(400, 'A senha precisa ter 8 caracteres ou mais, com letras e números.');
+  if (b.ativo === 0 || b.ativo === '0' || b.ativo === false) destinoImoveis(u, b);
   run('UPDATE usuarios SET nome=coalesce(?,nome), telefone=coalesce(?,telefone), perfil=coalesce(?,perfil), ativo=coalesce(?,ativo) WHERE id=?',
     txt(b.nome, 100), txt(b.telefone, 30), b.perfil || null, b.ativo === undefined ? null : (b.ativo ? 1 : 0), u.id);
   if (b.senha) run('UPDATE usuarios SET senha_hash=? WHERE id=?', A.hashSenha(b.senha), u.id);
@@ -83,6 +85,25 @@ r.patch('/usuarios/:id', A.exigePerfil('adm'), (req, res) => {
   audit(req.usuario.id, 'usuario_alterado', u.email);
   res.json({ ok: true });
 });
+
+// Ao desativar: os imóveis dele ficam sem captador ou passam para outro corretor.
+function destinoImoveis(u, b) {
+  if (roleta.ligada()) roleta.sair(u.id);
+  if (!temColuna('imoveis', 'captador_id')) return;
+  const n = one('SELECT count(*) n FROM imoveis WHERE corretor_id=? OR captador_id=?', u.id, u.id).n;
+  if (!n) return;
+  if (b.imoveis !== 'sem_captador' && b.imoveis !== 'transferir') falha(400, 'Este corretor tem imóveis. Escolha deixar sem captador ou transferir para outro corretor.');
+  if (b.imoveis === 'sem_captador') {
+    run('UPDATE imoveis SET captador_id=NULL WHERE captador_id=?', u.id);
+    run('UPDATE imoveis SET corretor_id=NULL WHERE corretor_id=?', u.id);
+    return;
+  }
+  const dest = parseInt(b.transferir_para, 10);
+  const d = dest && one('SELECT id, ativo FROM usuarios WHERE id=?', dest);
+  if (!d || !d.ativo || d.id === u.id) falha(400, 'Escolha outro corretor ativo para receber os imóveis.');
+  run('UPDATE imoveis SET captador_id=? WHERE captador_id=?', d.id, u.id);
+  run('UPDATE imoveis SET corretor_id=? WHERE corretor_id=?', d.id, u.id);
+}
 
 // ---- painel ----
 r.get('/painel', (req, res) => {
@@ -116,7 +137,7 @@ r.get('/integracoes', async (req, res) => {
   if (req.usuario.perfil === 'adm') {
     try { gestor_plataforma = await require('../api-ia').ehGestorPlataforma(req); } catch { gestor_plataforma = false; }
   }
-  res.json({ drive: drive.status(), whatsapp: { modo: wa.modo(), webhook: (cfg.PUBLIC_URL || cfg.BASE_URL) + '/webhook/whatsapp', segredo: !!cfg.WA_APP_SECRET, verify: !!cfg.WA_VERIFY_TOKEN },
+  res.json({ drive: drive.status(), whatsapp: { modo: wa.modo(), numero: wa.numeroExibicao(), numero_oficial: wa.numeroOficial(), teste: wa.modo() !== 'oficial', variaveis: ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET'], webhook: (cfg.PUBLIC_URL || cfg.BASE_URL) + '/webhook/whatsapp', segredo: !!cfg.WA_APP_SECRET, verify: !!cfg.WA_VERIFY_TOKEN },
     ia: { ...(await ia.disponivel()), modo: cfg.IA_MODO, modelo: cfg.OLLAMA_MODEL }, public_url: cfg.PUBLIC_URL || null, gestor_plataforma });
 });
 

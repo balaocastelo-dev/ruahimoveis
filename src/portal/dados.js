@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const cfg = require('../config');
 const { one, all } = require('../db');
 const { filtroTipoSql } = require('../catalogo-publico');
+const { where: publicado } = require('./publicado');
 
 // origem entrou no SELECT em 08/11 (0efc1ea) antes da coluna existir nos tenants.
 // Postgres devolve 42703 e a página inteira caía. Se a coluna (ou finalidade /
@@ -79,11 +80,11 @@ function montar(i, fotos) {
 function imoveisAVenda() {
   const f = filtroTipoSql('i.tipo');
   const linhas = ler(all, `SELECT ${CAMPOS} FROM imoveis i LEFT JOIN condominios c ON c.id=i.condominio_id LEFT JOIN usuarios u ON u.id=i.corretor_id
-    WHERE i.status='publicado'${f.sql} ORDER BY i.id DESC`, f.params);
+    WHERE ${publicado('i')}${f.sql} ORDER BY i.id DESC`, f.params);
   if (!linhas.length) return [];
   const fotos = new Map();
   for (const f of all(`SELECT f.id, f.imovel_id FROM arquivos f JOIN imoveis i ON i.id=f.imovel_id
-      WHERE i.status='publicado' AND f.categoria='Fotos' AND f.mime LIKE 'image/%' ORDER BY f.imovel_id, f.id`)) {
+      WHERE ${publicado('i')} AND f.categoria='Fotos' AND f.mime LIKE 'image/%' ORDER BY f.imovel_id, f.id`)) {
     if (!fotos.has(f.imovel_id)) fotos.set(f.imovel_id, []);
     fotos.get(f.imovel_id).push(f.id);
   }
@@ -93,7 +94,7 @@ function imoveisAVenda() {
 /** Publicados sem nenhuma foto própria (só fotos internas ou nenhuma): ficam fora do portal; a tela Portal mostra por quê. */
 function publicadosSemFoto() {
   const f = filtroTipoSql('i.tipo');
-  return all(`SELECT i.codigo, i.tipo, i.bairro, i.cidade FROM imoveis i WHERE i.status='publicado'
+  return all(`SELECT i.codigo, i.tipo, i.bairro, i.cidade FROM imoveis i WHERE ${publicado('i')}
     AND NOT EXISTS (SELECT 1 FROM arquivos f WHERE f.imovel_id=i.id AND f.categoria='Fotos' AND f.mime LIKE 'image/%')${f.sql} ORDER BY i.id DESC`, ...f.params);
 }
 
@@ -101,7 +102,7 @@ function publicadosSemFoto() {
 function imovelAVenda(codigo) {
   const f = filtroTipoSql('i.tipo');
   const i = ler(one, `SELECT ${CAMPOS} FROM imoveis i LEFT JOIN condominios c ON c.id=i.condominio_id LEFT JOIN usuarios u ON u.id=i.corretor_id
-    WHERE i.codigo=? AND i.status='publicado'${f.sql}`, [String(codigo), ...f.params]);
+    WHERE i.codigo=? AND ${publicado('i')}${f.sql}`, [String(codigo), ...f.params]);
   if (!i) return null;
   const fotos = all("SELECT id FROM arquivos WHERE imovel_id=? AND categoria='Fotos' AND mime LIKE 'image/%' ORDER BY id", i.id).map((f) => f.id);
   return fotos.length ? montar(i, fotos) : null;
@@ -111,7 +112,7 @@ function imovelAVenda(codigo) {
 function fotoPublica(id) {
   const f = filtroTipoSql('i.tipo');
   return one(`SELECT f.* FROM arquivos f JOIN imoveis i ON i.id=f.imovel_id
-    WHERE f.id=? AND i.status='publicado' AND f.categoria='Fotos' AND f.mime LIKE 'image/%'${f.sql}`, Number(id), ...f.params) || null;
+    WHERE f.id=? AND ${publicado('i')} AND f.categoria='Fotos' AND f.mime LIKE 'image/%'${f.sql}`, Number(id), ...f.params) || null;
 }
 
 /** O que a régua precisa da ficha. */

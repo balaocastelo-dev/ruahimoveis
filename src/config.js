@@ -50,11 +50,12 @@ module.exports = {
   DRIVE_ROOT_FOLDER_ID: env('DRIVE_ROOT_FOLDER_ID'), // opcional: ID de uma pasta ou Drive compartilhado
   DRIVE_ROOT_NAME: env('DRIVE_ROOT_NAME', `${CLIENTE_NOME} Imóveis`),
 
-  // WhatsApp Cloud API (oficial)
-  WA_TOKEN: env('WA_TOKEN'),
-  WA_PHONE_ID: env('WA_PHONE_ID'),
-  WA_VERIFY_TOKEN: env('WA_VERIFY_TOKEN'),
-  WA_APP_SECRET: env('WA_APP_SECRET'),
+  // WhatsApp Cloud API (oficial). Os nomes WHATSAPP_* são os documentados;
+  // WA_* continua valendo para instalações que já usavam o nome antigo.
+  WA_TOKEN: env('WHATSAPP_ACCESS_TOKEN') || env('WA_TOKEN'),
+  WA_PHONE_ID: env('WHATSAPP_PHONE_NUMBER_ID') || env('WA_PHONE_ID'),
+  WA_VERIFY_TOKEN: env('WHATSAPP_VERIFY_TOKEN') || env('WA_VERIFY_TOKEN'),
+  WA_APP_SECRET: env('WHATSAPP_APP_SECRET') || env('WA_APP_SECRET'),
   // Número de WhatsApp da imobiliária impresso no QR code das cartas (com DDD). Vazio = usa o celular do corretor.
   WHATSAPP_CLIENTE: env('WHATSAPP_CLIENTE'),
   CUSTO_MATRICULA: parseFloat(env('CUSTO_MATRICULA', '0')) || 0,

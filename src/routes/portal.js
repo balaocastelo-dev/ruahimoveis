@@ -311,6 +311,8 @@ api.post('/interesse', async (req, res) => {
       VALUES(?,?,?,?,?,?,?,?,?,?,datetime('now','localtime'))`,
     nome, tel, email, redes ? `${ORIGEM_PORTAL} · redes (${redes.rede})` : ORIGEM_PORTAL, 'novo', 'quente', donoDoImovel(im.id),
     im.tipo, im.bairro, `Veio pelo portal: ${im.codigo}`).lastInsertRowid);
+    const roleta = require('../services/roleta');
+    if (roleta.ligada() && !one('SELECT corretor_id FROM leads WHERE id=?', leadId).corretor_id) roleta.atribuirNovo(leadId, { texto: linhas, origem: 'Portal', motivo: 'entrada' });
   }
   // Pedido de visita: o lead entra no funil como NOVO (passa pela qualificação) e o pedido aparece na tela Visitas,
   // com a data preferida (ou hoje) e o horário a confirmar pelo corretor.

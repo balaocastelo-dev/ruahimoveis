@@ -358,9 +358,39 @@ for (const [t, c, def] of [['fisguei_anuncios', 'imovel_id', 'INTEGER REFERENCES
   ['imoveis', 'inativo_em', 'TEXT'],
   ['visitas', 'origem', 'TEXT'],
   ['leads', 'primeiro_contato_em', 'TEXT'],
-  ['imoveis', 'detalhes', 'TEXT']]) {
+  ['imoveis', 'detalhes', 'TEXT'],
+  ['imoveis', 'aprovacao', 'TEXT'],
+  ['imoveis', 'aprovacao_obs', 'TEXT'],
+  ['imoveis', 'aprovacao_em', 'TEXT'],
+  ['imoveis', 'aprovacao_por', 'INTEGER'],
+  ['leads', 'campanha_id', 'INTEGER'],
+  ['leads', 'roleta_em', 'TEXT'],
+  ['leads', 'arquivado_em', 'TEXT'],
+  ['leads', 'ultimo_andamento_em', 'TEXT'],
+  ['leads', 'roleta_repasse', 'INTEGER NOT NULL DEFAULT 0']]) {
   if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`);
 }
+
+db.exec(`CREATE TABLE IF NOT EXISTS roleta_corretores (
+  usuario_id INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+  ordem INTEGER NOT NULL DEFAULT 0,
+  online INTEGER NOT NULL DEFAULT 0,
+  atualizado_em TEXT);
+CREATE TABLE IF NOT EXISTS roleta_campanhas (
+  id INTEGER PRIMARY KEY, nome TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, palavras TEXT,
+  ativa INTEGER NOT NULL DEFAULT 1, padrao INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE TABLE IF NOT EXISTS roleta_fila (
+  id INTEGER PRIMARY KEY, campanha_id INTEGER NOT NULL REFERENCES roleta_campanhas(id) ON DELETE CASCADE,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  ordem INTEGER NOT NULL DEFAULT 0, UNIQUE (campanha_id, usuario_id));
+CREATE TABLE IF NOT EXISTS roleta_ponteiro (
+  campanha_id INTEGER PRIMARY KEY, ultimo_usuario_id INTEGER, atualizado_em TEXT);
+CREATE TABLE IF NOT EXISTS roleta_historico (
+  id INTEGER PRIMARY KEY, lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+  de_corretor_id INTEGER, para_corretor_id INTEGER, motivo TEXT, autor_id INTEGER,
+  em TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE INDEX IF NOT EXISTS ix_roleta_hist_lead ON roleta_historico(lead_id);`);
 
 db.exec(`CREATE TABLE IF NOT EXISTS condominio_cache (
   condominio_id INTEGER NOT NULL REFERENCES condominios(id) ON DELETE CASCADE,

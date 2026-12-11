@@ -84,8 +84,15 @@ const assert = require('assert');
   const lg = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: cr.email, senha: cr.senha }) });
   ck2 = lg.headers.get('set-cookie').split(';')[0];
   const minhas = await (await fetch(base + '/api/imoveis', { headers: { cookie: ck2 } })).json();
-  assert.ok(minhas.every((i) => i.corretor_nome === cr.nome)); console.log('ok · corretor vê só os seus imóveis:', minhas.length);
-  assert.equal((await fetch(`${base}/api/imoveis/${novo.id}`, { headers: { cookie: ck2 } })).status, 403); console.log('ok · imóvel de outro corretor bloqueado');
+  const doOutro = minhas.find((i) => i.id === novo.id);
+  assert.ok(doOutro && doOutro.dono && doOutro.dono.nome === 'Maria Teste Silva' && String(doOutro.dono.telefone).includes('98888'));
+  console.log('ok · corretor vê nome e telefone do dono na carteira:', minhas.length);
+  const fichaOutro = await (await fetch(`${base}/api/imoveis/${novo.id}`, { headers: { cookie: ck2 } })).json();
+  assert.equal(fichaOutro.proprietario.nome, 'Maria Teste Silva');
+  assert.ok(String(fichaOutro.proprietario.telefone).includes('98888'));
+  assert.ok(!fichaOutro.proprietario.cpf); assert.equal(fichaOutro.pode_editar, false);
+  assert.equal((await fetch(`${base}/api/imoveis/${novo.id}`, { method: 'PUT', headers: { cookie: ck2, 'Content-Type': 'application/json' }, body: '{}' })).status, 403);
+  console.log('ok · outro corretor vê o dono e não edita o imóvel');
   assert.equal((await fetch(`${base}/api/usuarios`, { method: 'POST', headers: { cookie: ck2, 'Content-Type': 'application/json' }, body: '{}' })).status, 403); console.log('ok · corretor não cria usuários');
   // CSRF
   assert.equal((await fetch(base + '/api/leads', { method: 'POST', headers: { cookie, Origin: 'https://site-malicioso.com', 'Content-Type': 'application/json' }, body: '{"nome":"x"}' })).status, 403); console.log('ok · outra origem bloqueada');
