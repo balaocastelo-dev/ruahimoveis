@@ -212,7 +212,7 @@ function detalhesDe(b, atual) {
   return { detalhes: Object.keys(d).length ? JSON.stringify(d) : null };
 }
 
-// Local das chaves e corretor da captação: só o adm/gestor e o próprio captador veem e editam.
+// Local das chaves: todo corretor autenticado vê. Só o adm/gestor e o corretor do imóvel editam.
 // O captador só pode ser escolhido por adm/gestor. Campo ausente no envio = mantém o que já estava.
 const podeVerReservado = (u, im) => A.veTudo(u) || (im && (im.captador_id === u.id || im.corretor_id === u.id));
 function chavesCaptador(b, u, atual) {
@@ -228,7 +228,8 @@ function chavesCaptador(b, u, atual) {
   } else if (!atual && !A.veTudo(u)) out.captador_id = u.id; // corretor que cadastra é o captador, salvo se marcar sem captador
   return out;
 }
-const reservado = (u, im) => (podeVerReservado(u, im) ? im : (({ chaves_local, ...x }) => x)(im));
+// Não esconde chaves_local: a leitura é da equipe inteira. O portal público não seleciona essa coluna.
+const reservado = (u, im) => im;
 
 // Completa a foto de quem já está na carteira sem nenhuma: fotos do anúncio de origem ou a fachada real da rua.
 r.post('/completar-fotos', A.exigePerfil('adm', 'gestor'), (req, res) => res.json(require('../services/fotos-internas').completaCarteira()));
