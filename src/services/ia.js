@@ -16,7 +16,7 @@ const brl = (v) => (v ? 'R$ ' + Math.round(v).toLocaleString('pt-BR') : 'valor s
 
 function catalogo(texto) {
   const ims = all(`SELECT i.codigo,i.tipo,i.bairro,i.quartos,i.suites,i.vagas,i.area_util,i.valor,i.valor_condominio,c.nome cond
-                   FROM imoveis i LEFT JOIN condominios c ON c.id=i.condominio_id WHERE i.status='publicado' ORDER BY i.atualizado_em DESC LIMIT 40`);
+                   FROM imoveis i LEFT JOIN condominios c ON c.id=i.condominio_id WHERE ${require('../portal/publicado').where('i')} ORDER BY i.atualizado_em DESC LIMIT 40`);
   const t = String(texto || '').toLowerCase();
   const citados = ims.filter((i) => (i.cond && t.includes(i.cond.toLowerCase())) || t.includes(i.codigo.toLowerCase()));
   const lista = (citados.length ? citados : ims.slice(0, 12));

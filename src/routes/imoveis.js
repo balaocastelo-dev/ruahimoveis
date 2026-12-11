@@ -12,6 +12,7 @@ const drive = require('../services/drive');
 const match = require('../services/match');
 const carteira = require('../services/carteira');
 const modelos = require('../contratos/modelos');
+const aprovacao = require('../services/aprovacao');
 
 const r = express.Router();
 r.use(A.exigeLogin);
@@ -38,8 +39,10 @@ r.get('/endereco', async (req, res) => res.json(await endereco.pesquisar(req.que
 
 r.get('/', (req, res) => {
   const u = req.usuario; const p = []; let w = 'WHERE 1=1';
-  if (!A.veTudo(u)) { w += ' AND (i.corretor_id=? OR i.captador_id=?)'; p.push(u.id, u.id); }
+  // Nome e telefone do dono ficam visíveis para todo corretor autenticado. A edição continua restrita.
   if (req.query.status) { w += ' AND i.status=?'; p.push(req.query.status); }
+  if (temColuna('imoveis', 'aprovacao') && req.query.aprovacao === 'pendente') w += " AND i.aprovacao IN ('pendente','ajuste')";
+  else if (temColuna('imoveis', 'aprovacao') && req.query.aprovacao) { w += ' AND i.aprovacao=?'; p.push(String(req.query.aprovacao).slice(0, 20)); }
   if (req.query.neg === 'locacao') w += " AND i.finalidade IN ('locacao','venda_locacao')";
   else if (req.query.neg === 'venda') w += " AND i.finalidade IN ('venda','venda_locacao')";
   if (req.query.q) {
@@ -55,7 +58,7 @@ r.get('/', (req, res) => {
   }
   const fotos = `${require('../services/fotos-internas').capaSQL('i')} capa,
     (SELECT count(*) FROM arquivos f WHERE f.imovel_id=i.id AND f.categoria='Fotos' AND f.mime LIKE 'image/%') n_fotos`;
-  res.json(carteira.enriquece(all(`${SELECT.replace('SELECT i.*,', 'SELECT i.*, ' + fotos + ',')} ${w} ORDER BY i.atualizado_em DESC LIMIT 3000`, ...p).map(semDono)).map(({ descricao, ...i }) => reservado(u, i)));
+  res.json(carteira.enriquece(all(`${SELECT.replace('SELECT i.*,', 'SELECT i.*, ' + fotos + ',')} ${w} ORDER BY i.atualizado_em DESC LIMIT 3000`, ...p).map(semDono)).map(({ descricao, ...i }) => ({ ...reservado(u, i), pode_editar: podeVerReservado(u, i) })));
 });
 const semDono = ({ drive_subpastas, ...i }) => i;
 
@@ -122,8 +125,18 @@ r.post('/:id/localizar-dono', async (req, res) => {
   res.json({ ...out, criados: out.ja ? 0 : 1, servidor, ...extrasFisgar() });
 });
 
+function imovelExiste(id) {
+  const im = one('SELECT * FROM imoveis WHERE id=?', id);
+  if (!im) falha(404, 'Imóvel não encontrado.');
+  return im;
+}
+function donoVisivel(u, im, dono) {
+  if (!dono) return null;
+  if (podeVerReservado(u, im)) return dono;
+  return { id: dono.id, nome: dono.nome, telefone: dono.telefone, nao_contatar: dono.nao_contatar };
+}
 r.get('/:id', (req, res) => {
-  imovelPermitido(req.usuario, req.params.id);
+  imovelExiste(req.params.id);
   const im = one(`${SELECT} WHERE i.id=?`, req.params.id);
   const dono = im.proprietario_id ? one('SELECT * FROM proprietarios WHERE id=?', im.proprietario_id) : null;
   const proprias = all("SELECT id,nome FROM arquivos WHERE imovel_id=? AND categoria='Fotos' AND mime LIKE 'image/%' ORDER BY id", im.id);
@@ -131,7 +144,8 @@ r.get('/:id', (req, res) => {
   const internas = all("SELECT id,nome FROM arquivos WHERE imovel_id=? AND categoria='Fotos internas' ORDER BY id", im.id).map((f) => ({ ...f, interna: true }));
   const fotos = [...proprias, ...internas];
   const [extra] = carteira.enriquece([{ ...im, n_fotos: proprias.length }]);
-  res.json({ ...reservado(req.usuario, semDono(im)), captador_nome: im.captador_id && podeVerReservado(req.usuario, im) ? (one('SELECT nome FROM usuarios WHERE id=?', im.captador_id) || {}).nome || null : null, etapa: extra.etapa, origem: extra.origem, ficha: extra.ficha, fisguei_ids: extra.fisguei_ids, busca_dono: extra.busca_dono, proprietario: dono, fotos, drive_link: im.drive_pasta_id && A.veTudo(req.usuario) ? `https://drive.google.com/drive/folders/${im.drive_pasta_id}` : null });
+  const pode = podeVerReservado(req.usuario, im);
+  res.json({ ...reservado(req.usuario, semDono(im)), pode_editar: pode, dono_completo: pode, captador_nome: im.captador_id ? (one('SELECT nome FROM usuarios WHERE id=?', im.captador_id) || {}).nome || null : null, etapa: extra.etapa, origem: extra.origem, ficha: extra.ficha, fisguei_ids: extra.fisguei_ids, busca_dono: extra.busca_dono, proprietario: donoVisivel(req.usuario, im, dono), fotos, drive_link: im.drive_pasta_id && A.veTudo(req.usuario) ? `https://drive.google.com/drive/folders/${im.drive_pasta_id}` : null });
 });
 
 function salvarCondominio(b) {
@@ -205,11 +219,13 @@ function chavesCaptador(b, u, atual) {
   const out = {};
   if (!temColuna('imoveis', 'chaves_local')) return out;
   if (b.chaves_local !== undefined && podeVerReservado(u, atual || { corretor_id: u.id })) out.chaves_local = txt(b.chaves_local, 300);
-  if (b.captador_id !== undefined && A.veTudo(u)) {
+  const podeLimpar = A.veTudo(u) || !atual || atual.captador_id === u.id || atual.corretor_id === u.id;
+  if (b.sem_captador && podeLimpar) out.captador_id = null;
+  else if (b.captador_id !== undefined && A.veTudo(u)) {
     const id = int(b.captador_id) || null;
     if (id && !one('SELECT id FROM usuarios WHERE id=?', id)) falha(400, 'Corretor da captação inválido.');
     out.captador_id = id;
-  } else if (!atual && !A.veTudo(u)) out.captador_id = u.id; // corretor que cadastra é o captador
+  } else if (!atual && !A.veTudo(u)) out.captador_id = u.id; // corretor que cadastra é o captador, salvo se marcar sem captador
   return out;
 }
 const reservado = (u, im) => (podeVerReservado(u, im) ? im : (({ chaves_local, ...x }) => x)(im));
@@ -225,6 +241,7 @@ r.post('/', async (req, res) => {
   c.proprietario_id = salvarProprietario(b.proprietario);
   Object.assign(c, chavesCaptador(b, req.usuario, null), detalhesDe(b, null));
   c.codigo = proximoCodigo(c.tipo);
+  const aprovacaoAviso = aprovacao.aplica(c, req.usuario, null);
   const cols = Object.keys(c);
   const id = Number(run(`INSERT INTO imoveis(${cols.join(',')}) VALUES(${cols.map(() => '?').join(',')})`, ...cols.map((k) => c[k])).lastInsertRowid);
   audit(req.usuario.id, 'imovel_criado', c.codigo);
@@ -239,7 +256,7 @@ r.post('/', async (req, res) => {
   try { require('../services/fotos-internas').garante(id); } catch { /* a foto é um extra: nunca impede o cadastro */ }
   let aviso = null;
   if (drive.conectado()) { try { await drive.garantePastaImovel(id); } catch (e) { aviso = 'Imóvel salvo, mas a pasta no Drive não foi criada: ' + e.message; } }
-  res.json({ id, codigo: c.codigo, aviso, compradores: match.leadsParaImovel(id, 5) });
+  res.json({ id, codigo: c.codigo, aviso, aprovacao: c.aprovacao || null, aprovacao_aviso: aprovacaoAviso, compradores: match.leadsParaImovel(id, 5) });
 });
 
 r.put('/:id', (req, res) => {
@@ -251,19 +268,34 @@ r.put('/:id', (req, res) => {
   c.condominio_id = salvarCondominio(b) ?? atual.condominio_id;
   c.proprietario_id = salvarProprietario(b.proprietario, atual.proprietario_id);
   Object.assign(c, chavesCaptador(b, req.usuario, atual), detalhesDe(b, atual));
+  const aprovacaoAviso = aprovacao.aplica(c, req.usuario, atual);
   const cols = Object.keys(c);
   run(`UPDATE imoveis SET ${cols.map((k) => k + '=?').join(',')}, atualizado_em=datetime('now','localtime') WHERE id=?`, ...cols.map((k) => c[k]), atual.id);
   audit(req.usuario.id, 'imovel_alterado', atual.codigo);
-  res.json({ ok: true });
+  res.json({ ok: true, aprovacao: c.aprovacao || null, aprovacao_aviso: aprovacaoAviso });
 });
 
 r.patch('/:id/status', (req, res) => {
   const im = imovelPermitido(req.usuario, req.params.id);
   if (!STATUS.includes(req.body.status)) falha(400, 'Status inválido.');
+  if (!A.veTudo(req.usuario) && req.body.status === 'publicado' && aprovacao.ligada()) {
+    const status = im.status === 'publicado' ? 'captacao' : im.status;
+    run(`UPDATE imoveis SET status=?, aprovacao='pendente', aprovacao_obs=NULL, aprovacao_em=NULL, aprovacao_por=NULL, atualizado_em=datetime('now','localtime') WHERE id=?`, status, im.id);
+    audit(req.usuario.id, 'imovel_aprovacao', `${im.codigo} → pendente`);
+    return res.json({ ok: true, aprovacao: 'pendente', status, aprovacao_aviso: aprovacao.AVISO });
+  }
   const ativo = ['captacao', 'aguardando_autorizacao', 'publicado', 'off_market'].includes(req.body.status);
-  run(`UPDATE imoveis SET status=?, ${ativo && temColuna('imoveis', 'inativo_motivo') ? 'inativo_motivo=NULL, inativo_em=NULL, ' : ''}atualizado_em=datetime('now','localtime') WHERE id=?`, req.body.status, im.id);
+  const aprova = A.veTudo(req.usuario) && req.body.status === 'publicado' && aprovacao.ligada();
+  run(`UPDATE imoveis SET status=?, ${aprova ? "aprovacao='aprovado', aprovacao_obs=NULL, aprovacao_em=datetime('now','localtime'), aprovacao_por=" + Number(req.usuario.id) + ", " : ''}${ativo && temColuna('imoveis', 'inativo_motivo') ? 'inativo_motivo=NULL, inativo_em=NULL, ' : ''}atualizado_em=datetime('now','localtime') WHERE id=?`, req.body.status, im.id);
   audit(req.usuario.id, 'imovel_status', `${im.codigo} → ${req.body.status}`);
-  res.json({ ok: true });
+  res.json({ ok: true, status: req.body.status, aprovacao: aprova ? 'aprovado' : undefined });
+});
+
+r.post('/:id/aprovacao', (req, res) => {
+  const im = imovelPermitido(req.usuario, req.params.id);
+  const r0 = aprovacao.decidir(im, req.usuario, req.body || {});
+  audit(req.usuario.id, 'imovel_aprovacao', `${im.codigo} → ${r0.aprovacao}${req.body && req.body.obs ? ': ' + String(req.body.obs).slice(0, 120) : ''}`);
+  res.json({ ok: true, ...r0 });
 });
 
 // Inativar: tira o imóvel do portal (só "publicado" aparece lá) e guarda quando e por quê.

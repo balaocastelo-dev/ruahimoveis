@@ -27,14 +27,18 @@ const assert = require('assert');
   assert.equal(im.s, 200, JSON.stringify(im.j));
   let f = (await req('GET', `/api/imoveis/${im.j.id}`, null, adm)).j;
   assert.equal(f.chaves_local, 'Quadro 12 na imobiliária'); console.log('ok · adm grava e vê o local das chaves');
-  assert.equal((await req('GET', `/api/imoveis/${im.j.id}`, null, ck1)).s, 403); console.log('ok · corretor sem vínculo não abre o imóvel');
+  const semVinculo = (await req('GET', `/api/imoveis/${im.j.id}`, null, ck1)).j;
+  assert.equal(semVinculo.id, im.j.id); assert.ok(!('chaves_local' in semVinculo)); console.log('ok · corretor sem vínculo abre a ficha, sem o local das chaves');
 
   await req('PUT', `/api/imoveis/${im.j.id}`, { ...f, captador_id: id1, proprietario: null }, adm);
   f = (await req('GET', `/api/imoveis/${im.j.id}`, null, ck1)).j;
   assert.equal(f.chaves_local, 'Quadro 12 na imobiliária'); assert.equal(f.captador_nome, c1.nome); console.log('ok · captador vê chaves e captação');
-  assert.equal((await req('GET', `/api/imoveis/${im.j.id}`, null, ck2)).s, 403); console.log('ok · outro corretor continua bloqueado');
+  const outro = (await req('GET', `/api/imoveis/${im.j.id}`, null, ck2)).j;
+  assert.equal(outro.id, im.j.id); assert.ok(!('chaves_local' in outro)); assert.equal(outro.pode_editar, false);
+  assert.equal((await req('PUT', `/api/imoveis/${im.j.id}`, { ...f, proprietario: null }, ck2)).s, 403); console.log('ok · outro corretor vê a ficha e não edita');
   const lista2 = (await req('GET', '/api/imoveis', null, ck2)).j;
-  assert.ok(lista2.every((i) => !('chaves_local' in i) || i.corretor_id != null)); assert.ok(!lista2.some((i) => i.id === im.j.id));
+  const item2 = lista2.find((i) => i.id === im.j.id);
+  assert.ok(item2 && !('chaves_local' in item2));
   // corretor não troca o captador
   await req('PUT', `/api/imoveis/${im.j.id}`, { ...f, captador_id: '', proprietario: null }, ck1);
   assert.equal((await req('GET', `/api/imoveis/${im.j.id}`, null, adm)).j.captador_id, id1); console.log('ok · só adm escolhe o captador');

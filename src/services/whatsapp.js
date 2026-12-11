@@ -6,6 +6,20 @@ const ia = require('./ia');
 
 const modo = () => (cfg.WA_TOKEN && cfg.WA_PHONE_ID ? 'oficial' : 'simulado');
 const normTel = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d; };
+// Número oficial da imobiliária (HOUSE: 19 98375-1535). Não é segredo: é o telefone público.
+// O envio pela API usa WHATSAPP_PHONE_NUMBER_ID, nunca este texto.
+function numeroOficial() {
+  let d = String(cfg.WHATSAPP_CLIENTE || '').replace(/\D/g, '');
+  if (!d) d = '5519983751535';
+  if (d.length === 10 || d.length === 11) d = '55' + d;
+  return d;
+}
+function numeroExibicao() {
+  const d = numeroOficial().replace(/^55/, '');
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return numeroOficial();
+}
 
 function assinaturaValida(rawBody, header) {
   if (!cfg.WA_APP_SECRET) return false; // sem segredo configurado, não aceitamos webhooks
@@ -38,14 +52,26 @@ function proximoCorretor() {
   return r ? r.id : null;
 }
 
-function leadPorTelefone(tel, nome) {
+function leadPorTelefone(tel, nome, texto) {
   const t = normTel(tel);
   let lead = one('SELECT * FROM leads WHERE telefone=? ORDER BY id DESC', t);
+  const roleta = require('./roleta');
   if (!lead) {
     const r = run(`INSERT INTO leads(nome,telefone,origem,etapa,temperatura,corretor_id,ultimo_contato) VALUES(?,?,?,?,?,?,datetime('now','localtime'))`,
-      nome || `WhatsApp ${t.slice(-4)}`, t, 'WhatsApp', 'novo', 'morno', proximoCorretor());
+      nome || `WhatsApp ${t.slice(-4)}`, t, 'WhatsApp', 'novo', 'morno', null);
     lead = one('SELECT * FROM leads WHERE id=?', r.lastInsertRowid);
-    run('INSERT INTO interacoes(lead_id,tipo,texto) VALUES(?,?,?)', lead.id, 'sistema', 'Lead criado pela primeira mensagem no WhatsApp.');
+    if (roleta.ligada()) roleta.atribuirNovo(lead.id, { texto, origem: 'WhatsApp', motivo: 'entrada' });
+    else {
+      const idc = proximoCorretor();
+      if (idc) run('UPDATE leads SET corretor_id=? WHERE id=?', idc, lead.id);
+      run('INSERT INTO interacoes(lead_id,tipo,texto) VALUES(?,?,?)', lead.id, 'sistema', 'Lead criado pela primeira mensagem no WhatsApp.');
+    }
+    lead = one('SELECT * FROM leads WHERE id=?', lead.id);
+  } else if (roleta.ligada() && lead.arquivado_em) {
+    run(`UPDATE leads SET arquivado_em=NULL, ultimo_contato=datetime('now','localtime') WHERE id=?`, lead.id);
+    run('INSERT INTO interacoes(lead_id,tipo,texto) VALUES(?,?,?)', lead.id, 'sistema', 'Cliente voltou a falar no WhatsApp. O lead saiu de Arquivados.');
+    if (!lead.corretor_id) roleta.atribuirNovo(lead.id, { texto, origem: lead.origem || 'WhatsApp', motivo: 'entrada' });
+    lead = one('SELECT * FROM leads WHERE id=?', lead.id);
   }
   return lead;
 }
@@ -66,7 +92,7 @@ function vinculaCarta(lead, texto) {
 }
 
 async function recebida({ telefone, nome, texto, wa_id }) {
-  const lead = leadPorTelefone(telefone, nome);
+  const lead = leadPorTelefone(telefone, nome, texto);
   if (wa_id && one('SELECT id FROM mensagens WHERE wa_id=?', wa_id)) return lead; // já processada
   run('INSERT INTO mensagens(lead_id,telefone,direcao,texto,status,wa_id,autor) VALUES(?,?,?,?,?,?,?)', lead.id, normTel(telefone), 'entrada', texto, 'recebida', wa_id || null, nome || 'Cliente');
   run(`UPDATE leads SET ultimo_contato=datetime('now','localtime') WHERE id=?`, lead.id);
@@ -116,4 +142,4 @@ function processaWebhook(payload) {
   return Promise.allSettled(tarefas);
 }
 
-module.exports = { modo, normTel, assinaturaValida, enviarTexto, recebida, gerarSugestao, processaWebhook };
+module.exports = { modo, normTel, numeroOficial, numeroExibicao, assinaturaValida, enviarTexto, recebida, gerarSugestao, processaWebhook };

@@ -8,6 +8,7 @@ const { temColuna, falha, num, int, txt, leadPermitido, imovelPermitido } = requ
 const etapasVisita = () => temColuna('visitas', 'origem');
 const match = require('../services/match');
 const wa = require('../services/whatsapp');
+const roleta = require('../services/roleta');
 
 const r = express.Router();
 
@@ -31,11 +32,14 @@ function camposLead(b, u) {
 const temPrimeiro = () => temColuna('leads', 'primeiro_contato_em');
 r.get('/leads/alertas', (req, res) => {
   if (!temPrimeiro()) return res.json({ ligado: false, leads: [] });
+  if (roleta.ligada()) { try { roleta.manutencao(); } catch { /* o alerta continua mesmo se a roleta falhar */ } }
   const u = req.usuario;
   // adm/gestor: todos (inclusive sem corretor); corretor: os seus
   const w = A.veTudo(u) ? '' : ' AND l.corretor_id=' + Number(u.id);
-  const leads = all(`SELECT l.id, l.nome, l.origem, l.etapa, l.criado_em, l.corretor_id, us.nome corretor_nome FROM leads l LEFT JOIN usuarios us ON us.id=l.corretor_id
-    WHERE l.primeiro_contato_em IS NULL AND l.etapa NOT IN ('perdido') AND l.criado_em >= datetime('now','localtime','-7 day')${w} ORDER BY l.criado_em DESC LIMIT 50`);
+  const desde = roleta.ligada() ? 'coalesce(l.roleta_em, l.criado_em)' : 'l.criado_em';
+  const extra = roleta.ligada() ? ', l.roleta_repasse' : '';
+  const leads = all(`SELECT l.id, l.nome, l.origem, l.etapa, l.criado_em, ${desde} desde, l.corretor_id, us.nome corretor_nome${extra} FROM leads l LEFT JOIN usuarios us ON us.id=l.corretor_id
+    WHERE l.primeiro_contato_em IS NULL AND l.etapa NOT IN ('perdido') AND ${desde} >= datetime('now','localtime','-7 day')${roleta.ligada() ? ' AND l.arquivado_em IS NULL' : ''}${w} ORDER BY ${desde} DESC LIMIT 50`);
   res.json({ ligado: true, prazo_min: 5, agora: one("SELECT datetime('now','localtime') t").t, leads });
 });
 r.post('/leads/:id/primeiro-contato', (req, res) => {
@@ -51,11 +55,21 @@ r.post('/leads/:id/primeiro-contato', (req, res) => {
 r.get('/leads', (req, res) => {
   const u = req.usuario; const p = []; let w = 'WHERE 1=1';
   if (!A.veTudo(u)) { w += ' AND l.corretor_id=?'; p.push(u.id); }
+  if (roleta.ligada()) {
+    if (req.query.arquivados === '1') w += ' AND l.arquivado_em IS NOT NULL';
+    else w += ' AND l.arquivado_em IS NULL';
+  }
   if (req.query.aguardando === '1') w += " AND (SELECT m.direcao FROM mensagens m WHERE m.lead_id=l.id AND m.direcao!='sugestao' ORDER BY m.id DESC LIMIT 1)='entrada'";
   if (req.query.q) { w += ' AND (l.nome LIKE ? OR l.telefone LIKE ? OR l.busca LIKE ?)'; const q = `%${req.query.q}%`; p.push(q, q, q); }
-  res.json(all(`SELECT l.*, u.nome corretor_nome,
+  const joinCamp = roleta.ligada() ? ' LEFT JOIN roleta_campanhas rc ON rc.id=l.campanha_id' : '';
+  const colCamp = roleta.ligada() ? ', rc.nome campanha_nome' : '';
+  const ref = roleta.ligada() ? roleta.relogio() : null;
+  let lista = all(`SELECT l.*, u.nome corretor_nome${colCamp},
       (SELECT texto FROM mensagens m WHERE m.lead_id=l.id AND m.direcao!='sugestao' ORDER BY id DESC LIMIT 1) ultima_msg
-      FROM leads l LEFT JOIN usuarios u ON u.id=l.corretor_id ${w} ORDER BY coalesce(l.ultimo_contato,l.criado_em) DESC LIMIT 1000`, ...p));
+      FROM leads l LEFT JOIN usuarios u ON u.id=l.corretor_id${joinCamp} ${w} ORDER BY coalesce(l.ultimo_contato,l.criado_em) DESC LIMIT 1000`, ...p);
+  if (ref) lista = lista.map((l) => roleta.enriquecer(l, ref));
+  if (req.query.lembretes === '1') lista = lista.filter((l) => l.lembrete);
+  res.json(lista);
 });
 
 r.post('/leads', (req, res) => {
@@ -70,12 +84,32 @@ r.post('/leads', (req, res) => {
 
 r.get('/leads/:id', (req, res) => {
   const l = leadPermitido(req.usuario, req.params.id);
+  const interacoes = all('SELECT i.*, u.nome autor FROM interacoes i LEFT JOIN usuarios u ON u.id=i.autor_id WHERE lead_id=? ORDER BY i.id DESC LIMIT 100', l.id);
+  const ref = roleta.ligada() ? roleta.relogio() : null;
   res.json({
-    ...l, corretor_nome: l.corretor_id ? one('SELECT nome FROM usuarios WHERE id=?', l.corretor_id).nome : null,
-    interacoes: all('SELECT i.*, u.nome autor FROM interacoes i LEFT JOIN usuarios u ON u.id=i.autor_id WHERE lead_id=? ORDER BY i.id DESC LIMIT 100', l.id),
+    ...roleta.enriquecer({ ...l }, ref),
+    corretor_nome: l.corretor_id ? one('SELECT nome FROM usuarios WHERE id=?', l.corretor_id).nome : null,
+    campanha_nome: l.campanha_id && roleta.ligada() ? (one('SELECT nome FROM roleta_campanhas WHERE id=?', l.campanha_id) || {}).nome || null : null,
+    interacoes,
+    andamentos: interacoes.filter((i) => i.tipo === 'andamento'),
     visitas: all("SELECT v.*, i.codigo, (SELECT f.id FROM arquivos f WHERE f.imovel_id=i.id AND f.categoria IN ('Fotos','Fotos internas') AND f.mime LIKE 'image/%' ORDER BY CASE WHEN f.categoria='Fotos' THEN 0 ELSE 1 END, f.id LIMIT 1) capa FROM visitas v JOIN imoveis i ON i.id=v.imovel_id WHERE v.lead_id=? ORDER BY v.data_hora DESC", l.id),
     imoveis: match.imoveisParaLead(l.id),
+    whatsapp: { modo: wa.modo(), numero: wa.numeroExibicao(), link: l.telefone ? `https://wa.me/${String(l.telefone).replace(/\D/g, '')}` : null },
   });
+});
+
+r.post('/leads/:id/andamento', (req, res) => {
+  const l = leadPermitido(req.usuario, req.params.id);
+  if (!temColuna('leads', 'ultimo_andamento_em')) falha(400, 'Andamento ainda não está liberado neste banco.');
+  const t = txt(req.body.texto, 2000) || falha(400, 'Escreva o andamento.');
+  run('INSERT INTO interacoes(lead_id,tipo,texto,autor_id) VALUES(?,?,?,?)', l.id, 'andamento', t, req.usuario.id);
+  run(`UPDATE leads SET ultimo_andamento_em=datetime('now','localtime'), ultimo_contato=datetime('now','localtime')${temPrimeiro() ? ", primeiro_contato_em=coalesce(primeiro_contato_em, datetime('now','localtime'))" : ''} WHERE id=?`, l.id);
+  res.json({ ok: true });
+});
+
+r.post('/leads/:id/retrabalhar', (req, res) => {
+  const l = leadPermitido(req.usuario, req.params.id);
+  res.json({ ok: true, ...roleta.retrabalhar(l, req.usuario, req.body || {}) });
 });
 
 r.put('/leads/:id', (req, res) => {
@@ -153,12 +187,22 @@ r.patch('/visitas/:id', (req, res) => {
 // ---- WhatsApp ----
 r.get('/whats', (req, res) => {
   const u = req.usuario;
-  res.json({
-    modo: wa.modo(), ia: cfg.IA_MODO,
-    conversas: all(`SELECT l.id, l.nome, l.telefone, l.temperatura, l.nao_contatar, l.agente, us.nome corretor, m.texto ultima, m.direcao, m.criado_em,
+  const p = [];
+  let w = A.veTudo(u) ? 'WHERE 1=1' : 'WHERE l.corretor_id=' + Number(u.id);
+  if (A.veTudo(u) && req.query.corretor_id) { w += ' AND l.corretor_id=?'; p.push(parseInt(req.query.corretor_id, 10)); }
+  if (req.query.situacao === 'aguardando') w += " AND m.direcao='entrada'";
+  if (req.query.situacao === 'atendendo' && temPrimeiro()) w += ' AND l.primeiro_contato_em IS NOT NULL';
+  const conversas = all(`SELECT l.id, l.nome, l.telefone, l.temperatura, l.nao_contatar, l.agente, l.corretor_id, us.nome corretor, m.texto ultima, m.direcao, m.criado_em,
        EXISTS(SELECT 1 FROM mensagens s WHERE s.lead_id=l.id AND s.direcao='sugestao') tem_sugestao
        FROM leads l JOIN mensagens m ON m.id=(SELECT max(id) FROM mensagens WHERE lead_id=l.id AND direcao!='sugestao')
-       LEFT JOIN usuarios us ON us.id=l.corretor_id ${A.veTudo(u) ? '' : 'WHERE l.corretor_id=' + u.id} ORDER BY m.id DESC LIMIT 200`),
+       LEFT JOIN usuarios us ON us.id=l.corretor_id ${w} ORDER BY m.id DESC LIMIT 200`, ...p)
+    .map((c) => ({ ...c, link_whatsapp: c.telefone ? `https://wa.me/${String(c.telefone).replace(/\D/g, '')}` : null }));
+  res.json({
+    modo: wa.modo(), ia: cfg.IA_MODO,
+    numero: wa.numeroExibicao(), numero_oficial: wa.numeroOficial(),
+    teste: wa.modo() !== 'oficial',
+    variaveis: ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET'],
+    conversas,
   });
 });
 r.get('/whats/:leadId', (req, res) => {

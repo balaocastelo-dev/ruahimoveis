@@ -78,7 +78,8 @@ async function pagina(req, c) {
   // a carteira ainda não tem condominio_id: entram também os imóveis que o índice ligou (ponto a até 80 m + nome citado)
   for (const x of await require('./indice').imoveisDoCondominio(c)) if (!noAr.some((y) => y.imovel.codigo === x.imovel.codigo)) noAr.push(x);
   const ft = filtroTipoSql('tipo');
-  const textos = [c.lazer, ...all(`SELECT descricao FROM imoveis WHERE condominio_id=? AND status='publicado'${ft.sql}`, c.id, ...ft.params).map((i) => i.descricao)].filter(Boolean).join(' ');
+  const pub = require('../portal/publicado').where('imoveis');
+  const textos = [c.lazer, ...all(`SELECT descricao FROM imoveis WHERE condominio_id=? AND ${pub}${ft.sql}`, c.id, ...ft.params).map((i) => i.descricao)].filter(Boolean).join(' ');
   const lazer = LAZER.filter(([, re]) => re.test(textos)).map(([n]) => n);
   let p = null; try { p = await perto(c); } catch {}
   const cats = p ? p.categorias.filter((x) => x.itens.length) : [];
@@ -173,7 +174,8 @@ api.get('/:slug/3d', async (req, res) => {
   let imovel = null;
   if (req.query.imovel) {
     const ft = filtroTipoSql('tipo');
-    const im = one(`SELECT id, codigo, unidade, tipo FROM imoveis WHERE codigo=? AND condominio_id=? AND status='publicado'${ft.sql}`, String(req.query.imovel).toUpperCase(), c.id, ...ft.params);
+    const pub = require('../portal/publicado').where('imoveis');
+    const im = one(`SELECT id, codigo, unidade, tipo FROM imoveis WHERE codigo=? AND condominio_id=? AND ${pub}${ft.sql}`, String(req.query.imovel).toUpperCase(), c.id, ...ft.params);
     if (im) imovel = { codigo: im.codigo, tipo: im.tipo, ...G.andarDaUnidade(im.unidade, c.numeracao), unidade: null };
   }
   res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600');

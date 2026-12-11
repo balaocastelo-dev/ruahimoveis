@@ -65,14 +65,20 @@ e o endereço público (Parte 3).
 2. Adicione o produto "WhatsApp" e cadastre o número da imobiliária.
 3. No Gerenciador de Negócios, crie um "Usuário do sistema" e gere um token permanente
    com as permissões whatsapp_business_messaging e whatsapp_business_management.
-4. Preencha no .env:
-      WA_TOKEN=        (token permanente)
-      WA_PHONE_ID=     (ID do número de telefone, na tela do WhatsApp > Configuração da API)
-      WA_APP_SECRET=   (Configurações do app > Básico > Chave secreta do app)
-   O WA_VERIFY_TOKEN já foi criado automaticamente.
+4. Preencha no .env (não grave estes valores no código):
+      WHATSAPP_ACCESS_TOKEN=       (token permanente)
+      WHATSAPP_PHONE_NUMBER_ID=    (ID do número, na tela do WhatsApp > Configuração da API)
+      WHATSAPP_APP_SECRET=         (Configurações do app > Básico > Chave secreta do app)
+      WHATSAPP_VERIFY_TOKEN=       (um texto que você inventa; a Meta devolve o mesmo na verificação)
+   Os nomes antigos WA_TOKEN, WA_PHONE_ID, WA_APP_SECRET e WA_VERIFY_TOKEN
+   continuam valendo se os novos estiverem vazios.
+   HOUSE usa um único número oficial: (19) 98375-1535. Vários corretores atendem
+   por ele, pelo painel (Atendimento WhatsApp). Enquanto estas variáveis estiverem
+   vazias, o painel fica em modo de teste: o corretor chama o cliente no WhatsApp
+   e registra o andamento na ficha do lead.
 5. Em WhatsApp > Configuração > Webhook:
       URL de callback:  https://SEU-ENDERECO-PUBLICO/webhook/whatsapp
-      Token de verificação: o valor de WA_VERIFY_TOKEN do .env
+      Token de verificação: o valor de WHATSAPP_VERIFY_TOKEN (ou WA_VERIFY_TOKEN) do .env
    Assine o campo "messages".
 
 Regras da Meta: o sistema responde livremente até 24h depois da última mensagem do
