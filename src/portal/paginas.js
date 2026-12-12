@@ -68,8 +68,9 @@ function fmtTel(v) {
 const fotoUrl = (id) => `/imoveis/foto/${id}?v=4`;
 
 function urlBase(req) {
-  const fixo = (process.env.PORTAL_URL || process.env.BLOG_URL || cfg.PUBLIC_URL || '').replace(/\/+$/, '');
-  return fixo || `${req.protocol}://${req.get('host')}`;
+  const fixo = (process.env.PORTAL_URL || process.env.BLOG_URL || '').replace(/\/+$/, '');
+  if (fixo) return og.httpsPublico(fixo);
+  return og.origemPublica(req);
 }
 
 function telefoneWhats(im) {
@@ -105,29 +106,22 @@ function specs(im, curto = false) {
 }
 
 // --------------------------------------------------------------------- casca
-function blocoImagem(base, imagem, largura, altura, tipo) {
-  if (!imagem) return '<meta name="twitter:card" content="summary">';
-  const url = /^https?:\/\//i.test(imagem) ? imagem : base + imagem;
-  const linhas = [`<meta property="og:image" content="${esc(url)}">`];
-  if (tipo) linhas.push(`<meta property="og:image:type" content="${esc(tipo)}">`);
-  const w = Number(largura), h = Number(altura);
-  if (w > 0 && h > 0) {
-    linhas.push(`<meta property="og:image:width" content="${Math.round(w)}">`);
-    linhas.push(`<meta property="og:image:height" content="${Math.round(h)}">`);
+function imagemSocial(base, imagem, largura, altura, tipo) {
+  if (!imagem) {
+    const marca = og.imagemMarca();
+    return {
+      url: og.absoluta(base, marca.caminho),
+      largura: marca.largura,
+      altura: marca.altura,
+      tipo: marca.tipo,
+    };
   }
-  linhas.push(`<meta name="twitter:image" content="${esc(url)}">`);
-  linhas.push('<meta name="twitter:card" content="summary_large_image">');
-  return linhas.join('\n');
-}
-
-function imagemPadraoPortal() {
-  if (marcaOc.eh()) return marcaOc.imagemPadrao();
-  const tema = String(cfg.TEMA || '').replace(/[^a-z0-9-]/gi, '');
-  if (!tema) return null;
-  const fs = require('fs'), path = require('path');
-  const arq = path.join(__dirname, '..', '..', 'public', 'temas', tema, 'og.png');
-  if (!fs.existsSync(arq)) return null;
-  return { imagem: `/temas/${tema}/og.png`, imagemLargura: 1200, imagemAltura: 630, imagemTipo: 'image/png' };
+  return {
+    url: og.absoluta(base, imagem),
+    largura,
+    altura,
+    tipo: tipo || (/\.png(\?|$)/i.test(String(imagem)) ? 'image/png' : 'image/jpeg'),
+  };
 }
 
 function linhaRodape(d) {
@@ -141,18 +135,11 @@ function linhaRodape(d) {
   return partes.join(' · ');
 }
 
-function casca(req, { titulo, descricao, caminho, imagem, imagemLargura, imagemAltura, imagemTipo, ld = [], corpo, classe = '', semIndice = false, extraHead = '', folhaExtra = '' }) {
-  if (!imagem) {
-    const padrao = imagemPadraoPortal();
-    if (padrao) {
-      imagem = padrao.imagem;
-      imagemLargura = padrao.imagemLargura;
-      imagemAltura = padrao.imagemAltura;
-      imagemTipo = padrao.imagemTipo;
-    }
-  }
+function casca(req, { titulo, descricao, ogTitulo, caminho, imagem, imagemLargura, imagemAltura, imagemTipo, ld = [], corpo, classe = '', semIndice = false, extraHead = '', folhaExtra = '' }) {
   const base = urlBase(req);
   const canonico = base + caminho;
+  const tituloSocial = ogTitulo || titulo;
+  const img = imagemSocial(base, imagem, imagemLargura, imagemAltura, imagemTipo);
   const rodape = tenant.rodape();
   const creciCidade = rodape.modo === 'configurado' && rodape.creci ? '' : (process.env.BLOG_CRECI ? ` CRECI ${esc(process.env.BLOG_CRECI)}.` : '');
   const zap = whatsapp(null, `Olá! Vim pelo portal da ${CLIENTE} e quero ajuda para encontrar um imóvel.`);
@@ -167,13 +154,10 @@ function casca(req, { titulo, descricao, caminho, imagem, imagemLargura, imagemA
 <link rel="alternate" hreflang="pt-BR" href="${esc(canonico)}">
 <link rel="alternate" hreflang="x-default" href="${esc(canonico)}">
 ${semIndice || DEMONSTRACAO ? '<meta name="robots" content="noindex">' : ''}
-<meta property="og:site_name" content="${esc(empresaVisivel())}">
-<meta property="og:locale" content="pt_BR">
-<meta property="og:type" content="website">
-<meta property="og:title" content="${esc(titulo)}">
-<meta property="og:description" content="${esc(descricao)}">
-<meta property="og:url" content="${esc(canonico)}">
-${blocoImagem(base, imagem, imagemLargura, imagemAltura, imagemTipo)}
+${og.tagsPagina({
+  site: empresaVisivel(), titulo: tituloSocial, descricao, url: canonico,
+  imagem: img.url, tipoImagem: img.tipo, largura: img.largura, altura: img.altura,
+})}
 <meta name="theme-color" content="#FBFAF8">
 ${extraHead}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -540,6 +524,8 @@ function paginaImovel(req, x, lista) {
   const { imovel: im, pagina: p } = x;
   const base = urlBase(req);
   const url = `${base}/imoveis/${p.slug}`;
+  const ocultarPreco = reservado(im) && !ehLocacao(im);
+  const social = og.socialDeImovel(ocultarPreco ? { ...im, valor: 0, valor_locacao: 0 } : im, { ocultarValor: ocultarPreco });
   const { sumario, ids } = montarSumario(p.blocos);
   const existe = new Set(im.fotos);
   const galeria = galeriaDe(im, p);
@@ -621,7 +607,8 @@ ${mosaico.map((f, i) => `<button type="button" class="p-mos-${i}" data-ver="${f}
     ${zap ? `<a class="p-botao zap" href="${esc(zap)}" target="_blank" rel="noopener">Falar no WhatsApp</a>` : ''}
     <div class="p-lado-acoes">
       ${tenant.moduloFavoritosLigado() ? `<button class="p-link" type="button" data-fav="${esc(im.codigo)}" aria-pressed="false">Guardar nos favoritos</button>` : ''}
-      <button class="p-link" type="button" data-compartilhar="${esc(url)}" data-titulo="${esc(p.titulo)}">Compartilhar</button>
+      <a class="p-link" href="${esc(`https://wa.me/?text=${encodeURIComponent(`${social.titulo}\n${social.descricao}\n${url}`)}`)}" target="_blank" rel="noopener">WhatsApp</a>
+      <button class="p-link" type="button" data-compartilhar="${esc(url)}" data-titulo="${esc(social.titulo)}" data-texto="${esc(`${social.titulo}\n${social.descricao}`)}">Copiar link</button>
     </div>
     <p class="p-lado-corretor">${im.corretor ? `Corretor: <b>${esc(im.corretor.nome)}</b>` : `Atendimento: <b>Equipe ${esc(CLIENTE)}</b>`} · Cód. ${esc(im.codigo)}</p>
   </div>
@@ -634,7 +621,11 @@ ${(() => { const ps = parecidos(x, lista); return ps.length ? `<section class="p
   // O código no título evita dezenas de fichas iguais (ex.: terrenos do mesmo bairro) com o mesmo <title> para o Google.
   const titulo = `${(p.seo && p.seo.titulo) || p.titulo}${im.codigo ? ` (${im.codigo})` : ''} · ${CLIENTE}`;
   const capaOg = og.metaFotoPortal(capa.foto);
-  return casca(req, { titulo, descricao: p.resumo, caminho: `/imoveis/${p.slug}`, imagem: capaOg.caminho, imagemLargura: capaOg.largura, imagemAltura: capaOg.altura, imagemTipo: capaOg.tipo, ld, corpo, classe: 'p-pagina-imovel', semIndice: ehDemonstracao(im) });
+  return casca(req, {
+    titulo, ogTitulo: social.titulo, descricao: social.descricao, caminho: `/imoveis/${p.slug}`,
+    imagem: capaOg.caminho, imagemLargura: capaOg.largura, imagemAltura: capaOg.altura, imagemTipo: capaOg.tipo,
+    ld, corpo, classe: 'p-pagina-imovel', semIndice: ehDemonstracao(im),
+  });
 }
 
 function paginaNaoAchada(req) {

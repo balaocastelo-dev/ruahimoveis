@@ -94,15 +94,11 @@ function contextoLink(token) {
   if (!/^[A-Za-z0-9_-]{6,80}$/.test(tok)) return null;
   const k = one(`SELECT id, token, imovel_id, mostrar_endereco FROM links_internos WHERE token=? AND expira_em > datetime('now','localtime')`, tok);
   if (!k) return null;
-  const i = one(`SELECT id, codigo, tipo, status, bairro, cidade, logradouro, numero, quartos, suites, vagas, area_util, area_total, valor
+  const i = one(`SELECT id, codigo, tipo, status, bairro, cidade, quartos, suites, vagas, area_util, area_total, valor, finalidade, valor_locacao
     FROM imoveis WHERE id=?`, k.imovel_id);
   if (!i || ['vendido', 'alugado', 'suspenso'].includes(i.status)) return null;
   const foto = one("SELECT id, nome, mime, tamanho, caminho_local FROM arquivos WHERE imovel_id=? AND categoria='Fotos' AND mime LIKE 'image/%' ORDER BY id LIMIT 1", i.id);
   return { k, i, foto };
-}
-function enderecoSePermitido(k, i) {
-  if (!Number(k.mostrar_endereco)) return null;
-  return [i.logradouro, i.numero].filter(Boolean).join(', ') || null;
 }
 const HTML_LINK = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'imovel.html'), 'utf8');
 function paginaLink(req, res) {
@@ -115,18 +111,30 @@ function paginaLink(req, res) {
   let imagem = null, largura = null, altura = null;
   const ctx = tokenOk ? contextoLink(tok) : null;
   if (ctx) {
-    titulo = og.tituloImovel(ctx.i) || titulo;
-    descricao = og.descricaoImovel(ctx.i, enderecoSePermitido(ctx.k, ctx.i)) || descricao;
+    const social = og.socialDeImovel(ctx.i);
+    titulo = social.titulo || titulo;
+    descricao = social.descricao || descricao;
+    if (ctx.i.status === 'publicado' && ctx.i.codigo && origem) url = `${origem}/imoveis/${encodeURIComponent(ctx.i.codigo)}`;
     if (ctx.foto && origem) {
       imagem = `${origem}/v/${tok}/og.jpg?v=${og.VERSAO_OG}-${ctx.foto.id}`;
       const m = og.metaCapaLink(ctx.foto);
       largura = m.largura || null;
       altura = m.altura || null;
+    } else if (origem) {
+      const marca = og.imagemMarca();
+      imagem = og.absoluta(origem, marca.caminho);
+      largura = marca.largura || null;
+      altura = marca.altura || null;
     }
   }
+  const tags = [
+    `<meta name="description" content="${og.esc(descricao)}">`,
+    url ? `<link rel="canonical" href="${og.esc(url)}">` : '',
+    og.tagsLink({ titulo, descricao, url, imagem, largura, altura }),
+  ].filter(Boolean).join('\n');
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  res.type('html').send(og.htmlComTags(HTML_LINK, titulo, og.tagsLink({ titulo, descricao, url, imagem, largura, altura })));
+  res.type('html').send(og.htmlComTags(HTML_LINK, titulo, tags));
 }
 const ogHits = new Map();
 async function fotoOg(req, res) {

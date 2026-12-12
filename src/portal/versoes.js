@@ -7,6 +7,7 @@
 const { SIGNATURE } = require('./edicoes');
 const { montarEdicao } = require('./revista');
 const { casca, cartao, fotoUrl, urlBase } = require('./paginas');
+const og = require('../og');
 const { cortar, dataPorExtenso } = require('../blog/texto');
 const { nomeDaCategoria } = require('../blog/categorias');
 const cfg = require('../config');
@@ -198,10 +199,12 @@ ${capa ? `<section class="r-capa" aria-label="Capa da edição">
     description: `A revista da ${CLIENTE}: uma seleção de imóveis à venda e para locação em Campinas e região, cada um com a sua página.`,
     mainEntity: { '@type': 'ItemList', itemListElement: imoveis.map((x, i) => ({ '@type': 'ListItem', position: i + 1, url: `${base}/imoveis/${x.slug}`, name: x.titulo })) },
   }];
+  const capaOg = capa && capa.fotos && capa.fotos[0] ? og.metaFotoPortal(capa.fotos[0]) : {};
   return casca(req, {
     titulo: `Revista ${CLIENTE} · casas, apartamentos e terrenos em Campinas`,
     descricao: `A revista da ${CLIENTE}: ${imoveis.length} imóveis selecionados em Campinas e região, cada um com fotos, ficha e um caminho para o anúncio.`,
-    caminho: '/imoveis/revista', imagem: capa && capa.fotos && capa.fotos[0] && fotoUrl(capa.fotos[0]), ld, corpo, classe: 'p-vitrine p-revista p-revista-v2',
+    caminho: '/imoveis/revista', imagem: capaOg.caminho, imagemLargura: capaOg.largura, imagemAltura: capaOg.altura, imagemTipo: capaOg.tipo,
+    ld, corpo, classe: 'p-vitrine p-revista p-revista-v2',
   });
 }
 
@@ -339,10 +342,12 @@ ${ativos.length ? `<section class="s-ativos" aria-labelledby="ativos-t" data-rev
   </article>`).join('')}</div>
 </section>` : ''}
 ${tenant.signatureOcultarValor() ? clube(membro) : ''}`;
+  const capaSig = capa && capa.foto ? (HD.has(capa.foto) ? { caminho: `/portal-assets/signature/${capa.foto}-1280.jpg`, largura: 1280, altura: 853, tipo: 'image/jpeg' } : og.metaFotoPortal(capa.foto)) : {};
   return casca(req, {
     titulo: `${CLIENTE} Signature · imóveis de alto padrão`,
     descricao: tx.descricao,
-    caminho: '/imoveis/signature', imagem: capa && (HD.has(capa.foto) ? `/portal-assets/signature/${capa.foto}-1280.jpg` : fotoUrl(capa.foto)), corpo, classe: 'p-sig',
+    caminho: '/imoveis/signature', imagem: capaSig.caminho, imagemLargura: capaSig.largura, imagemAltura: capaSig.altura, imagemTipo: capaSig.tipo,
+    corpo, classe: 'p-sig',
   });
 }
 
@@ -399,9 +404,15 @@ ${verValor ? `<section class="p-contato s-contato" id="contato" aria-labelledby=
   <p class="p-form-msg p-largo" role="status" aria-live="polite" hidden></p>
 </form></section>` : clube(false, im.codigo)}
 <p class="s-voltar"><a class="s-ler" href="/imoveis/signature"><span aria-hidden="true">←</span> Toda a seleção Signature</a></p>`;
+  const ocultar = !verValor;
+  const social = og.socialDeImovel(ocultar ? { ...im, valor: 0, valor_locacao: 0 } : im, { ocultarValor: ocultar });
+  const capaIm = primeira ? og.metaFotoPortal(primeira.foto) : {};
   return casca(req, {
-    titulo: `${s.titulo} · ${CLIENTE} Signature`, descricao: `${s.titulo}. ${s.frase}`.trim(),
-    caminho: s.href, imagem: primeira && fotoUrl(primeira.foto), corpo, classe: 'p-sig p-sig-im', semIndice: true,
+    titulo: `${s.titulo} · ${CLIENTE} Signature`,
+    ogTitulo: social.titulo || `${s.titulo} · ${CLIENTE} Signature`,
+    descricao: social.descricao || `${s.titulo}. ${s.frase}`.trim(),
+    caminho: s.href, imagem: capaIm.caminho, imagemLargura: capaIm.largura, imagemAltura: capaIm.altura, imagemTipo: capaIm.tipo,
+    corpo, classe: 'p-sig p-sig-im', semIndice: true,
   });
 }
 

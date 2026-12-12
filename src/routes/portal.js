@@ -161,7 +161,11 @@ router.get('/imoveis/foto/:id/og.jpg', async (req, res) => {
   if (!/^\d{1,9}$/.test(req.params.id)) return res.sendStatus(404);
   const f = dados.fotoPublica(req.params.id);
   if (!f) { res.setHeader('Cache-Control', 'no-store'); return res.sendStatus(404); }
-  if (f.url_externa) return fotoExterna(res, f); // foto guardada fora do banco (ex.: imagens ilustrativas da demonstração)
+  if (f.url_externa) {
+    const item = await buscarExterna(urlFotoExterna(f.url_externa));
+    if (!item || !item.buf) { res.setHeader('Cache-Control', 'no-store'); return res.sendStatus(404); }
+    return og.responderBuffer(res, item.buf, { publico: true, chave: `portal:${f.id}:${item.buf.length}`, capa: true });
+  }
   await og.enviarJpeg(res, f, { publico: true });
 });
 router.get('/imoveis/foto/:id', async (req, res) => {

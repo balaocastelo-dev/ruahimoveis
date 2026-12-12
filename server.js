@@ -67,27 +67,20 @@ const ICONE_TEMA = {
   '/apple-touch-icon.png': ['icone.png', 'image/png'],
   '/apple-touch-icon-precomposed.png': ['icone.png', 'image/png'],
 };
-function ogDoLogo(req) {
-  const esc = (s) => String(s || '').replace(/"/g, '');
-  const origem = `${req.protocol}://${req.get('host')}`;
-  const tema = cfg.TEMA;
-  // Tema com og.png (1200×630) usa esse arquivo. Trocar logo.svg por logo.png
-  // quebrava a Oportunidades: o tema não tem logo.png.
-  if (tema && fs.existsSync(path.join(__dirname, 'public', 'temas', tema, 'og.png'))) {
-    const abs = esc(`${origem}/temas/${tema}/og.png`);
-    return `<meta property="og:image" content="${abs}">
-<meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="${abs}">`;
-  }
-  const u = String(cfg.LOGO_URL || '');
-  if (!u) return '';
-  const png = u.replace(/\.svg(\?.*)?$/i, '.png$1');
-  const abs = esc(/^https?:/i.test(png) ? png : `${origem}${png}`);
-  return `<meta property="og:image" content="${abs}">
-<meta name="twitter:image" content="${abs}">`;
+function headPublico(req, { titulo, descricao, caminho }) {
+  const preview = require('./src/preview');
+  const og = require('./src/og');
+  const marca = preview.marcaAbsoluta(req);
+  const url = `${marca.origem}${caminho}`;
+  return {
+    titulo,
+    descricao,
+    url,
+    tags: og.tagsPagina({
+      site: cfg.CLIENTE_NOME, titulo, descricao, url,
+      imagem: marca.url, tipoImagem: marca.tipo, largura: marca.largura, altura: marca.altura,
+    }),
+  };
 }
 function arquivoDoTema(req) {
   const item = cfg.TEMA && ICONE_TEMA[req.path];
@@ -232,7 +225,18 @@ app.get('/condominio-3d.html', (req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data: https://tile.googleapis.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   res.sendFile(path.join(PUB, 'condominio-3d.html'));
 });
-app.get('/assinar/:token', (req, res) => res.sendFile(path.join(PUB, 'assinar.html')));
+app.get('/og.jpg', (req, res, next) => { require('./src/preview').servirOgPadrao(req, res).catch(next); });
+app.get('/assinar/:token/og.jpg', (req, res, next) => {
+  const preview = require('./src/preview');
+  preview.servirCapa(req, res, preview.fichaPorAssinatura(req.params.token)).catch(next);
+});
+app.get('/assinar/:token', (req, res) => require('./src/preview').servirAssinatura(req, res));
+app.get('/painel/imovel/:ref/og.jpg', (req, res, next) => {
+  const preview = require('./src/preview');
+  preview.servirCapa(req, res, preview.fichaPorRef(req.params.ref)).catch(next);
+});
+app.get('/painel/imovel/:ref/:aba', (req, res) => require('./src/preview').servirPainel(req, res));
+app.get('/painel/imovel/:ref', (req, res) => require('./src/preview').servirPainel(req, res));
 // Link interno: o HTML já sai com Open Graph (o WhatsApp não roda o JavaScript) e a capa em /v/<token>/og.jpg.
 app.get('/v/:token/og.jpg', (req, res, next) => { publico.fotoOg(req, res).catch(next); });
 app.get('/v/:token', (req, res, next) => { try { publico.paginaLink(req, res); } catch (e) { next(e); } });
@@ -243,12 +247,7 @@ app.get('/v/:token', (req, res, next) => { try { publico.paginaLink(req, res); }
 // (app.corretordofuturo.app) e sem nenhum usuário ainda (primeiro acesso), a raiz continua sendo o sistema.
 // no-store (e não no-cache): com 304 o Chrome reaproveita cabeçalhos velhos, inclusive a CSP, e mudanças de política não chegam ao navegador
 const telaDoSistema = (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  if (!cfg.TEMA) return res.sendFile(path.join(PUB, 'app.html'));
-  // A tela de login é um HTML fixo com o ícone do produto. Com tema, a aba e o apple touch usam a marca.
-  let html = fs.readFileSync(path.join(PUB, 'app.html'), 'utf8');
-  html = html.replace('href="/favicon.ico"', 'href="/favicon.ico?v=2"').replace('href="/icon.svg"', 'href="/icon.svg?v=2"').replace('href="/apple-touch-icon.png"', 'href="/apple-touch-icon.png?v=2"');
-  res.type('html').send(html);
+  require('./src/preview').servirPainel(req, res);
 };
 app.get('/entrar', telaDoSistema);
 app.get(['/', '/index.html'], (req, res) => {
@@ -259,6 +258,9 @@ app.get(['/', '/index.html'], (req, res) => {
   if (logado || semUsuarios || APP_HOSTS.has(String(req.hostname || '').toLowerCase())) return telaDoSistema(req, res);
   // o endereço depois do # não chega ao servidor: a página decide (com #/... vai para /entrar, senão para /imoveis)
   res.setHeader('Cache-Control', 'no-cache');
+  const ogEsc = require('./src/og').esc;
+  const descHome = 'Imóveis à venda em Campinas e região: casas, apartamentos, terrenos e imóveis comerciais, com fotos e ficha completa.';
+  const home = headPublico(req, { titulo: `${cfg.CLIENTE_NOME} · Imóveis`, descricao: descHome, caminho: '/imoveis' });
   res.type('html').send(`<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -267,10 +269,10 @@ app.get(['/', '/index.html'], (req, res) => {
 <link rel="icon" href="/favicon.ico?v=2" sizes="any">
 <link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
-<title>${cfg.CLIENTE_NOME} · Imóveis</title>
-${ogDoLogo(req)}
-<meta name="description" content="Imóveis à venda em Campinas e região: casas, apartamentos, terrenos e imóveis comerciais, com fotos e ficha completa.">
-<link rel="canonical" href="${require("./src/portal/paginas").urlBase(req)}/imoveis">
+<title>${ogEsc(home.titulo)}</title>
+<meta name="description" content="${ogEsc(descHome)}">
+<link rel="canonical" href="${ogEsc(home.url)}">
+${home.tags}
 <script src="/ir.js"></script>
 <noscript><meta http-equiv="refresh" content="0;url=/imoveis"></noscript>
 </head>
