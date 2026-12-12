@@ -11,8 +11,9 @@ const { one, PG } = require('./db');
 const conteudo = require('./services/conteudo');
 const sharp = require('sharp');
 
-const VERSAO_OG = 1;
-const MAX_BYTES = 600 * 1024;
+const VERSAO_OG = 2;
+// O coletor do WhatsApp recusa capa muito pesada (na prática, acima de ~300 KB).
+const MAX_BYTES = 300 * 1024;
 // Robôs de prévia e de indexação. Não inclui o navegador de dentro do WhatsApp
 // (Mozilla… WhatsApp/2.x): esse é uma visita de verdade e conta no acesso.
 const PREVIEW = /facebookexternalhit|facebot|facebookcatalog|meta-externalagent|meta-externalfetcher|telegrambot|twitterbot|slackbot|slack-imgproxy|linkedinbot|discordbot|pinterestbot|pinterest\/|embedly|quora link preview|showyoubot|outbrain|vkshare|redditbot|skypeuripreview|bingpreview|bingbot|googlebot|google-inspectiontool|adsbot-google|mediapartners-google|duckduckbot|baiduspider|yandexbot|applebot|iframely|snapchat|bytespider|kakaotalk|bitlybot|ahrefsbot|semrushbot|dotbot|petalbot/i;
@@ -27,14 +28,32 @@ function ehPreview(ua) {
   return /whatsapp/i.test(s) && !/mozilla\//i.test(s);
 }
 
+/** http de um host público vira https. Localhost fica como está (os testes sobem em 127.0.0.1). */
+function httpsPublico(url) {
+  const u = String(url || '').trim().replace(/\/+$/, '');
+  if (!/^http:\/\//i.test(u)) return u;
+  let host = '';
+  try { host = new URL(u).host; } catch { return u; }
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)) return u;
+  return `https://${u.slice('http://'.length)}`;
+}
+
 function origemPublica(req) {
   const fixo = String(cfg.PUBLIC_URL || '').replace(/\/+$/, '');
-  if (/^https?:\/\/[^/\s]+$/i.test(fixo) || /^https?:\/\/.+/i.test(fixo)) return fixo.replace(/\/+$/, '');
+  if (/^https?:\/\/[^/\s]+$/i.test(fixo) || /^https?:\/\/.+/i.test(fixo)) return httpsPublico(fixo);
   const host = String((req.get && req.get('host')) || '').trim();
   if (!/^[A-Za-z0-9.\-:[\]]+$/.test(host)) return '';
   let proto = req.protocol || 'http';
   if (proto !== 'https' && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host)) proto = 'https';
   return `${proto}://${host}`;
+}
+
+function absoluta(base, caminho) {
+  const c = String(caminho || '');
+  if (!c) return '';
+  if (/^https?:\/\//i.test(c)) return httpsPublico(c);
+  const b = String(base || '').replace(/\/+$/, '');
+  return httpsPublico(`${b}${c.startsWith('/') ? c : `/${c}`}`);
 }
 
 function plural(n, um, varios) {
@@ -43,35 +62,68 @@ function plural(n, um, varios) {
 function reais(v) {
   return `R$ ${Math.round(Number(v)).toLocaleString('pt-BR')}`;
 }
+
+/**
+ * Preço que pode ir para a prévia. Locação sai com "/mês". Sem valor, "Sob consulta".
+ * ocultarValor esconde o número (Signature reservada aos membros): a prévia pública não vaza o preço.
+ */
+function precoTexto(i, opcoes = {}) {
+  if (!i || (opcoes && opcoes.ocultarValor)) return 'Sob consulta';
+  const fin = String(i.finalidade || 'venda');
+  const venda = Number(i.valor) > 0 ? reais(i.valor) : '';
+  const aluguel = Number(i.valor_locacao) > 0 ? `${reais(i.valor_locacao)}/mês` : '';
+  if (fin === 'locacao') return aluguel || 'Sob consulta';
+  if (fin === 'venda_locacao') return [venda, aluguel].filter(Boolean).join(' · ') || 'Sob consulta';
+  return venda || 'Sob consulta';
+}
 function metros(v) {
   return `${Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} m²`;
 }
 
-/** "Casa em condomínio · Quinta da Baroneza · CA0036" — tipo, bairro ou cidade, código. Sem rua. */
-function tituloImovel(i) {
-  const lugar = (i.bairro || i.cidade || '').trim();
-  return [i.tipo, lugar, i.codigo].filter(Boolean).join(' · ');
+/** "Casa em condomínio · Quinta da Baroneza · R$ 4.500.000" — tipo, bairro ou cidade, preço. Sem rua, sem código. */
+function tituloImovel(i, opcoes) {
+  if (!i) return '';
+  const opt = opcoes && typeof opcoes === 'object' ? opcoes : {};
+  const lugar = String(i.bairro || i.cidade || '').trim();
+  return [i.tipo, lugar, precoTexto(i, opt)].filter(Boolean).join(' · ');
 }
 
-/** Preço, área, quartos/suítes/vagas. A rua só entra se o link pediu mostrar_endereco. */
-function descricaoImovel(i, endereco) {
-  const p = [];
-  if (Number(i.valor) > 0) p.push(reais(i.valor));
+/**
+ * Até ~160 caracteres: preço, atributos que couberem, bairro/cidade e referência.
+ * Rua, número, dono, telefone e local das chaves nunca entram — nem quando o link interno mostra o endereço ao visitante.
+ * O segundo argumento antigo (endereço) é ignorado de propósito.
+ */
+function descricaoImovel(i, opcoes) {
+  if (!i) return '';
+  const opt = opcoes && typeof opcoes === 'object' ? opcoes : {};
+  const preco = precoTexto(i, opt);
+  const lugar = [i.bairro, i.cidade].filter(Boolean).join(', ');
+  const ref = i.codigo ? `Ref. ${i.codigo}` : '';
+  const attrs = [];
   const area = Number(i.area_util) > 0 ? i.area_util : (Number(i.area_total) > 0 ? i.area_total : null);
-  if (area) p.push(metros(area));
-  if (Number(i.quartos) > 0) p.push(plural(i.quartos, 'quarto', 'quartos'));
-  if (Number(i.suites) > 0) p.push(plural(i.suites, 'suíte', 'suítes'));
-  if (Number(i.vagas) > 0) p.push(plural(i.vagas, 'vaga', 'vagas'));
-  if (endereco) p.push(endereco);
-  const t = p.join(' · ');
-  return t.length <= 300 ? t : `${t.slice(0, 299).trimEnd()}…`;
+  if (area) attrs.push(metros(area));
+  if (Number(i.quartos) > 0) attrs.push(plural(i.quartos, 'quarto', 'quartos'));
+  if (Number(i.suites) > 0) attrs.push(plural(i.suites, 'suíte', 'suítes'));
+  if (Number(i.vagas) > 0) attrs.push(plural(i.vagas, 'vaga', 'vagas'));
+  const usados = [];
+  for (const a of attrs) {
+    const t = [preco, ...usados, a, lugar, ref].filter(Boolean).join(' · ');
+    if (t.length <= 160) usados.push(a);
+  }
+  let t = [preco, ...usados, lugar, ref].filter(Boolean).join(' · ');
+  if (t.length > 160) t = `${t.slice(0, 159).trimEnd()}…`;
+  return t;
 }
 
-function tagsLink({ titulo, descricao, url, imagem, largura, altura }) {
+function socialDeImovel(i, opcoes) {
+  return { titulo: tituloImovel(i, opcoes), descricao: descricaoImovel(i, opcoes), preco: precoTexto(i, opcoes) };
+}
+
+function tagsPagina({ site, tipo = 'website', titulo, descricao, url, imagem, tipoImagem, largura, altura }) {
   const linhas = [
-    `<meta property="og:site_name" content="${esc(cfg.CLIENTE_NOME)}">`,
+    `<meta property="og:site_name" content="${esc(site || cfg.CLIENTE_NOME)}">`,
     '<meta property="og:locale" content="pt_BR">',
-    '<meta property="og:type" content="website">',
+    `<meta property="og:type" content="${esc(tipo || 'website')}">`,
     `<meta property="og:title" content="${esc(titulo)}">`,
     `<meta property="og:description" content="${esc(descricao)}">`,
     `<meta property="og:url" content="${esc(url)}">`,
@@ -79,10 +131,11 @@ function tagsLink({ titulo, descricao, url, imagem, largura, altura }) {
   if (imagem) {
     linhas.push(`<meta property="og:image" content="${esc(imagem)}">`);
     if (/^https:\/\//i.test(imagem)) linhas.push(`<meta property="og:image:secure_url" content="${esc(imagem)}">`);
-    linhas.push('<meta property="og:image:type" content="image/jpeg">');
-    if (largura && altura) {
-      linhas.push(`<meta property="og:image:width" content="${largura}">`);
-      linhas.push(`<meta property="og:image:height" content="${altura}">`);
+    const mime = tipoImagem || (/\.png(\?|$)/i.test(imagem) ? 'image/png' : 'image/jpeg');
+    linhas.push(`<meta property="og:image:type" content="${esc(mime)}">`);
+    if (Number(largura) > 0 && Number(altura) > 0) {
+      linhas.push(`<meta property="og:image:width" content="${Math.round(largura)}">`);
+      linhas.push(`<meta property="og:image:height" content="${Math.round(altura)}">`);
     }
     linhas.push(`<meta property="og:image:alt" content="${esc(titulo)}">`);
     linhas.push('<meta name="twitter:card" content="summary_large_image">');
@@ -93,6 +146,53 @@ function tagsLink({ titulo, descricao, url, imagem, largura, altura }) {
   linhas.push(`<meta name="twitter:title" content="${esc(titulo)}">`);
   linhas.push(`<meta name="twitter:description" content="${esc(descricao)}">`);
   return linhas.join('\n');
+}
+
+function tagsLink(o) {
+  return tagsPagina({ site: cfg.CLIENTE_NOME, tipo: 'website', ...o });
+}
+
+/** Marca da imobiliária para páginas que não são um imóvel: og.png 1200×630, senão o logo, senão /og.jpg. */
+function imagemMarca() {
+  const tema = String(cfg.TEMA || '').replace(/[^a-z0-9-]/gi, '');
+  if (tema && fs.existsSync(path.join(__dirname, '..', 'public', 'temas', tema, 'og.png'))) {
+    return { caminho: `/temas/${tema}/og.png`, tipo: 'image/png', largura: 1200, altura: 630 };
+  }
+  const u = String(cfg.LOGO_URL || '');
+  if (u) {
+    const png = u.replace(/\.svg(\?.*)?$/i, '.png$1');
+    let largura = 0, altura = 0;
+    if (png.startsWith('/')) {
+      const arq = path.join(__dirname, '..', 'public', png.split('?')[0]);
+      if (fs.existsSync(arq)) {
+        try {
+          const fd = fs.openSync(arq, 'r');
+          try {
+            const buf = Buffer.alloc(64);
+            const n = fs.readSync(fd, buf, 0, buf.length, 0);
+            const dim = dimensoesImagem(buf.subarray(0, n));
+            if (dim) { largura = dim.width; altura = dim.height; }
+          } finally { fs.closeSync(fd); }
+        } catch { /* sem medida: a tag sai sem width/height inventados */ }
+      }
+    }
+    return { caminho: png, tipo: 'image/png', largura, altura };
+  }
+  return { caminho: '/og.jpg', tipo: 'image/jpeg', largura: 1200, altura: 630 };
+}
+
+function injetarHead(html, { titulo, descricao, url, tags, robots, extra = '' } = {}) {
+  let out = String(html || '');
+  if (titulo) out = out.replace(/<title>[^<]*<\/title>/, `<title>${esc(titulo)}</title>`);
+  const pedacos = [];
+  if (descricao && !/name="description"/i.test(out)) pedacos.push(`<meta name="description" content="${esc(descricao)}">`);
+  if (url && !/rel="canonical"/i.test(out)) pedacos.push(`<link rel="canonical" href="${esc(url)}">`);
+  if (robots && !/name="robots"/i.test(out)) pedacos.push(`<meta name="robots" content="${esc(robots)}">`);
+  if (tags) pedacos.push(tags);
+  if (extra) pedacos.push(extra);
+  const bloco = pedacos.filter(Boolean).join('\n');
+  if (bloco && out.includes('</head>')) out = out.replace('</head>', `${bloco}\n</head>`);
+  return out;
 }
 
 function htmlComTags(html, titulo, tags) {
@@ -220,7 +320,7 @@ function cabeca(arquivo) {
 function jaProntaParaPreview(arquivo, dim) {
   if (!dim || dim.orientacao !== 1) return false;
   if (!/^image\/jpe?g$/i.test(arquivo.mime || '')) return false;
-  if (!arquivo.tamanho || arquivo.tamanho > 550 * 1024) return false;
+  if (!arquivo.tamanho || arquivo.tamanho > MAX_BYTES) return false;
   if (dim.width < 300 || dim.height < 300) return false;
   if (dim.width > 1600 || dim.height > 1600) return false;
   return true;
@@ -233,7 +333,8 @@ function metaFotoPortal(id) {
   const f = one('SELECT id, mime, tamanho, caminho_local FROM arquivos WHERE id=?', n);
   if (!f) return { caminho: `/imoveis/foto/${n}` };
   const dim = dimensoesImagem(cabeca(f));
-  if (!dim) return { caminho: `/imoveis/foto/${n}`, tipo: /^image\/jpe?g$/i.test(f.mime || '') ? 'image/jpeg' : '' };
+  // Sem medida local (foto só por URL, ou cabeçalho incompleto): /og.jpg entrega JPEG leve.
+  if (!dim) return { caminho: `/imoveis/foto/${n}/og.jpg?v=${VERSAO_OG}`, largura: 1200, altura: 630, tipo: 'image/jpeg' };
   if (jaProntaParaPreview(f, dim)) return { caminho: `/imoveis/foto/${n}`, largura: dim.width, altura: dim.height, tipo: 'image/jpeg' };
   const saida = dimensoesSaida(dim.width, dim.height);
   return { caminho: `/imoveis/foto/${n}/og.jpg?v=${VERSAO_OG}`, largura: saida.width, altura: saida.height, tipo: 'image/jpeg' };
@@ -282,6 +383,42 @@ async function jpegParaPreview(buffer) {
   return { buffer: out, width: fim.width || width, height: fim.height || height };
 }
 
+async function jpegCapa(buffer) {
+  const img = () => sharp(buffer, { failOn: 'none', pages: 1, limitInputPixels: 80e6 }).rotate().resize(1200, 630, { fit: 'cover', position: 'centre' });
+  let quality = 80;
+  let out = await img().jpeg({ quality, mozjpeg: true }).toBuffer().catch(() => img().jpeg({ quality }).toBuffer());
+  while (out.length > MAX_BYTES && quality > 35) {
+    quality -= 8;
+    out = await img().jpeg({ quality, mozjpeg: true }).toBuffer().catch(() => img().jpeg({ quality }).toBuffer());
+  }
+  const fim = await sharp(out).metadata();
+  return { buffer: out, width: fim.width || 1200, height: fim.height || 630 };
+}
+
+function responderJpegPronto(res, jpeg, publico) {
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('Content-Length', jpeg.buffer.length);
+  res.setHeader('Cache-Control', publico ? 'public, max-age=86400, s-maxage=604800' : 'private, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.end(jpeg.buffer);
+}
+
+/** JPEG leve a partir de um buffer já em memória (foto externa ou capa gerada). capa=true força 1200×630. */
+async function responderBuffer(res, buffer, { publico = false, chave = '', capa = false } = {}) {
+  const k = chave ? `${chave}:${capa ? 'c' : 'a'}:${VERSAO_OG}` : '';
+  let jpeg = k && cache.get(k);
+  if (!jpeg) {
+    try { jpeg = capa ? await jpegCapa(buffer) : await jpegParaPreview(buffer); }
+    catch (e) { jpeg = null; if (!/corrupt|unsupported|Input/i.test(String(e && e.message))) console.error('[og]', e && e.message); }
+    if (!jpeg || !jpeg.buffer) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.sendStatus(404);
+    }
+    if (k) guardar(k, jpeg);
+  }
+  responderJpegPronto(res, jpeg, publico);
+}
+
 async function enviarJpeg(res, arquivo, { publico = false } = {}) {
   const chave = `${arquivo.id}:${arquivo.tamanho || 0}:${VERSAO_OG}`;
   let jpeg = cache.get(chave);
@@ -306,14 +443,11 @@ async function enviarJpeg(res, arquivo, { publico = false } = {}) {
     }
     guardar(chave, jpeg);
   }
-  res.setHeader('Content-Type', 'image/jpeg');
-  res.setHeader('Content-Length', jpeg.buffer.length);
-  res.setHeader('Cache-Control', publico ? 'public, max-age=86400, s-maxage=604800' : 'private, max-age=86400');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.end(jpeg.buffer);
+  responderJpegPronto(res, jpeg, publico);
 }
 
 module.exports = {
-  VERSAO_OG, MAX_BYTES, esc, ehPreview, origemPublica, tituloImovel, descricaoImovel, tagsLink, htmlComTags,
-  dimensoesImagem, dimensoesSaida, metaFotoPortal, metaCapaLink, enviarJpeg,
+  VERSAO_OG, MAX_BYTES, esc, ehPreview, origemPublica, httpsPublico, absoluta, tituloImovel, descricaoImovel,
+  precoTexto, socialDeImovel, tagsLink, tagsPagina, imagemMarca, injetarHead, htmlComTags,
+  dimensoesImagem, dimensoesSaida, metaFotoPortal, metaCapaLink, enviarJpeg, responderBuffer, jpegCapa,
 };

@@ -96,15 +96,21 @@ function formularioDeContato(req) {
 }
 
 function urlBase(req) {
-  const fixo = (process.env.BLOG_URL || cfg.PUBLIC_URL || '').replace(/\/+$/, '');
-  return fixo || `${req.protocol}://${req.get('host')}`;
+  const og = require('../og');
+  const fixo = (process.env.BLOG_URL || '').replace(/\/+$/, '');
+  if (fixo) return og.httpsPublico(fixo);
+  return og.origemPublica(req);
 }
 
 const json = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
 
-function casca(req, { titulo, descricao, caminho, imagem, tipoOg = 'website', ld = [], corpo, classe = '' }) {
+function casca(req, { titulo, descricao, caminho, imagem, imagemLargura, imagemAltura, imagemTipo, tipoOg = 'website', ld = [], corpo, classe = '' }) {
+  const og = require('../og');
   const base = urlBase(req);
   const canonico = base + caminho;
+  const img = imagem
+    ? { url: og.absoluta(base, imagem), largura: imagemLargura, altura: imagemAltura, tipo: imagemTipo || (/\.png(\?|$)/i.test(String(imagem)) ? 'image/png' : 'image/jpeg') }
+    : (() => { const m = og.imagemMarca(); return { url: og.absoluta(base, m.caminho), largura: m.largura, altura: m.altura, tipo: m.tipo }; })();
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -114,13 +120,10 @@ function casca(req, { titulo, descricao, caminho, imagem, tipoOg = 'website', ld
 <meta name="description" content="${esc(descricao)}">
 <link rel="canonical" href="${esc(canonico)}">
 <link rel="alternate" type="application/rss+xml" title="${esc(NOME)}" href="${esc(base)}/blog/rss.xml">
-<meta property="og:site_name" content="${esc(NOME)} · ${esc(clienteDe())}">
-<meta property="og:locale" content="pt_BR">
-<meta property="og:type" content="${tipoOg}">
-<meta property="og:title" content="${esc(titulo)}">
-<meta property="og:description" content="${esc(descricao)}">
-<meta property="og:url" content="${esc(canonico)}">
-${imagem ? `<meta property="og:image" content="${esc(imagem)}"><meta name="twitter:card" content="summary_large_image">` : '<meta name="twitter:card" content="summary">'}
+${require('../og').tagsPagina({
+  site: `${NOME} · ${clienteDe()}`, tipo: tipoOg, titulo, descricao, url: canonico,
+  imagem: img.url, tipoImagem: img.tipo, largura: img.largura, altura: img.altura,
+})}
 <meta name="theme-color" content="#FBFAF8">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap">
@@ -234,7 +237,12 @@ ${a.fontes ? `<section class="fontes"><h2>Fontes consultadas</h2><ul>${a.fontes.
 </article>
 ${relacionados.length ? `<section class="relacionados" aria-labelledby="leia"><h2 id="leia">Leia também</h2><div class="grade">${relacionados.map((r) => cartao(r)).join('')}</div></section>` : ''}`;
   const capaOg = semFoto(a.capa) ? null : `${base}${urlPublica(a.capa)}`;
-  return casca(req, { titulo: `${(a.seo && a.seo.titulo) || a.titulo} · ${NOME}`, descricao: a.resumo, caminho: `/blog/${a.slug}`, imagem: capaOg, tipoOg: 'article', ld, corpo, classe: 'pagina-artigo' });
+  return casca(req, {
+    titulo: `${(a.seo && a.seo.titulo) || a.titulo} · ${NOME}`, descricao: a.resumo, caminho: `/blog/${a.slug}`,
+    imagem: capaOg, imagemLargura: a.capa && a.capa.largura, imagemAltura: a.capa && a.capa.altura,
+    imagemTipo: capaOg && /\.png(\?|$)/i.test(capaOg) ? 'image/png' : 'image/jpeg',
+    tipoOg: 'article', ld, corpo, classe: 'pagina-artigo',
+  });
 }
 
 function paginaNaoAchada(req) {

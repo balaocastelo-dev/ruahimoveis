@@ -31,6 +31,25 @@ assert.equal(og.ehPreview(''), false);
 assert.equal(og.origemPublica({ protocol: 'http', get: () => 'ondemorar.corretordofuturo.app' }), 'https://ondemorar.corretordofuturo.app');
 assert.equal(og.origemPublica({ protocol: 'http', get: () => '127.0.0.1:3333' }), 'http://127.0.0.1:3333');
 assert.equal(og.origemPublica({ protocol: 'http', get: () => 'evil host"><script>' }), '');
+assert.equal(og.httpsPublico('http://house.corretordofuturo.app'), 'https://house.corretordofuturo.app');
+assert.equal(og.httpsPublico('http://127.0.0.1:3333'), 'http://127.0.0.1:3333');
+assert.equal(og.precoTexto({ finalidade: 'venda', valor: 1850000 }), 'R$ 1.850.000');
+assert.equal(og.precoTexto({ finalidade: 'locacao', valor_locacao: 4500, valor: 900000 }), 'R$ 4.500/mês');
+assert.equal(og.precoTexto({ finalidade: 'venda' }), 'Sob consulta');
+assert.equal(og.precoTexto({ valor: 9900000 }, { ocultarValor: true }), 'Sob consulta');
+assert.equal(og.tituloImovel({ tipo: 'Casa', bairro: 'Cambuí', valor: 1850000, codigo: 'CA1', logradouro: 'Rua Secreta' }), 'Casa · Cambuí · R$ 1.850.000');
+const descSegura = og.descricaoImovel({ tipo: 'Casa', bairro: 'Cambuí', cidade: 'Campinas', codigo: 'CA1', valor: 1850000, quartos: 3, logradouro: 'Rua Secreta', numero: '10' }, 'Rua Secreta, 10');
+assert.ok(descSegura.includes('R$ 1.850.000') && descSegura.includes('Ref. CA1') && descSegura.includes('Cambuí, Campinas'), descSegura);
+assert.ok(!descSegura.includes('Secreta') && !descSegura.includes('Rua') && descSegura.length <= 160, descSegura);
+const tagsHttps = og.tagsPagina({
+  site: 'HOUSE', titulo: 'Casa · Cambuí · R$ 1.850.000', descricao: descSegura,
+  url: 'https://house.corretordofuturo.app/imoveis/casa',
+  imagem: 'https://house.corretordofuturo.app/imoveis/foto/1/og.jpg', tipoImagem: 'image/jpeg', largura: 1200, altura: 630,
+});
+for (const tag of ['og:site_name', 'og:locale', 'og:type', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:secure_url', 'og:image:type', 'og:image:width', 'og:image:height', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image']) {
+  assert.ok(tagsHttps.includes(tag), tag);
+}
+assert.ok(!tagsHttps.includes('Secreta'));
 assert.deepEqual(og.dimensoesSaida(2000, 1400), { width: 1200, height: 840 });
 assert.ok(og.dimensoesSaida(1, 1).width >= 300 && og.dimensoesSaida(1, 1).height >= 300);
 console.log('ok · robô de prévia, URL https e tamanho da capa');
@@ -79,8 +98,9 @@ console.log('ok · robô de prévia, URL https e tamanho da capa');
     assert.match(r.headers.get('cache-control'), /no-store/);
     const hd = head(html);
     console.log(hd.split('\n').filter((l) => /<title>|og:|twitter:|robots/.test(l)).join('\n'));
-    assert.ok(hd.includes('property="og:title" content="Casa em condomínio · Quinta da Baroneza · CA0036"'), hd);
-    assert.ok(hd.includes('property="og:description" content="R$ 4.500.000 · 420 m² · 4 quartos · 3 suítes · 4 vagas"'), hd);
+    assert.ok(hd.includes('property="og:title" content="Casa em condomínio · Quinta da Baroneza · R$ 4.500.000"'), hd);
+    assert.ok(hd.includes('property="og:description" content="R$ 4.500.000 · 420 m² · 4 quartos · 3 suítes · 4 vagas · Quinta da Baroneza, Itatiba · Ref. CA0036"'), hd);
+    assert.ok(hd.includes('name="description"') && hd.includes('rel="canonical"') && hd.includes('twitter:title') && hd.includes('twitter:description'), hd);
     assert.ok(hd.includes('property="og:site_name" content="Imobiliária"'));
     assert.ok(hd.includes('property="og:type" content="website"'));
     assert.ok(hd.includes(`property="og:url" content="${base}/v/token-og-privado"`));
@@ -135,18 +155,46 @@ console.log('ok · robô de prévia, URL https e tamanho da capa');
     console.log('ok · contador ignora robô e conta visita');
 
     const comEnd = await (await fetch(`${base}/v/token-og-endereco`, { headers: { 'User-Agent': 'WhatsApp/2.23' } })).text();
-    assert.ok(comEnd.includes('Rua das Acácias Secretas, 9871'));
+    assert.ok(!comEnd.includes('Rua das Acácias') && !comEnd.includes('9871'), 'a prévia não leva a rua, mesmo com mostrar_endereco');
+    assert.ok(comEnd.includes('R$ 4.500.000') && comEnd.includes('Ref. CA0036'));
     assert.ok(!comEnd.includes('Zulmira') && !comEnd.includes('11144477735') && !comEnd.includes('Casa 4'));
     const apiEnd = await (await fetch(`${base}/api/publico/imovel/token-og-endereco`)).json();
     assert.equal(apiEnd.endereco, 'Rua das Acácias Secretas, 9871');
-    console.log('ok · rua só com mostrar_endereco; dono nunca aparece');
+    console.log('ok · a prévia não leva a rua; o visitante ainda recebe o endereço na ficha; dono nunca aparece');
+
+    const painel = await fetch(`${base}/painel/imovel/CA0036`, { headers: { 'User-Agent': 'WhatsApp/2.23.20.0 A' } });
+    const phtml = await painel.text();
+    assert.equal(painel.status, 200);
+    const phd = head(phtml);
+    assert.ok(phd.includes('property="og:title" content="Casa em condomínio · Quinta da Baroneza · R$ 4.500.000"'), phd);
+    assert.ok(phd.includes('Ref. CA0036') && phd.includes('property="og:image"') && phd.includes('twitter:title'), phd);
+    assert.ok(phd.includes('name="robots" content="noindex, nofollow"'));
+    assert.ok(!phtml.includes('Zulmira') && !phtml.includes('Acácias') && !phtml.includes('19988887777') && !phtml.includes('9871'));
+    assert.ok(phtml.includes('/app.js'), 'o corretor continua recebendo o painel');
+    const pimg = /property="og:image" content="([^"]+)"/.exec(phd)[1].replace(/&amp;/g, '&');
+    const pf = await fetch(pimg, { headers: { 'User-Agent': 'WhatsApp/2.23' } });
+    assert.equal(pf.status, 200);
+    assert.equal(pf.headers.get('content-type'), 'image/jpeg');
+    const pbuf = Buffer.from(await pf.arrayBuffer());
+    assert.ok(pbuf.length <= 300 * 1024 && pbuf[0] === 0xff, pbuf.length);
+    const pdim = og.dimensoesImagem(pbuf);
+    assert.equal(pdim.width, 1200); assert.equal(pdim.height, 630);
+    const porId = await (await fetch(`${base}/painel/imovel/${im}/editar`, { headers: { 'User-Agent': 'facebookexternalhit/1.1' } })).text();
+    assert.ok(porId.includes('R$ 4.500.000') && porId.includes('#/imoveis/') && !porId.includes('Zulmira') && !porId.includes('Acácias'));
+    const entrar = await (await fetch(`${base}/entrar`, { headers: { 'User-Agent': 'Twitterbot/1.0' } })).text();
+    const ehd = head(entrar);
+    for (const tag of ['og:title', 'og:description', 'og:url', 'og:image', 'og:image:width', 'og:image:height', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image', 'rel="canonical"']) {
+      assert.ok(ehd.includes(tag), tag);
+    }
+    assert.ok(!entrar.includes('Zulmira') && !entrar.includes('CA0036'));
+    console.log('ok · painel e /entrar entregam prévia no HTML, sem dado privado');
 
     assert.ok(grande.length > 600 * 1024, `fixture ${grande.length} deveria passar de 600 KB`);
     const g = await fetch(`${base}/v/token-og-grande/og.jpg`, { headers: { 'User-Agent': 'WhatsApp/2.23' } });
     const gb = Buffer.from(await g.arrayBuffer());
     assert.equal(g.status, 200);
     assert.equal(g.headers.get('content-type'), 'image/jpeg');
-    assert.ok(gb.length <= 600 * 1024, gb.length);
+    assert.ok(gb.length <= 300 * 1024, gb.length);
     const gd = og.dimensoesImagem(gb);
     assert.ok(gd.width >= 300 && gd.height >= 300, `${gd.width}x${gd.height}`);
     console.log('ok · foto grande vira JPEG de', gd.width + 'x' + gd.height, gb.length, 'bytes (origem', grande.length + ')');

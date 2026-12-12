@@ -296,9 +296,11 @@
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-compartilhar]'); if (!b) return;
     var url = b.getAttribute('data-compartilhar'), titulo = b.getAttribute('data-titulo') || document.title;
-    if (navigator.share) { navigator.share({ title: titulo, url: url }).catch(function () {}); return; }
+    var texto = b.getAttribute('data-texto') || '';
+    var msg = texto ? texto + '\n' + url : url;
+    if (navigator.share) { navigator.share({ title: titulo, text: texto || titulo, url: url }).catch(function () {}); return; }
     var feito = function () { var t = b.textContent; b.textContent = 'Link copiado'; setTimeout(function () { b.textContent = t; }, 1800); };
-    if (navigator.clipboard) navigator.clipboard.writeText(url).then(feito, function () {});
+    if (navigator.clipboard) navigator.clipboard.writeText(msg).then(feito, function () {});
   });
 })();
 

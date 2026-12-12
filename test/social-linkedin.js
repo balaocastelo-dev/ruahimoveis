@@ -137,10 +137,14 @@ global.fetch = async (url, op = {}) => {
   ins('p-manual-2', tempo.somaDias(base0, -2), '09:00', 'pronto_manual');
   ins('p-cancelado', tempo.somaDias(base0, 5), '09:00', 'cancelado');
 
-  const sim = L.preparar({ simular: true });
+  // Depois das 17h o dia de hoje não tem mais vaga: as cópias dos posts antigos só cabem
+  // depois dos dois dias já lotados (07:00, 13:00 e 17:00). Antes disso o horário livre
+  // de hoje também entra, e o teste mudava de resultado conforme a hora.
+  const agoraFixo = `${agora.slice(0, 10)} 18:00`;
+  const sim = L.preparar({ simular: true, agora: agoraFixo });
   assert.equal(sim.incluidos, 6); assert.equal(sim.copias, 3);
   assert.equal(one(`SELECT count(*) n FROM social_posts WHERE redes LIKE '%linkedin%'`).n, 0, 'simulação não grava');
-  const rp = L.preparar();
+  const rp = L.preparar({ agora: agoraFixo });
   assert.equal(rp.incluidos, 6); assert.equal(rp.copias, 3);
   assert.equal(one(`SELECT count(*) n FROM social_posts WHERE status='agendado' AND redes LIKE '%"linkedin"%'`).n, 6, 'os programados incluem o LinkedIn');
   const copias = all(`SELECT * FROM social_posts WHERE chave LIKE '%#linkedin' ORDER BY agendado_para`);

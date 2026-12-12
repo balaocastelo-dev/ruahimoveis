@@ -345,7 +345,41 @@ function marcaNav(h) {
 // ---------- roteador ----------
 window.addEventListener('hashchange', () => ME && rota());
 let rotaSeq = 0;
+function urlHttps(caminho) {
+  const o = location.origin.replace(/\/$/, '');
+  const abs = o + (caminho.startsWith('/') ? caminho : '/' + caminho);
+  if (/^https:\/\//i.test(abs) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(o)) return abs;
+  return abs.replace(/^http:/i, 'https:');
+}
+/** Texto curto da prévia: tipo, lugar, preço e referência. Sem rua, dono, telefone ou chaves. */
+function textoImovelPublico(im) {
+  const fin = im.finalidade || 'venda';
+  const venda = Number(im.valor) > 0 ? brl(im.valor) : '';
+  const aluguel = Number(im.valor_locacao) > 0 ? brl(im.valor_locacao) + '/mês' : '';
+  const preco = fin === 'locacao' ? (aluguel || 'Sob consulta') : fin === 'venda_locacao' ? ([venda, aluguel].filter(Boolean).join(' · ') || 'Sob consulta') : (venda || 'Sob consulta');
+  const lugar = [im.bairro, im.cidade].filter(Boolean).join(', ');
+  const titulo = [im.tipo, im.bairro || im.cidade, preco].filter(Boolean).join(' · ');
+  const attrs = [];
+  if (Number(im.area_util) > 0) attrs.push(String(im.area_util).replace('.', ',') + ' m²');
+  else if (Number(im.area_total) > 0) attrs.push(String(im.area_total).replace('.', ',') + ' m²');
+  if (Number(im.quartos) > 0) attrs.push(im.quartos + (Number(im.quartos) === 1 ? ' quarto' : ' quartos'));
+  if (Number(im.suites) > 0) attrs.push(im.suites + (Number(im.suites) === 1 ? ' suíte' : ' suítes'));
+  if (Number(im.vagas) > 0) attrs.push(im.vagas + (Number(im.vagas) === 1 ? ' vaga' : ' vagas'));
+  let desc = [preco, ...attrs, lugar, im.codigo ? 'Ref. ' + im.codigo : ''].filter(Boolean).join(' · ');
+  if (desc.length > 160) desc = desc.slice(0, 159).trimEnd() + '…';
+  const publicado = im.status === 'publicado';
+  const url = urlHttps(publicado ? '/imoveis/' + encodeURIComponent(im.codigo) : '/painel/imovel/' + encodeURIComponent(im.codigo));
+  return { titulo, desc, url, msg: titulo + '\n' + desc + '\n' + url };
+}
+function sincronizaEndereco() {
+  const h = location.hash || '';
+  const m = /^#\/imoveis\/(\d+)(\/[a-z0-9-]+)?/.exec(h.split('?')[0]);
+  const quer = m ? '/painel/imovel/' + m[1] + (m[2] || '') : (location.pathname.indexOf('/painel/imovel/') === 0 ? '/entrar' : '');
+  if (!quer || location.pathname === quer) return;
+  history.replaceState(null, '', quer + location.search + location.hash);
+}
 async function rota() {
+  sincronizaEndereco();
   clearInterval(poll);
   const seq = ++rotaSeq;
   const h = location.hash || '#/painel';
@@ -893,6 +927,8 @@ FORM['roleta-campanha'] = async (f) => {
 };
 async function telaFicha(id, aba, sub) {
   const im = await api('GET', `/api/imoveis/${id}`);
+  window._imFicha = im;
+  const share = textoImovelPublico(im);
   if (im.pode_editar === false && aba !== 'dados') aba = 'dados';
   const ABAS = [['dados', 'Dados'], ['arquivos', 'Arquivos e Drive'], ['compradores', 'Compradores'], ['link', 'Link interno'], ['autorizacao', 'Autorização de venda'], ['contratos', 'Contratos']].filter(([k]) => im.pode_editar !== false || k === 'dados');
   $('#main').innerHTML = `<a class="btn sm" href="#/imoveis">← Imóveis</a>
@@ -901,7 +937,9 @@ async function telaFicha(id, aba, sub) {
     ${im.condominio_id ? `<a class="btn" href="#/condominios/${im.condominio_id}">Condomínio</a><a class="btn" href="/condominio-3d.html?id=${im.condominio_id}&imovel=${im.id}" target="_blank" rel="noopener">Ver no 3D</a>` : ''}
     ${im.pode_editar === false ? '' : `<a class="btn" href="#/imoveis/${im.id}/editar">Editar</a>`}
     ${im.pode_editar === false ? '' : (INATIVOS.includes(im.status) ? `<button type="button" class="btn" data-act="im-reativar" data-id="${im.id}">Reativar</button>` : `<button type="button" class="btn" data-act="im-inativar" data-id="${im.id}" title="Tira o imóvel do portal e guarda o motivo">Inativar</button>`)}
-    ${im.status === 'publicado' && im.pode_editar !== false ? `<button type="button" class="btn" data-act="ads-abrir" data-id="${im.id}" title="Monta a campanha de Pesquisa do Google para este imóvel (criada sempre pausada)">Anunciar no Google</button>` : ''}</div>
+    ${im.status === 'publicado' && im.pode_editar !== false ? `<button type="button" class="btn" data-act="ads-abrir" data-id="${im.id}" title="Monta a campanha de Pesquisa do Google para este imóvel (criada sempre pausada)">Anunciar no Google</button>` : ''}
+    <button type="button" class="btn" data-act="copiar" data-txt="${esc(share.msg)}">Copiar link</button>
+    <a class="btn" href="https://wa.me/?text=${encodeURIComponent(share.msg)}" target="_blank" rel="noopener">WhatsApp</a></div>
   <p class="lead">${esc([im.logradouro, im.numero].filter(Boolean).join(', '))}${im.unidade ? ' · ' + esc(im.unidade) : ''} · ${esc(im.bairro || '')}, ${esc(im.cidade || '')} · <b>${brl(im.valor)}</b> · corretor ${esc(im.corretor_nome || '—')}</p>
   ${INATIVOS.includes(im.status) ? `<div class="banner warn">Imóvel inativo${im.inativo_motivo ? ': <b>' + esc(im.inativo_motivo) + '</b>' : ''}${im.inativo_em ? ' · desde ' + esc(dataBR(im.inativo_em)) : ''}. Não aparece no portal.</div>` : ''}
   ${im.aprovacao === 'pendente' ? `<div class="banner warn">Pendente de aprovação. O anúncio só entra no portal depois que um administrativo revisar a descrição.</div>` : ''}
@@ -978,6 +1016,7 @@ async function abaCompradores(im) {
 async function abaLink(im) {
   const [links, leads] = await Promise.all([api('GET', `/api/imoveis/${im.id}/links`), api('GET', '/api/leads')]);
   const ativo = (k) => new Date(k.expira_em.replace(' ', 'T')) > new Date();
+  const msgInterno = (url) => { const p = textoImovelPublico(im); return `${p.titulo}\n${p.desc}\n${url}`; };
   $('#aba').innerHTML = `<div class="grid g12"><form class="card grid" data-form="link" data-id="${im.id}" style="gap:12px;align-content:start"><h3>Novo link interno</h3>
     <p class="muted small" style="margin:0">Mostra o imóvel a um cliente escolhido sem publicar no portal. Não mostra dados do proprietário. Registra cada acesso.</p>
     <label class="f">Para o cliente (opcional)<select name="lead_id"><option value="">—</option>${leads.map((l) => `<option value="${l.id}">${esc(l.nome)}</option>`).join('')}</select></label>
@@ -985,15 +1024,21 @@ async function abaLink(im) {
     <label class="chk"><input type="checkbox" name="mostrar_endereco"> Mostrar rua e número</label><button class="btn pri" type="submit">Gerar link</button></form>
   <div class="card"><h3>Links gerados</h3>${links.length ? `<div class="list">${links.map((k) => `<div class="item" style="flex-direction:column;align-items:stretch">
     <div class="row"><b>${esc(k.lead || 'Sem cliente definido')}</b>${ativo(k) ? '<span class="pill ok">ativo</span>' : '<span class="pill bad">expirado</span>'}<span class="sp"></span><span class="muted small">${k.acessos} acesso(s)${k.ultimo_acesso ? ' · último ' + dataBR(k.ultimo_acesso) : ''}</span></div>
-    ${ativo(k) ? `<div class="copybox"><input class="inp mono" readonly value="${esc(k.url)}"><button class="btn sm" data-act="copiar" data-txt="${esc(k.url)}">Copiar</button><button class="btn sm danger" data-act="revogar-link" data-id="${im.id}" data-lid="${k.id}">Revogar</button></div>` : ''}
+    ${ativo(k) ? `<div class="copybox"><input class="inp mono" readonly value="${esc(k.url)}"><button class="btn sm" data-act="copiar" data-txt="${esc(msgInterno(k.url))}">Copiar</button><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(msgInterno(k.url))}" target="_blank" rel="noopener">WhatsApp</a><button class="btn sm danger" data-act="revogar-link" data-id="${im.id}" data-lid="${k.id}">Revogar</button></div>` : ''}
     <span class="muted small">Expira ${dataBR(k.expira_em)}</span></div>`).join('')}</div>` : '<div class="empty">Nenhum link ainda.</div>'}</div></div>`;
 }
-FORM.link = async (f) => { const r = await api('POST', `/api/imoveis/${f.dataset.id}/links`, formJSON(f)); await copiar(r.url); rota(); };
+FORM.link = async (f) => {
+  const r = await api('POST', `/api/imoveis/${f.dataset.id}/links`, formJSON(f));
+  const pub = window._imFicha ? textoImovelPublico(window._imFicha) : null;
+  await copiar(pub ? `${pub.titulo}\n${pub.desc}\n${r.url}` : r.url);
+  rota();
+};
 ACT['revogar-link'] = (el) => comBotao(null, async () => { if (!confirm('Revogar este link? O cliente não conseguirá mais abrir.')) return; await api('DELETE', `/api/imoveis/${el.dataset.id}/links/${el.dataset.lid}`); rota(); });
 
 async function abaAutorizacao(im) {
   const l = await api('GET', `/api/imoveis/${im.id}/autorizacoes`);
   const p = im.proprietario;
+  const msgAss = (url) => { const s = textoImovelPublico(im); return `${s.titulo}\n${s.desc}\n${url}`; };
   $('#aba').innerHTML = `<div class="grid g12"><form class="card grid" data-form="autorizacao" data-id="${im.id}" style="gap:12px;align-content:start"><h3>Gerar autorização de venda</h3>
     ${p && p.cpf ? `<p class="muted small" style="margin:0">Proprietário: <b>${esc(p.nome)}</b> · CPF ${esc(p.cpf)}</p>` : `<div class="banner warn" style="margin:0">Cadastre nome e CPF do proprietário antes. <a href="#/imoveis/${im.id}/editar">Editar imóvel</a></div>`}
     <div class="grid g2"><label class="f">Prazo (dias)<input name="prazo_dias" type="number" value="180" min="30" max="720"></label><label class="f">Comissão (%)<input name="comissao_pct" value="6" inputmode="decimal"></label></div>
@@ -1005,12 +1050,13 @@ async function abaAutorizacao(im) {
   <div class="card"><h3>Autorizações</h3><div id="aut-novo"></div>${l.length ? `<div class="list">${l.map((a) => `<div class="item" style="flex-direction:column;align-items:stretch"><div class="row">
     <span class="pill ${a.status === 'assinado' ? 'ok' : a.status === 'pendente' ? 'warn' : 'bad'}">${esc(a.status)}</span><span class="small">${a.prazo_dias} dias · ${String(a.comissao_pct).replace('.', ',')}% · ${a.exclusivo ? 'exclusiva' : 'sem exclusividade'}</span><span class="sp"></span><span class="muted small">${dataBR(a.criado_em)}</span></div>
     ${a.status === 'assinado' ? `<div class="small">Assinada por <b>${esc(a.assinante_nome)}</b> em ${esc(a.assinado_em)}${a.pdf_arquivo_id ? ` · <a href="/api/arquivos/${a.pdf_arquivo_id}" target="_blank" rel="noopener">Abrir PDF</a>` : ''}</div>` : ''}
-    ${a.status === 'pendente' ? `<div class="copybox"><input class="inp mono" readonly value="${esc(a.url)}"><button class="btn sm" data-act="copiar" data-txt="${esc(a.url)}">Copiar</button><button class="btn sm danger" data-act="cancelar-aut" data-id="${im.id}" data-aid="${a.id}">Cancelar</button></div>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nenhuma autorização gerada.</div>'}</div></div>`;
+    ${a.status === 'pendente' ? `<div class="copybox"><input class="inp mono" readonly value="${esc(a.url)}"><button class="btn sm" data-act="copiar" data-txt="${esc(msgAss(a.url))}">Copiar</button><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(msgAss(a.url))}" target="_blank" rel="noopener">WhatsApp</a><button class="btn sm danger" data-act="cancelar-aut" data-id="${im.id}" data-aid="${a.id}">Cancelar</button></div>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nenhuma autorização gerada.</div>'}</div></div>`;
 }
 FORM.autorizacao = async (f) => {
   const r = await api('POST', `/api/imoveis/${f.dataset.id}/autorizacao`, formJSON(f));
   await abaAutorizacao(await api('GET', `/api/imoveis/${f.dataset.id}`));
-  const msg = `Olá! Segue a autorização de venda do seu imóvel para assinatura eletrônica. É só abrir, conferir, informar o CPF e assinar com o dedo: ${r.url}`;
+  const pub = window._imFicha ? textoImovelPublico(window._imFicha) : null;
+  const msg = pub ? `${pub.titulo}\n${pub.desc}\nAssinatura: ${r.url}` : `Olá! Segue a autorização de venda do seu imóvel para assinatura eletrônica. É só abrir, conferir, informar o CPF e assinar com o dedo: ${r.url}`;
   const wa = r.telefone ? `https://wa.me/${String(r.telefone).replace(/\D/g, '').replace(/^(?!55)/, '55')}?text=${encodeURIComponent(msg)}` : null;
   $('#aut-novo').innerHTML = `<div class="sug" style="margin-bottom:12px"><b>Link de assinatura criado</b><div class="copybox"><input class="inp mono" readonly value="${esc(r.url)}"><button class="btn sm" data-act="copiar" data-txt="${esc(r.url)}">Copiar</button></div>
     <div class="row">${wa ? `<a class="btn sm pri" href="${esc(wa)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>` : ''}<a class="btn sm" href="${esc(r.url)}" target="_blank" rel="noopener">Assinar aqui (presencial)</a></div>
@@ -1026,6 +1072,7 @@ async function abaContratos(im, tipo) {
   const t = CONTRATOS.some(([k]) => k === tipo) ? tipo : 'locacao';
   const l = (await api('GET', `/api/imoveis/${im.id}/autorizacoes`)).filter((a) => a.tipo && a.tipo !== 'autorizacao');
   const p = im.proprietario;
+  const msgAss = (url) => { const s = textoImovelPublico(im); return `${s.titulo}\n${s.desc}\n${url}`; };
   const precisaDono = t !== 'intermediacao';
   const campos = {
     locacao: `<div class="grid g2"><label class="f">Aluguel mensal<input name="aluguel" inputmode="decimal" value="${im.valor_locacao || ''}" placeholder="4500"></label>
@@ -1079,7 +1126,7 @@ async function abaContratos(im, tipo) {
     <div class="card"><h3>Contratos deste imóvel</h3><div id="ct-novo"></div>${l.length ? `<div class="list">${l.map((a) => `<div class="item" style="flex-direction:column;align-items:stretch"><div class="row">
       <span class="pill ${a.status === 'assinado' ? 'ok' : a.status === 'pendente' ? 'warn' : 'bad'}">${esc(a.status)}</span><span class="small">${esc(CONTRATO_TITULO[a.tipo] || a.tipo)}</span><span class="sp"></span><span class="muted small">${dataBR(a.criado_em)}</span></div>
       ${a.status === 'assinado' ? `<div class="small">Assinado por <b>${esc(a.assinante_nome)}</b> em ${esc(a.assinado_em)}${a.pdf_arquivo_id ? ` · <a href="/api/arquivos/${a.pdf_arquivo_id}" target="_blank" rel="noopener">Abrir PDF</a>` : ''}</div>` : ''}
-      ${a.status === 'pendente' ? `<div class="copybox"><input class="inp mono" readonly value="${esc(a.url)}"><button class="btn sm" data-act="copiar" data-txt="${esc(a.url)}">Copiar</button><button class="btn sm danger" data-act="cancelar-aut" data-id="${im.id}" data-aid="${a.id}">Cancelar</button></div>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nenhum contrato gerado.</div>'}</div></div>`;
+      ${a.status === 'pendente' ? `<div class="copybox"><input class="inp mono" readonly value="${esc(a.url)}"><button class="btn sm" data-act="copiar" data-txt="${esc(msgAss(a.url))}">Copiar</button><a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(msgAss(a.url))}" target="_blank" rel="noopener">WhatsApp</a><button class="btn sm danger" data-act="cancelar-aut" data-id="${im.id}" data-aid="${a.id}">Cancelar</button></div>` : ''}</div>`).join('')}</div>` : '<div class="empty">Nenhum contrato gerado.</div>'}</div></div>`;
 
   const mostra = (sel, valor) => $$(`[data-${sel}]`).forEach((d) => { d.hidden = d.dataset[sel] !== valor; });
   const g = $('[data-garantia]'); if (g) { mostra('g', g.value); g.addEventListener('change', () => mostra('g', g.value)); }
@@ -1087,7 +1134,8 @@ async function abaContratos(im, tipo) {
 }
 FORM.contrato = async (f) => {
   const r = await api('POST', `/api/imoveis/${f.dataset.id}/contrato`, formJSON(f));
-  const msg = `Olá! Segue o ${r.titulo.toLowerCase()} para assinatura eletrônica. É só abrir, conferir, informar o CPF e assinar com o dedo: ${r.url}`;
+  const pub = window._imFicha ? textoImovelPublico(window._imFicha) : null;
+  const msg = pub ? `${pub.titulo}\n${pub.desc}\nAssinatura: ${r.url}` : `Olá! Segue o ${r.titulo.toLowerCase()} para assinatura eletrônica. É só abrir, conferir, informar o CPF e assinar com o dedo: ${r.url}`;
   const wa = r.telefone ? `https://wa.me/${String(r.telefone).replace(/\D/g, '').replace(/^(?!55)/, '55')}?text=${encodeURIComponent(msg)}` : null;
   $('#ct-novo').innerHTML = `<div class="sug" style="margin-bottom:12px"><b>${esc(r.titulo)} criado</b><div class="copybox"><input class="inp mono" readonly value="${esc(r.url)}"><button class="btn sm" data-act="copiar" data-txt="${esc(r.url)}">Copiar</button></div>
     <div class="row">${wa ? `<a class="btn sm pri" href="${esc(wa)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>` : ''}<a class="btn sm" href="${esc(r.url)}" target="_blank" rel="noopener">Assinar aqui (presencial)</a></div></div>`;
@@ -1171,7 +1219,12 @@ FORM.nota = async (f) => { await api('POST', `/api/leads/${f.dataset.id}/nota`, 
 FORM.andamento = async (f) => { await api('POST', `/api/leads/${f.dataset.id}/andamento`, formJSON(f)); toast('Andamento registrado'); rota(); };
 FORM.retrabalhar = async (f) => { const d = formJSON(f); await api('POST', `/api/leads/${f.dataset.id}/retrabalhar`, d.corretor_id ? { corretor_id: d.corretor_id } : {}); toast('Lead redistribuído'); rota(); };
 FORM.visita = async (f) => { await api('POST', '/api/visitas', { ...formJSON(f), lead_id: f.dataset.lead }); toast('Visita agendada'); rota(); };
-ACT['enviar-link'] = (el) => comBotao(el, async () => { const r = await api('POST', `/api/imoveis/${el.dataset.imovel}/links`, { lead_id: el.dataset.lead, dias: 7 }); await copiar(r.url); toast('Link de 7 dias copiado. Cole na conversa com o cliente.'); });
+ACT['enviar-link'] = (el) => comBotao(el, async () => {
+  const r = await api('POST', `/api/imoveis/${el.dataset.imovel}/links`, { lead_id: el.dataset.lead, dias: 7 });
+  const pub = window._imFicha && String(window._imFicha.id) === String(el.dataset.imovel) ? textoImovelPublico(window._imFicha) : null;
+  await copiar(pub ? `${pub.titulo}\n${pub.desc}\n${r.url}` : r.url);
+  toast('Link de 7 dias copiado. Cole na conversa com o cliente.');
+});
 
 // ---------- WhatsApp ----------
 async function telaWhats(leadId) {
