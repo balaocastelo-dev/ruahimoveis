@@ -180,7 +180,7 @@ function salvarCondominio(b) {
 function salvarProprietario(p, atualId) {
   if (!p || !txt(p.nome)) return atualId || null;
   if (p.cpf && !cpfValido(p.cpf)) falha(400, 'CPF do proprietário inválido.');
-  const vals = [txt(p.nome, 120), p.cpf ? fmtCpf(p.cpf) : null, txt(p.telefone, 30), txt(p.email, 120), txt(p.origem_dado, 120) || 'Informado pelo proprietário', p.nao_contatar ? 1 : 0];
+  const vals = [txt(p.nome, 120), p.cpf ? fmtCpf(p.cpf) : null, txt(p.telefone, 180), txt(p.email, 120), txt(p.origem_dado, 120) || 'Informado pelo proprietário', p.nao_contatar ? 1 : 0];
   if (atualId) { run('UPDATE proprietarios SET nome=?,cpf=?,telefone=?,email=?,origem_dado=?,nao_contatar=? WHERE id=?', ...vals, atualId); return atualId; }
   return Number(run('INSERT INTO proprietarios(nome,cpf,telefone,email,origem_dado,nao_contatar) VALUES(?,?,?,?,?,?)', ...vals).lastInsertRowid);
 }
