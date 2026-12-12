@@ -185,25 +185,40 @@ r.patch('/visitas/:id', (req, res) => {
 });
 
 // ---- WhatsApp ----
+function metaWhats() {
+  let conexao = null, iaCaptacao = null;
+  try { conexao = require('../services/captacao-ia-wa').estado(); } catch { conexao = null; }
+  try { iaCaptacao = require('../services/captacao-ia').estadoIa(); } catch { iaCaptacao = null; }
+  return {
+    modo: wa.modo(), ia: cfg.IA_MODO,
+    numero: wa.numeroExibicao(), numero_oficial: wa.numeroOficial(),
+    teste: wa.modo() !== 'oficial',
+    variaveis: ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET'],
+    canal: 'qr',
+    conexao,
+    ia_captacao: iaCaptacao,
+    aviso: 'O WhatsApp da HOUSE é por QR code da imobiliária, não pela API oficial da Meta. A IA faz o pré-atendimento. Depois da roleta, cada corretor atende no próprio celular. A gestão acompanha pelo CRM e pelo funil.',
+  };
+}
 r.get('/whats', (req, res) => {
   const u = req.usuario;
+  const fila = req.query.fila === 'captacao' ? 'captacao' : (req.query.fila === 'pre' ? 'pre' : '');
+  if (fila === 'captacao') {
+    const conversas = require('../services/captacao-ia').listarConversas();
+    return res.json({ ...metaWhats(), fila, conversas });
+  }
   const p = [];
   let w = A.veTudo(u) ? 'WHERE 1=1' : 'WHERE l.corretor_id=' + Number(u.id);
   if (A.veTudo(u) && req.query.corretor_id) { w += ' AND l.corretor_id=?'; p.push(parseInt(req.query.corretor_id, 10)); }
   if (req.query.situacao === 'aguardando') w += " AND m.direcao='entrada'";
   if (req.query.situacao === 'atendendo' && temPrimeiro()) w += ' AND l.primeiro_contato_em IS NOT NULL';
-  const conversas = all(`SELECT l.id, l.nome, l.telefone, l.temperatura, l.nao_contatar, l.agente, l.corretor_id, us.nome corretor, m.texto ultima, m.direcao, m.criado_em,
+  if (fila === 'pre' && temColuna('leads', 'pre_atendimento')) w += " AND l.pre_atendimento IN ('ia','pronto','entregue')";
+  const conversas = all(`SELECT l.id, l.nome, l.telefone, l.temperatura, l.nao_contatar, l.agente, l.corretor_id, ${temColuna('leads', 'pre_atendimento') ? 'l.pre_atendimento,' : ''} us.nome corretor, m.texto ultima, m.direcao, m.criado_em,
        EXISTS(SELECT 1 FROM mensagens s WHERE s.lead_id=l.id AND s.direcao='sugestao') tem_sugestao
        FROM leads l JOIN mensagens m ON m.id=(SELECT max(id) FROM mensagens WHERE lead_id=l.id AND direcao!='sugestao')
        LEFT JOIN usuarios us ON us.id=l.corretor_id ${w} ORDER BY m.id DESC LIMIT 200`, ...p)
-    .map((c) => ({ ...c, link_whatsapp: c.telefone ? `https://wa.me/${String(c.telefone).replace(/\D/g, '')}` : null }));
-  res.json({
-    modo: wa.modo(), ia: cfg.IA_MODO,
-    numero: wa.numeroExibicao(), numero_oficial: wa.numeroOficial(),
-    teste: wa.modo() !== 'oficial',
-    variaveis: ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_VERIFY_TOKEN', 'WHATSAPP_APP_SECRET'],
-    conversas,
-  });
+    .map((c) => ({ ...c, tipo: 'lead', link_whatsapp: c.telefone ? `https://wa.me/${String(c.telefone).replace(/\D/g, '')}` : null }));
+  res.json({ ...metaWhats(), fila: fila || 'todas', conversas });
 });
 r.get('/whats/:leadId', (req, res) => {
   const l = leadPermitido(req.usuario, req.params.leadId);
@@ -237,6 +252,19 @@ r.post('/whats/:leadId/sugerir', async (req, res) => {
   const t = await wa.gerarSugestao(l.id);
   if (!t) falha(503, 'IA local indisponível. Abra o Ollama no PC e tente de novo.');
   res.json({ ok: true });
+});
+r.post('/whats/:leadId/entregar-roleta', (req, res) => {
+  if (!A.veTudo(req.usuario)) falha(403, 'Só a gestão entrega o lead pré-atendido para a roleta.');
+  leadPermitido(req.usuario, req.params.leadId);
+  const out = require('../services/pre-atendimento').entregar(req.params.leadId, req.usuario);
+  audit(req.usuario.id, 'whats.entregar_roleta', `lead ${req.params.leadId} → ${out.corretor || 'fila'}`);
+  res.json(out);
+});
+r.post('/whats/pre-atendimento', async (req, res) => {
+  const { telefone, nome, texto } = req.body || {};
+  if (!txt(texto) || String(telefone || '').replace(/\D/g, '').length < 10) falha(400, 'Informe telefone com DDD e a mensagem.');
+  const r0 = await require('../services/pre-atendimento').receber({ telefone, nome: txt(nome, 80), texto: txt(texto, 2000) });
+  res.json({ lead_id: r0.lead_id, respondido: !!r0.respondido, modo: r0.modo || 'simulado' });
 });
 r.post('/whats/simular', async (req, res) => {
   if (wa.modo() !== 'simulado') falha(400, 'Simulação só funciona sem a API oficial configurada.');

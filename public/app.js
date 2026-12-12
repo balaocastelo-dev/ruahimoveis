@@ -963,6 +963,7 @@ function abaDados(im) {
     <div class="card"><h3>Valores</h3><dl class="dl"><dt>Negócio</dt><dd>${esc(FINALIDADE[im.finalidade || 'venda'])}</dd>${im.finalidade !== 'locacao' ? `<dt>Venda</dt><dd><b>${brl(im.valor)}</b></dd>` : ''}${im.finalidade && im.finalidade !== 'venda' ? `<dt>Aluguel</dt><dd><b>${brl(im.valor_locacao)}</b>/mês</dd>` : ''}<dt>Valor/m²</dt><dd>${im.valor && im.area_util ? brl(im.valor / im.area_util) : '—'}</dd><dt>Condomínio</dt><dd>${brl(im.valor_condominio)}</dd><dt>IPTU</dt><dd>${brl(im.iptu)}</dd></dl></div>
     <div class="card"><h3>Condomínio</h3><dl class="dl"><dt>Nome</dt><dd>${esc(im.condominio_nome || '—')}</dd><dt>Ano</dt><dd>${esc(im.ano_construcao || '—')}</dd><dt>Lazer</dt><dd>${esc(im.lazer || '—')}</dd><dt>Adm.</dt><dd>${esc(im.administradora || '—')}</dd></dl></div>
     <div class="card"><h3>Proprietário</h3>${p ? `<dl class="dl"><dt>Nome</dt><dd>${esc(p.nome)}</dd>${im.dono_completo === false ? '' : `<dt>CPF</dt><dd>${esc(p.cpf || '—')}</dd>`}<dt>Telefone</dt><dd>${esc(tel(p.telefone) || '—')}</dd>${im.dono_completo === false ? '' : `<dt>E-mail</dt><dd>${esc(p.email || '—')}</dd><dt>Origem</dt><dd>${esc(p.origem_dado || '—')}</dd>`}</dl>${im.dono_completo === false ? '<p class="muted small" style="margin:6px 0 0">Nome e telefone ficam visíveis para toda a equipe. CPF e e-mail só o administrativo e o corretor do imóvel veem.</p>' : ''}${p.nao_contatar ? '<span class="pill bad" style="margin-top:8px">não contatar</span>' : ''}` : `<p class="muted" style="margin:0 0 8px">Não cadastrado. ${im.pode_editar === false ? '' : `<a href="#/imoveis/${im.id}/editar">Adicionar à mão</a> ou localize pela consulta de proprietários:`}</p><div class="row" style="gap:8px">${cartAcoes({ ...im, dono: null })}</div>`}
+      <div id="cap-ia" data-imovel="${im.id}"></div>
       <div class="row" style="margin-top:10px">${im.exclusivo ? `<span class="pill gold">Exclusivo${im.exclusivo_ate ? ' até ' + new Date(im.exclusivo_ate + 'T12:00').toLocaleDateString('pt-BR') : ''}</span>` : '<span class="pill warn">Sem exclusividade</span>'}</div></div>
     ${'chaves_local' in im || im.captador_nome ? `<div class="card"><h3>Captação e chaves</h3><dl class="dl"><dt>Captador</dt><dd>${esc(im.captador_nome || '—')}</dd><dt>Chaves</dt><dd>${esc(im.chaves_local || '—')}</dd></dl><p class="muted small" style="margin:6px 0 0">O local das chaves aparece para todos os corretores autenticados. Não entra no portal nem nas páginas públicas.</p></div>` : ''}
     ${im.ficha ? `<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Ficha</h3>${fichaBarra(im.ficha)}</div>
@@ -970,6 +971,7 @@ function abaDados(im) {
     ${im.fisguei_ids && im.fisguei_ids.length ? '<div class="card" id="ficha-fisgar"><h3>Dados da consulta</h3><p class="muted small">Carregando…</p></div>' : ''}
   </div></div>`;
   if (im.fisguei_ids && im.fisguei_ids.length) fichaFisgar(im);
+  captacaoIaCarrega(im);
 }
 // pessoas e telefones que o Fisgar trouxe para este endereço, com a situação de cada uma no robô
 const FG_PESSOA = { pendente: ['info', 'na fila do robô'], abordando: ['warn', 'robô chamou'], respondeu: ['warn', 'respondeu'], confirmou: ['ok', 'confirmou que é o dono'], negou: ['bad', 'não é o dono'], sem_interesse: ['bad', 'sem interesse'], parar: ['bad', 'pediu para parar'] };
@@ -986,6 +988,69 @@ async function fichaFisgar(im) {
         ${tels.length ? `<div class="small" style="margin-top:4px">${tels.map((x) => `${esc(tel(x.valor))} <span class="muted">(${esc(FG_ENVIO[x.envio] || x.envio)})</span>`).join('<br>')}</div>` : p.consultado ? '<div class="muted small">sem telefone</div>' : '<div class="muted small">não consultado (sem gastar crédito)</div>'}</div>
         <span class="pill ${c}">${esc(t)}</span></div>`; }).join('')}</div>` : '<p class="muted small">A consulta ainda não trouxe ninguém para este endereço.</p>'}`;
 }
+const CAP_ST = {
+  pendente: ['Pendente', 'info'], enviado: ['Enviado', 'info'], em_conversa: ['Em conversa', 'warn'],
+  confirmado_dono: ['Dono confirmado', 'ok'], numero_errado: ['Número errado', 'bad'],
+  sem_interesse: ['Sem interesse', 'bad'], autorizado: ['Autorizado', 'gold'], erro: ['Erro', 'bad'],
+  interrompido: ['Interrompido', 'info'],
+};
+const capPill = (s) => { const x = CAP_ST[s] || [s || '—', 'info']; return `<span class="pill ${x[1]}">${esc(x[0])}</span>`; };
+function htmlConexaoQr(c, ia) {
+  if (!c) return '';
+  const est = c.estado || 'nao_configurado';
+  const rotulo = { conectado: 'QR code conectado', qr: 'Aguardando leitura do QR code', reconectando: 'Reconectando', nao_configurado: 'QR code não configurado', desconectado: 'Desconectado', erro: 'Erro na conexão', parada: 'Parado', iniciando: 'Iniciando' }[est] || est;
+  const pill = est === 'conectado' ? 'ok' : 'warn';
+  return `<div class="banner ${est === 'conectado' ? '' : 'warn'}" style="${est === 'conectado' ? 'background:var(--ok-bg)' : ''}"><div class="row" style="gap:8px;align-items:center"><span class="pill ${pill}">${esc(rotulo)}</span>${c.numero ? `<span class="small">Número ${esc(tel(c.numero) || c.numero)}</span>` : ''}<span class="sp"></span><button type="button" class="btn sm" data-act="cap-qr">Parear QR code</button></div>${c.orientacao ? `<p class="small" style="margin:8px 0 0;white-space:pre-wrap">${esc(c.orientacao)}</p>` : ''}${ia && ia.orientacao ? `<p class="small" style="margin:6px 0 0">${esc(ia.orientacao)}</p>` : ''}</div>`;
+}
+async function captacaoIaCarrega(im) {
+  const box = $('#cap-ia'); if (!box) return;
+  let d;
+  try { d = await api('GET', `/api/imoveis/${im.id}/captacao-ia`); }
+  catch (e) { if ($('#cap-ia')) $('#cap-ia').innerHTML = `<p class="small muted">${esc(e.message)}</p>`; return; }
+  if (!$('#cap-ia') || $('#cap-ia').dataset.imovel !== String(im.id)) return;
+  window._capIa = { imovelId: im.id, ...d };
+  const aut = d.autorizacao;
+  const nums = d.numeros || [];
+  box.innerHTML = `<div class="cap-bloco"><h4 style="margin:12px 0 6px">Captação por IA</h4>
+    ${aut ? `<div class="cap-aut"><b>Autorização de anúncio e venda coletada</b><p class="small" style="margin:4px 0 0">Em ${esc(dataBR(aut.em))} pelo telefone ${esc(aut.telefone)}. Confirmação do proprietário: “${esc(aut.trecho || '')}”.</p></div>` : ''}
+    ${d.orientacao ? `<p class="small">${esc(d.orientacao)}</p>` : ''}
+    ${htmlConexaoQr(d.conexao, d.ia)}
+    ${d.motivo_bloqueio ? `<p class="small">${esc(d.motivo_bloqueio)}</p>` : ''}
+    ${im.pode_editar !== false ? `<button type="button" class="btn pri" data-act="cap-disparar" data-id="${im.id}" ${d.pode_disparar ? '' : 'disabled'}>Disparar IA de captação (WhatsApp)</button>` : '<p class="muted small">A equipe vê o andamento. Quem dispara é o corretor do imóvel ou a gestão.</p>'}
+    ${nums.map((n) => `<div class="cap-num"><div class="row" style="gap:6px"><b>${esc(n.exibicao || tel(n.telefone_norm))}</b> ${capPill(n.status)}${n.ia_ativa ? '' : ' <span class="pill info">IA pausada</span>'}</div>
+      ${(n.mensagens || []).length ? `<div class="cap-hist">${n.mensagens.map((m) => `<div class="msg ${m.direcao === 'entrada' ? 'entrada' : m.direcao === 'sistema' ? 'nota' : 'saida'}">${esc(m.texto)}<small>${esc(m.autor || '')} · ${dataBR(m.criado_em)}${m.modo === 'simulado' ? ' · simulada, não saiu no WhatsApp' : ''}</small></div>`).join('')}</div>` : ''}
+      ${im.pode_editar !== false && !n.encerrada ? `<div class="row" style="margin-top:6px;gap:6px">${n.ia_ativa ? `<button type="button" class="btn sm" data-act="cap-assumir" data-id="${im.id}" data-nid="${n.id}">Pausar IA e assumir</button>` : `<button type="button" class="btn sm" data-act="cap-retomar" data-id="${im.id}" data-nid="${n.id}">Retomar IA</button>`}<button type="button" class="btn sm" data-act="cap-encerrar" data-id="${im.id}" data-nid="${n.id}">Encerrar IA</button></div>` : ''}
+    </div>`).join('')}</div>`;
+}
+ACT['cap-qr'] = () => comBotao(null, async () => {
+  const c = await api('POST', '/api/captacao-ia/conexao', { comando: 'conectar' });
+  const qr = c.qr && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.qr) ? `<p><img src="${c.qr}" alt="QR code do WhatsApp da imobiliária" width="280" height="280"></p>` : '';
+  modal(`<h2>Parear WhatsApp por QR code</h2><p class="small">Abra o WhatsApp do número da imobiliária, em Aparelhos conectados, e leia o código. A API oficial da Meta não é usada.</p>${qr}${c.orientacao ? `<p class="small">${esc(c.orientacao)}</p>` : ''}<div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Fechar</button></div>`);
+});
+ACT['cap-disparar'] = () => {
+  const d = window._capIa; if (!d) return;
+  const tels = (d.telefones || []).map((t) => `<label class="chk"><input type="checkbox" name="tel" value="${esc(t.norm)}" ${t.selecionado ? 'checked' : ''}> ${esc(t.exibicao)} <span class="muted">${esc(t.origem === 'cadastro' ? 'cadastro' : (t.nome || 'consulta'))}</span></label>`).join('');
+  modal(`<h2>Disparar IA de captação (WhatsApp)</h2><p class="small">Confira os números e a mensagem inicial. Sem o QR code liberado para envio, a conversa fica registrada e nada sai pelo WhatsApp.</p><div class="grid" style="gap:6px">${tels || '<p class="muted small">Nenhum número no cadastro. Inclua um abaixo.</p>'}</div><label class="f" style="margin-top:8px">Incluir outro número<input id="cap-extra" inputmode="tel" placeholder="(19) 99999-0000"></label><label class="f">Mensagem inicial<textarea class="inp" rows="5" readonly>${esc(d.mensagem_inicial || '')}</textarea></label><div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button type="button" class="btn pri" data-act="cap-confirmar" data-id="${d.imovelId}">Disparar agora</button></div>`);
+};
+ACT['cap-confirmar'] = (el) => comBotao(el, async () => {
+  const tels = [...$$('#modal input[name=tel]:checked')].map((c) => c.value);
+  const extra = ($('#cap-extra') && $('#cap-extra').value || '').trim();
+  if (extra) tels.push(extra);
+  if (!tels.length) throw new Error('Selecione ao menos um telefone.');
+  const r = await api('POST', `/api/imoveis/${el.dataset.id}/captacao-ia/disparar`, { telefones: tels });
+  fechaModal();
+  toast(r.conexao && r.conexao.pode_enviar ? `Disparo registrado para ${r.criados} número(s).` : `Registrado para ${r.criados} número(s). Nenhuma mensagem saiu pelo WhatsApp.`);
+  await captacaoIaCarrega({ id: +el.dataset.id, pode_editar: true });
+});
+async function capAcao(el, caminho) {
+  await api('POST', `/api/imoveis/${el.dataset.id}/captacao-ia/numeros/${el.dataset.nid}/${caminho}`);
+  toast(caminho === 'assumir' ? 'IA pausada. A conversa é sua.' : caminho === 'encerrar' ? 'IA encerrada neste número.' : 'IA retomada.');
+  await captacaoIaCarrega({ id: +el.dataset.id, pode_editar: true });
+}
+ACT['cap-assumir'] = (el) => comBotao(el, () => capAcao(el, 'assumir'));
+ACT['cap-retomar'] = (el) => comBotao(el, () => capAcao(el, 'retomar'));
+ACT['cap-encerrar'] = (el) => comBotao(el, async () => { if (!confirm('Encerrar a IA neste número?')) return; await capAcao(el, 'encerrar'); });
+
 async function abaArquivos(im) {
   const d = await api('GET', `/api/imoveis/${im.id}/arquivos`);
   const porCat = Object.fromEntries(d.subpastas.map((s) => [s, []])); d.arquivos.forEach((a) => (porCat[a.categoria] || (porCat[a.categoria] = [])).push(a));
@@ -1155,7 +1220,7 @@ async function telaLeads(qs = new URLSearchParams()) {
     $('#kb').innerHTML = ETAPAS.filter(([k]) => k !== 'visita' || leads.some((x) => x.etapa === 'visita')).map(([k, l]) => { const c = leads.filter((x) => x.etapa === k); return `<div class="col" data-etapa="${k}"><h4>${l}<span class="mono">${c.length}</span></h4>
       ${c.map((x) => `<div class="lc" draggable="true" data-lead="${x.id}"><b>${esc(x.nome)}</b><div class="muted">${esc(x.busca || tel(x.telefone) || '')}</div>
         <div class="row" style="margin-top:6px;gap:6px"><span class="pill ${TEMP[x.temperatura]}">${esc(x.temperatura)}</span>${x.valor_max ? `<span class="small muted">até ${brl(x.valor_max)}</span>` : ''}</div>
-        <div class="muted small" style="margin-top:4px">${esc(x.origem || '')}${x.campanha_nome ? ' · ' + esc(x.campanha_nome) : ''}${veTudo() ? ' · ' + esc(x.corretor_nome || 'sem corretor') : ''}${x.lembrete ? ' · <span class="pill warn">atualizar andamento</span>' : ''}</div>
+        <div class="muted small" style="margin-top:4px">${esc(x.origem || '')}${x.campanha_nome ? ' · ' + esc(x.campanha_nome) : ''}${x.pre_atendimento === 'ia' || x.pre_atendimento === 'pronto' ? ' · <span class="pill info">pré-atendimento IA</span>' : ''}${veTudo() ? ' · ' + esc(x.corretor_nome || 'sem corretor') : ''}${x.lembrete ? ' · <span class="pill warn">atualizar andamento</span>' : ''}</div>
         <label class="lc-mover so-toque"><span>Mover para</span><select data-lead="${x.id}" aria-label="Mover ${esc(x.nome)} para outra etapa">${ETAPAS.map(([k2, l2]) => `<option value="${k2}" ${k2 === k ? 'selected' : ''}>${l2}</option>`).join('')}</select></label></div>`).join('')}</div>`; }).join('');
     $$('.lc-mover').forEach((m) => m.addEventListener('click', (e) => e.stopPropagation()));
     $$('.lc-mover select').forEach((sel) => sel.addEventListener('change', async () => { try { await api('PATCH', `/api/leads/${sel.dataset.lead}/etapa`, { etapa: sel.value }); toast('Etapa alterada'); carrega(); } catch (er) { toast(er.message, true); } }));
@@ -1193,8 +1258,10 @@ async function telaLead(id) {
   $('#main').innerHTML = `<a class="btn sm" href="#/leads">← Funil</a>
   <div class="row" style="margin-top:12px"><div style="flex:1"><h1>${esc(l.nome)}</h1><div class="eyebrow depois">Lead · ${esc(l.origem || 'sem origem')}</div></div>
     ${'primeiro_contato_em' in l && !l.primeiro_contato_em ? `<button type="button" class="btn" data-act="primeiro-contato" data-id="${l.id}">Registrar primeiro contato</button>` : ''}
-    ${l.telefone ? `<a class="btn pri" href="#/whats/${l.id}">Abrir conversa</a>` : ''}
-    ${l.whatsapp && l.whatsapp.link && l.whatsapp.modo !== 'oficial' ? `<a class="btn" href="${esc(l.whatsapp.link)}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : ''}</div>
+    ${l.telefone ? `<a class="btn pri" href="#/whats/${l.id}?fila=pre">Abrir conversa</a>` : ''}
+    ${l.whatsapp && l.whatsapp.link && l.corretor_id === ME.id ? `<a class="btn" href="${esc(l.whatsapp.link)}" target="_blank" rel="noopener">Atender no meu celular</a>` : ''}</div>
+  ${l.pre_atendimento === 'ia' || l.pre_atendimento === 'pronto' ? '<div class="banner info">Pré-atendimento da IA em andamento. A gestão entrega para a roleta em Atendimento WhatsApp. O corretor da vez atende no próprio celular.</div>' : ''}
+  ${l.pre_atendimento === 'entregue' ? '<div class="banner" style="background:var(--ok-bg)">Lead entregue à roleta. O acompanhamento é este card e o funil. A conversa do corretor fica no celular dele.</div>' : ''}
   ${'primeiro_contato_em' in l ? (l.primeiro_contato_em ? `<p class="muted small" style="margin:4px 0 0">Primeiro contato: ${esc(dataBR(l.primeiro_contato_em))}</p>` : `<div class="banner warn" style="margin-top:8px">Lead sem primeiro contato registrado. Meta: falar com o cliente em até 5 minutos da chegada.</div>`) : ''}
   ${l.lembrete ? `<div class="banner warn">Sem atualização de andamento há 3 dias ou mais. Registre o que aconteceu com este cliente.</div>` : ''}
   ${l.arquivado_em ? `<div class="banner warn">Arquivado em ${esc(dataBR(l.arquivado_em))} por falta de contato. ${veTudo() ? 'Você pode retrabalhar e redistribuir.' : ''}</div>` : ''}
@@ -1229,19 +1296,25 @@ ACT['enviar-link'] = (el) => comBotao(el, async () => {
 // ---------- WhatsApp ----------
 async function telaWhats(leadId) {
   const qs = new URLSearchParams(location.hash.split('?')[1] || '');
-  const d = await api('GET', '/api/whats?' + new URLSearchParams({ corretor_id: qs.get('corretor') || '', situacao: qs.get('situacao') || '' }));
+  const fila = qs.get('fila') === 'captacao' ? 'captacao' : 'pre';
+  const selCap = qs.get('sel');
+  const d = await api('GET', '/api/whats?' + new URLSearchParams({ fila, corretor_id: qs.get('corretor') || '', situacao: qs.get('situacao') || '' }));
   window._waTeste = !!(d.teste || d.modo === 'simulado');
-  $('#main').innerHTML = `<a class="muted small" href="#/whats">← Escritório virtual</a><h1>Atendimento WhatsApp</h1>
-  <p class="lead">Caixa de entrada do número oficial <b>${esc(d.numero || '(19) 98375-1535')}</b>. Vários corretores atendem por este único número. ${veTudo() ? 'Você acompanha todas as conversas.' : 'Você vê as conversas dos seus leads.'}</p>
-  ${d.modo === 'simulado' || d.teste ? `<div class="banner warn"><b>Modo de teste.</b> A API oficial da Meta ainda não está configurada (variáveis ${esc((d.variaveis || []).join(', '))}). Enquanto isso, chame o cliente no WhatsApp pelo botão e registre o andamento no painel. Nada é enviado pelo número oficial até a integração ser ativada.</div>` : `<div class="banner">Integração oficial ativa. As respostas saem pelo número <b>${esc(d.numero || '')}</b>.</div>`}
-  ${veTudo() ? `<div class="row" style="gap:8px;margin:8px 0"><select class="inp" id="wa-corretor" style="width:auto"><option value="">Todos os corretores</option>${USUARIOS.filter((u) => u.perfil === 'corretor').map((u) => `<option value="${u.id}">${esc(u.nome)}</option>`).join('')}</select><select class="inp" id="wa-sit" style="width:auto"><option value="">Todas</option><option value="aguardando">Aguardando resposta</option><option value="atendendo">Em atendimento</option></select><button type="button" class="btn" data-act="wa-filtrar">Filtrar</button></div>` : ''}
-  <div class="grid g12"><div class="grid" style="gap:12px;align-content:start">
-    ${d.modo === 'simulado' ? `<form class="card grid" data-form="simular" style="gap:8px"><h3>Simular mensagem recebida</h3><div class="grid g2"><input class="inp" name="telefone" placeholder="(19) 99999-0000" required><input class="inp" name="nome" placeholder="Nome do cliente"></div><input class="inp" name="texto" placeholder="Oi, vi o apartamento…" required><button class="btn" type="submit">Receber</button></form>` : ''}
-    <div class="card list" id="conversas">${d.conversas.length ? d.conversas.map((c) => `<div class="item click ${c.id === leadId ? 'sel' : ''}" data-act="ir" data-href="#/whats/${c.id}"><div style="flex:1;min-width:0"><div class="t">${esc(c.nome)}</div>
-      <div class="muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.direcao === 'saida' ? '✓ ' : ''}${esc(c.ultima)}</div>${veTudo() ? `<div class="muted small">${esc(c.corretor || 'sem corretor')}${c.agente ? ' · robô ' + esc(c.agente) : ''}</div>` : ''}</div>
-      <div style="text-align:right">${c.tem_sugestao ? '<span class="pill gold">IA</span>' : c.direcao === 'entrada' ? '<span class="pill bad">aguarda</span>' : ''}<div class="muted small">${dataBR(c.criado_em)}</div></div></div>`).join('') : '<div class="empty">Nenhuma conversa ainda.</div>'}</div></div>
-  <div class="card" id="conversa">${leadId ? '' : '<div class="empty">Escolha uma conversa.</div>'}</div></div>`;
-  if (leadId) { await carregaConversa(leadId); poll = setInterval(() => carregaConversa(leadId, true), 6000); }
+  window._waFila = fila;
+  const item = (c) => {
+    const href = c.tipo === 'captacao' ? `#/whats/conversas?fila=captacao&sel=${c.id}` : `#/whats/${c.id}?fila=pre`;
+    const on = c.tipo === 'captacao' ? String(c.id) === String(selCap) : c.id === leadId;
+    const etq = c.tipo === 'captacao' ? (CAP_ST[c.status] || [c.status])[0] : (c.pre_atendimento === 'pronto' ? 'pronto para a roleta' : c.pre_atendimento === 'entregue' ? 'na roleta' : 'pré-atendimento');
+    return `<a class="wa-item${on ? ' on' : ''}" href="${href}"><b>${esc(c.nome)}</b><span>${c.direcao === 'saida' ? '✓ ' : ''}${esc(c.ultima || '')}</span><small>${esc(c.resumo || tel(c.telefone) || '')}${etq ? ' · ' + esc(etq) : ''} · ${dataBR(c.criado_em)}</small></a>`;
+  };
+  $('#main').innerHTML = `<h1>Atendimento WhatsApp</h1>
+  <p class="lead">${esc(d.aviso || 'WhatsApp da imobiliária por QR code.')} ${veTudo() ? 'Você vê o pré-atendimento da IA e a captação de proprietários.' : 'Depois que o lead cai na sua vez, o atendimento é no seu celular. O histórico da IA fica aqui.'}</p>
+  ${htmlConexaoQr(d.conexao, d.ia_captacao)}
+  <div class="row" style="gap:8px;margin:8px 0"><a class="btn sm ${fila === 'pre' ? 'pri' : ''}" href="#/whats/conversas?fila=pre">Pré-atendimento de leads pela IA</a><a class="btn sm ${fila === 'captacao' ? 'pri' : ''}" href="#/whats/conversas?fila=captacao">Captação de proprietários pela IA</a></div>
+  <div class="wa-app"><div class="wa-lado" id="wa-lista">${d.conversas.length ? d.conversas.map(item).join('') : `<div class="empty">${fila === 'captacao' ? 'Nenhuma captação disparada ainda. O botão fica no card do proprietário, na ficha do imóvel.' : 'Nenhum lead no pré-atendimento. As mensagens do QR code da imobiliária aparecem aqui antes de ir para a roleta.'}</div>`}</div>
+  <div class="wa-main" id="conversa">${(leadId || selCap) ? '' : '<div class="empty">Escolha uma conversa para ver o histórico.</div>'}</div></div>`;
+  if (fila === 'captacao' && selCap) { await carregaCaptacao(selCap); poll = setInterval(() => carregaCaptacao(selCap, true), 6000); }
+  else if (leadId) { await carregaConversa(leadId); poll = setInterval(() => carregaConversa(leadId, true), 6000); }
   atualizaBadge();
 }
 async function carregaConversa(leadId, silencioso) {
@@ -1255,21 +1328,46 @@ async function carregaConversa(leadId, silencioso) {
   const rascunho = $('#wmsg') ? $('#wmsg').value : '';
   box.dataset.sig = assinatura;
   const zap = d.lead.telefone ? `https://wa.me/${String(d.lead.telefone).replace(/\D/g, '')}` : '';
-  box.innerHTML = `<div class="row"><b>${esc(d.lead.nome)}</b><span class="muted small">${esc(tel(d.lead.telefone))}</span><span class="sp"></span>${window._waTeste && zap ? `<a class="btn sm pri" href="${esc(zap)}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : ''}<a class="btn sm" href="#/leads/${d.lead.id}">Ficha do lead</a></div>
+  const pre = d.lead.pre_atendimento;
+  const emPre = pre === 'ia' || pre === 'pronto';
+  const entregar = veTudo() && emPre ? `<button type="button" class="btn sm pri" data-act="wa-entregar" data-id="${leadId}">Entregar para a roleta</button>` : '';
+  const selo = pre === 'entregue' ? '<span class="pill ok">na roleta</span>' : pre === 'pronto' ? '<span class="pill gold">pronto para a roleta</span>' : pre === 'ia' ? '<span class="pill info">pré-atendimento IA</span>' : '';
+  const meu = d.lead.corretor_id === ME.id;
+  box.innerHTML = `<div class="row" style="gap:8px"><b>${esc(d.lead.nome)}</b><span class="muted small">${esc(tel(d.lead.telefone))}</span>${selo}<span class="sp"></span>${entregar}${pre === 'entregue' && zap && meu ? `<a class="btn sm pri" href="${esc(zap)}" target="_blank" rel="noopener">Atender no meu celular</a>` : ''}<a class="btn sm" href="#/leads/${d.lead.id}">Ficha do lead</a></div>
     <div class="chat" id="chat" style="margin-top:10px">${msgs.map((m) => `<div class="msg ${m.direcao}">${esc(m.texto)}<small>${esc(m.autor || '')} · ${dataBR(m.criado_em)}${m.direcao === 'saida' ? ' · ' + esc(m.status || '') : ''}</small></div>`).join('') || '<span class="muted small">Sem mensagens.</span>'}</div>
-    ${d.lead.nao_contatar ? '<div class="banner warn" style="margin-top:10px">Este cliente pediu para não receber mensagens.</div>' : `
+    ${emPre ? `<div class="banner info" style="margin-top:10px">A IA está no pré-atendimento, antes da roleta. ${veTudo() ? 'Entregue o lead quando a conversa estiver boa. O corretor da vez atende no próprio celular.' : 'A gestão entrega este lead para a roleta.'}</div>` : ''}
+    ${pre === 'entregue' ? '<div class="banner" style="margin-top:10px;background:var(--ok-bg)">Lead entregue à roleta. O acompanhamento segue no card do CRM e no funil. A conversa do corretor acontece no celular dele.</div>' : ''}
+    ${d.lead.nao_contatar ? '<div class="banner warn" style="margin-top:10px">Este cliente pediu para não receber mensagens.</div>' : (emPre || pre === 'entregue' ? '' : `
     ${sug ? `<div class="sug" style="margin-top:10px"><span class="small"><b>Sugestão ${esc(autorDaIA(sug.autor) ? 'da IA' : 'de ' + sug.autor)}</b> · confira antes de enviar</span><textarea class="inp" id="sugtxt" rows="3">${esc(sug.texto)}</textarea>
       <div class="row"><button class="btn pri sm" data-act="aprovar" data-id="${leadId}">Aprovar e enviar</button><button class="btn sm" data-act="sugerir" data-id="${leadId}">Gerar outra</button></div></div>`
       : `<div class="row" style="margin-top:8px"><button class="btn sm" data-act="sugerir" data-id="${leadId}">Pedir sugestão à IA</button></div>`}
-    <form class="copybox" data-form="enviar" data-id="${leadId}" style="margin-top:10px"><input class="inp" id="wmsg" name="texto" placeholder="Escrever mensagem…" autocomplete="off" required><button class="btn pri" type="submit">Enviar</button></form>`}`;
+    <form class="copybox" data-form="enviar" data-id="${leadId}" style="margin-top:10px"><input class="inp" id="wmsg" name="texto" placeholder="Escrever mensagem…" autocomplete="off" required><button class="btn pri" type="submit">Enviar</button></form>`)}`;
   if ($('#wmsg')) $('#wmsg').value = rascunho;
+  const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight;
+}
+async function carregaCaptacao(id, silencioso) {
+  const box = $('#conversa'); if (!box) return clearInterval(poll);
+  const d = await api('GET', `/api/captacao-ia/numeros/${id}`);
+  if (!document.body.contains(box)) return;
+  const assinatura = JSON.stringify((d.mensagens || []).map((m) => m.id + (m.texto || '').length));
+  if (silencioso && box.dataset.sig === assinatura) return;
+  box.dataset.sig = assinatura;
+  const n = d.numero;
+  box.innerHTML = `<div class="row" style="gap:8px"><div><b>${esc(n.proprietario || 'Proprietário')}</b><div class="muted small">${esc(n.exibicao || tel(n.telefone_norm))} · <a href="#/imoveis/${n.imovel_id}">${esc(n.codigo)}</a> · ${esc(n.tipo || '')}${n.bairro ? ' · ' + esc(n.bairro) : ''}</div></div><span class="sp"></span>${capPill(n.status)}</div>
+    ${d.autorizacao ? `<div class="cap-aut"><b>Autorização de anúncio e venda coletada</b><p class="small" style="margin:4px 0 0">Em ${esc(dataBR(d.autorizacao.em))} pelo telefone ${esc(d.autorizacao.telefone)}. “${esc(d.autorizacao.trecho || '')}”</p></div>` : ''}
+    <div class="chat" id="chat" style="margin-top:10px">${(d.mensagens || []).map((m) => `<div class="msg ${m.direcao === 'entrada' ? 'entrada' : m.direcao === 'sistema' ? 'nota' : 'saida'}">${esc(m.texto)}<small>${esc(m.autor || '')} · ${dataBR(m.criado_em)}${m.modo === 'simulado' ? ' · simulada' : ''}</small></div>`).join('') || '<span class="muted small">Sem mensagens.</span>'}</div>`;
   const c = $('#chat'); if (c) c.scrollTop = c.scrollHeight;
 }
 FORM.enviar = async (f) => { await api('POST', `/api/whats/${f.dataset.id}/enviar`, formJSON(f)); f.reset(); await carregaConversa(+f.dataset.id); };
 FORM.simular = async (f) => { const r = await api('POST', '/api/whats/simular', formJSON(f)); toast('Mensagem recebida. A IA pode levar alguns segundos para sugerir.'); navega(`#/whats/${r.lead_id}`); };
 ACT.aprovar = (el) => comBotao(el, async () => { await api('POST', `/api/whats/${el.dataset.id}/enviar`, { texto: $('#sugtxt').value, da_ia: true }); await carregaConversa(+el.dataset.id); atualizaBadge(); });
 ACT.sugerir = (el) => comBotao(el, async () => { await api('POST', `/api/whats/${el.dataset.id}/sugerir`); await carregaConversa(+el.dataset.id); });
-ACT['wa-filtrar'] = () => { const c = $('#wa-corretor'), s = $('#wa-sit'); location.hash = '#/whats/conversas?' + new URLSearchParams({ corretor: c ? c.value : '', situacao: s ? s.value : '' }); };
+ACT['wa-filtrar'] = () => { const c = $('#wa-corretor'), s = $('#wa-sit'); location.hash = '#/whats/conversas?' + new URLSearchParams({ fila: window._waFila || 'pre', corretor: c ? c.value : '', situacao: s ? s.value : '' }); };
+ACT['wa-entregar'] = (el) => comBotao(el, async () => {
+  const r = await api('POST', `/api/whats/${el.dataset.id}/entregar-roleta`, {});
+  toast(r.aviso || 'Lead entregue à roleta');
+  rota();
+});
 
 // ---------- visitas ----------
 let VIS_LEADS = [], VIS_IMS = [];
@@ -1316,8 +1414,9 @@ async function telaConfig(qs) {
         <div class="row">${dv.pendentes && veTudo() ? '<button class="btn sm pri" data-act="drive-pendentes">Enviar pendentes</button>' : ''}${adm ? '<button class="btn sm danger" data-act="drive-sair">Desconectar</button>' : ''}</div>`
       : dv.configurado ? `<p class="small">Clique para entrar com a conta Google da ${esc(MARCA.cliente)} e autorizar o sistema a criar as pastas dos imóveis.</p>${adm ? '<button class="btn pri sm" data-act="drive-conectar">Conectar Google Drive</button>' : '<p class="muted small">Peça ao administrativo.</p>'}`
       : `<p class="small">Falta configurar o acesso do Google no arquivo <span class="mono">.env</span> (GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET). O passo a passo está no arquivo <b>COMO-CONFIGURAR.txt</b>.</p><p class="small">URI de redirecionamento para cadastrar no Google:<br><span class="mono">${esc(dv.redirect)}</span></p>`}</div>
-    <div class="card"><div class="row"><h3 style="margin:0">WhatsApp</h3><span class="sp"></span>${ig.whatsapp.modo === 'oficial' ? '<span class="pill ok">API oficial</span>' : '<span class="pill warn">simulado</span>'}</div>
-      <p class="small">${ig.whatsapp.modo === 'oficial' ? `Número oficial: <b>${esc(ig.whatsapp.numero || '')}</b><br>Webhook: <span class="mono">${esc(ig.whatsapp.webhook)}</span><br>Assinatura da Meta: ${ig.whatsapp.segredo ? '<b>verificada</b>' : '<b style="color:var(--bad)">falta WHATSAPP_APP_SECRET — webhooks recusados</b>'}` : `Modo de teste. Número oficial da HOUSE: <b>${esc(ig.whatsapp.numero || '(19) 98375-1535')}</b>. Sem WHATSAPP_ACCESS_TOKEN e WHATSAPP_PHONE_NUMBER_ID a equipe chama o cliente pelo botão e registra o andamento no painel.`}</p></div>
+    <div class="card"><div class="row"><h3 style="margin:0">WhatsApp</h3><span class="sp"></span><span class="pill info">QR code</span></div>
+      <p class="small">A HOUSE usa o WhatsApp pareado por <b>QR code</b> no celular da imobiliária, não a API oficial da Meta. A IA faz o pré-atendimento dos leads e a captação de proprietários. Depois da roleta, cada corretor atende no <b>próprio celular</b>. A gestão acompanha pelos cards do CRM, do funil e da tela <a href="#/whats/conversas">Atendimento WhatsApp</a>. Número de referência: <b>${esc(ig.whatsapp.numero || '(19) 98375-1535')}</b>.</p>
+      <p class="small">No PC da imobiliária: <span class="mono">CAPTACAO_IA_WHATSAPP=qr</span>. O envio de verdade só com <span class="mono">CAPTACAO_IA_ENVIAR=1</span>. Sem chave de IA, o roteiro fixo continua. O passo a passo está no COMO-CONFIGURAR.txt, parte 2b.</p></div>
     <div class="card"><div class="row"><h3 style="margin:0">IA local (Ollama)</h3><span class="sp"></span>${ig.ia.ok ? (ig.ia.instalado ? '<span class="pill ok">pronta</span>' : '<span class="pill warn">modelo faltando</span>') : '<span class="pill bad">desligada</span>'}</div>
       <p class="small">Modelo: <span class="mono">${esc(ig.ia.modelo)}</span><br>Modo: <b>${esc({ desligado: 'desligada', sugerir: 'sugere e o corretor aprova', automatico: 'responde sozinha' }[ig.ia.modo] || ig.ia.modo)}</b>
       ${ig.ia.ok && !ig.ia.instalado ? `<br>Rode no PowerShell: <span class="mono">ollama pull ${esc(ig.ia.modelo)}</span>` : ''}${!ig.ia.ok ? '<br>Abra o Ollama no PC para ativar as sugestões.' : ''}</p></div>

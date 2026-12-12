@@ -111,6 +111,7 @@ app.get('/entrar-pela-plataforma', require('./src/plataforma/entrada').trocaPass
 
 // Webhook do WhatsApp precisa do corpo bruto: vem antes do parser JSON.
 app.use('/webhook/whatsapp', publico.webhook);
+app.use('/webhook/captacao-ia-whatsapp', require('./src/routes/captacao-ia').webhook);
 
 // Escritório virtual: ciclo do cérebro na nuvem (agendador do Supabase a cada minuto + aviso do PC quando chega mensagem).
 app.post('/escritorio-ciclo', require('./src/routes/escritorio').ciclo);
@@ -163,6 +164,7 @@ app.use('/api', (req, res, next) => (ABERTAS.has(req.path) ? next() : exigeLogin
 app.use('/api', apiIA.rotas); // chaves de API e /api/ia (catálogo, estado, executar, consulta)
 app.use('/api', require('./src/routes/arquivos'));
 app.use('/api/imoveis', require('./src/routes/imoveis'));
+app.use('/api', require('./src/routes/captacao-ia'));
 app.use('/api', require('./src/routes/leads'));
 app.use('/api', require('./src/routes/roleta').api);
 app.use('/api', require('./src/routes/radar'));
@@ -312,6 +314,7 @@ if (require.main === module) {
     // Sai junto com o Fisgar quando FISGAR=0: sem isso ele subia e pedia QR code
     // mesmo com a tela fora do menu e o escritorio desligado.
     if (cfg.FISGAR !== '0') require('./src/fisguei/robo').iniciar();
+    if (process.env.CAPTACAO_IA_WHATSAPP === 'qr') require('./src/services/captacao-ia-wa').iniciar();
     // Escritório virtual: as linhas de WhatsApp dos agentes rodam num processo à parte (o site pesado não trava o WhatsApp).
     // O cérebro roda na nuvem quando há chave do Gemini; sem chave, roda nesse processo com a IA local.
     if (cfg.ESCRITORIO !== '0') {

@@ -367,7 +367,8 @@ for (const [t, c, def] of [['fisguei_anuncios', 'imovel_id', 'INTEGER REFERENCES
   ['leads', 'roleta_em', 'TEXT'],
   ['leads', 'arquivado_em', 'TEXT'],
   ['leads', 'ultimo_andamento_em', 'TEXT'],
-  ['leads', 'roleta_repasse', 'INTEGER NOT NULL DEFAULT 0']]) {
+  ['leads', 'roleta_repasse', 'INTEGER NOT NULL DEFAULT 0'],
+  ['leads', 'pre_atendimento', 'TEXT']]) {
   if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`);
 }
 
@@ -539,7 +540,39 @@ CREATE TABLE IF NOT EXISTS api_log (
   metodo TEXT NOT NULL, caminho TEXT NOT NULL, status INTEGER, ms INTEGER, ip TEXT, acao TEXT, erro TEXT,
   em TEXT NOT NULL DEFAULT (datetime('now','localtime')));
 CREATE INDEX IF NOT EXISTS ix_apilog_chave ON api_log(chave_id, id);
-CREATE INDEX IF NOT EXISTS ix_apilog_em ON api_log(em);`);
+CREATE INDEX IF NOT EXISTS ix_apilog_em ON api_log(em);
+CREATE TABLE IF NOT EXISTS captacao_ia_disparos (
+  id INTEGER PRIMARY KEY, imovel_id INTEGER NOT NULL REFERENCES imoveis(id) ON DELETE CASCADE,
+  criado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL, mensagem_inicial TEXT NOT NULL,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE TABLE IF NOT EXISTS captacao_ia_numeros (
+  id INTEGER PRIMARY KEY, disparo_id INTEGER NOT NULL REFERENCES captacao_ia_disparos(id) ON DELETE CASCADE,
+  imovel_id INTEGER NOT NULL REFERENCES imoveis(id) ON DELETE CASCADE,
+  telefone TEXT NOT NULL, telefone_norm TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendente'
+    CHECK (status IN ('pendente','enviado','em_conversa','confirmado_dono','numero_errado','sem_interesse','autorizado','erro','interrompido')),
+  ia_ativa INTEGER NOT NULL DEFAULT 1, encerrada INTEGER NOT NULL DEFAULT 0,
+  assumido_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  autorizado_em TEXT, autorizado_trecho TEXT, ultimo_erro TEXT, enviar_apos TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  atualizado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  UNIQUE (imovel_id, telefone_norm));
+CREATE TABLE IF NOT EXISTS captacao_ia_mensagens (
+  id INTEGER PRIMARY KEY, numero_id INTEGER NOT NULL REFERENCES captacao_ia_numeros(id) ON DELETE CASCADE,
+  direcao TEXT NOT NULL CHECK (direcao IN ('entrada','saida','sistema')),
+  texto TEXT NOT NULL, autor TEXT, modo TEXT, wa_id TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE TABLE IF NOT EXISTS captacao_ia_eventos (
+  id INTEGER PRIMARY KEY, numero_id INTEGER NOT NULL REFERENCES captacao_ia_numeros(id) ON DELETE CASCADE,
+  de_status TEXT, para_status TEXT NOT NULL, detalhe TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE INDEX IF NOT EXISTS ix_cap_ia_disp_imovel ON captacao_ia_disparos(imovel_id);
+CREATE INDEX IF NOT EXISTS ix_cap_ia_num_imovel ON captacao_ia_numeros(imovel_id, status);
+CREATE INDEX IF NOT EXISTS ix_cap_ia_num_tel ON captacao_ia_numeros(telefone_norm);
+CREATE INDEX IF NOT EXISTS ix_cap_ia_msg_num ON captacao_ia_mensagens(numero_id, id);
+CREATE INDEX IF NOT EXISTS ix_cap_ia_evt_num ON captacao_ia_eventos(numero_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_cap_ia_msg_wa ON captacao_ia_mensagens(wa_id) WHERE wa_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_leads_pre ON leads(pre_atendimento);`);
 
 const one = (sql, ...p) => db.prepare(sql).get(...p);
 const all = (sql, ...p) => db.prepare(sql).all(...p);

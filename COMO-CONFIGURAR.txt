@@ -72,10 +72,9 @@ e o endereço público (Parte 3).
       WHATSAPP_VERIFY_TOKEN=       (um texto que você inventa; a Meta devolve o mesmo na verificação)
    Os nomes antigos WA_TOKEN, WA_PHONE_ID, WA_APP_SECRET e WA_VERIFY_TOKEN
    continuam valendo se os novos estiverem vazios.
-   HOUSE usa um único número oficial: (19) 98375-1535. Vários corretores atendem
-   por ele, pelo painel (Atendimento WhatsApp). Enquanto estas variáveis estiverem
-   vazias, o painel fica em modo de teste: o corretor chama o cliente no WhatsApp
-   e registra o andamento na ficha do lead.
+   A HOUSE não usa esta API oficial. O atendimento é pelo QR code do número da
+   imobiliária (parte 2b). Cada corretor, depois que o lead cai na roleta, fala
+   com o cliente no próprio celular. A gestão acompanha pelo CRM e pelo funil.
 5. Em WhatsApp > Configuração > Webhook:
       URL de callback:  https://SEU-ENDERECO-PUBLICO/webhook/whatsapp
       Token de verificação: o valor de WHATSAPP_VERIFY_TOKEN (ou WA_VERIFY_TOKEN) do .env
@@ -84,6 +83,34 @@ e o endereço público (Parte 3).
 Regras da Meta: o sistema responde livremente até 24h depois da última mensagem do
 cliente. Depois disso, só com modelo de mensagem aprovado (fase 2: reativação de leads).
 Quem responder "parar" entra automaticamente na lista não contatar.
+
+
+PARTE 2b - WHATSAPP DA HOUSE POR QR CODE (decisão do Thiago)
+
+A HOUSE não dispara pela API oficial da Meta. O número da imobiliária fica pareado
+por QR code no PC (Aparelhos conectados). A IA faz duas coisas nesse número:
+
+  1. Pré-atendimento de leads, na tela Atendimento WhatsApp, até a gestão clicar
+     em "Entregar para a roleta". O corretor da vez atende no próprio celular.
+     O Lorenzo acompanha pelos cards do CRM e do funil, não pelo WhatsApp de
+     cada corretor.
+  2. Captação de proprietários, pelo botão "Disparar IA de captação (WhatsApp)"
+     no card do proprietário, dentro da ficha do imóvel.
+
+No .env do PC da imobiliária:
+
+  CAPTACAO_IA_WHATSAPP=simulado     simulado não envia; qr abre o pareamento
+  CAPTACAO_IA_ENVIAR=               só 1 manda mensagem de verdade
+  CAPTACAO_IA_WEBHOOK_TOKEN=        cabeçalho x-captacao-token do webhook
+  CAPTACAO_IA_INTERVALO_S=30        pausa entre um número e o próximo
+  CAPTACAO_IA_USAR_MODELO=          1 deixa a chave de IA escolher o passo ambíguo
+
+A chave de IA, se houver, é GEMINI_API_KEY ou ANTHROPIC_API_KEY (ou a chave já
+salva no escritório). Sem chave, o roteiro fixo continua e a tela não quebra.
+Nenhum segredo fica no código. O banco novo está em sql/house-captacao-ia-whatsapp.sql
+(schema house, só acrescenta tabelas).
+
+Webhook de recebimento: https://SEU-ENDERECO-PUBLICO/webhook/captacao-ia-whatsapp
 
 
 PARTE 3 - ENDEREÇO PÚBLICO (assinatura de casa, link do imóvel e webhook)
