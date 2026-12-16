@@ -41,12 +41,12 @@ r.post('/imoveis/:id/captacao-ia/numeros/:nid/mensagem', async (req, res) => {
   res.json(await cap.mensagemManual(req.params.id, req.params.nid, req.usuario, req.body && req.body.texto));
 });
 
-r.get('/captacao-ia/conexao', (req, res) => {
-  res.json({ ...qr.estado(), ia: cap.estadoIa() });
+r.get('/captacao-ia/conexao', async (req, res) => {
+  res.json({ ...(await qr.estadoAoVivo()), ia: cap.estadoIa() });
 });
-r.post('/captacao-ia/conexao', (req, res) => {
+r.post('/captacao-ia/conexao', async (req, res) => {
   const cmd = req.body && req.body.comando === 'desconectar' ? 'desconectar' : 'conectar';
-  res.json(qr.pedir(cmd));
+  res.json(await qr.pedirAoVivo(cmd));
 });
 r.get('/captacao-ia/numeros/:id', (req, res) => {
   res.json(cap.conversa(req.params.id));

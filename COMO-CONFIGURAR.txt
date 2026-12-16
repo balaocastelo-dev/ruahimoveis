@@ -113,6 +113,26 @@ Nenhum segredo fica no código. O banco novo está em sql/house-captacao-ia-what
 Webhook de recebimento: https://SEU-ENDERECO-PUBLICO/webhook/captacao-ia-whatsapp
 
 
+PARTE 2c - PONTE DO WHATSAPP (a Vercel não segura o QR code)
+-----------------------------------------------------------
+A sessão do aparelho precisa de um processo que fique ligado. A pasta
+whatsapp-bridge/ é esse processo (Windows, Linux ou Docker). O passo a passo
+está em whatsapp-bridge/LEIA-ME.md.
+
+No ambiente da Vercel (projeto imob-house):
+
+  WHATSAPP_BRIDGE_URL=        endereço https que a Vercel alcança
+  WHATSAPP_BRIDGE_TOKEN=      o mesmo token da ponte (16 caracteres ou mais)
+  CAPTACAO_IA_WHATSAPP=qr
+  CAPTACAO_IA_ENVIAR=         só 1 manda mensagem de verdade, na Vercel e na ponte
+
+Quem entra como administrativo vê a tela "Bem-vindo(a) à HOUSE", com o resumo
+do dia e o QR code, se o WhatsApp não estiver conectado. No celular:
+WhatsApp > Aparelhos conectados > Conectar aparelho.
+Sem WHATSAPP_BRIDGE_URL a tela mostra um aviso e o resto do sistema segue.
+Mensagem recebida entra no pré-atendimento pelo webhook da parte 2b.
+
+
 PARTE 3 - ENDEREÇO PÚBLICO (assinatura de casa, link do imóvel e webhook)
 ------------------------------------------------------------------------
 Sem isso, os links de assinatura e de imóvel só abrem neste PC ou no Wi-Fi do escritório.

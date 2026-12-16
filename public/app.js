@@ -113,6 +113,8 @@ const MODULOS = {
   ads: ['/ads.js'],
   estacao: ['/estacao-pc.js'],
   lgpd: ['/lgpd.js'],
+  universidade: ['/universidade.js'],
+  boasvindas: ['/boas-vindas.js'],
   clientes: ['/clientes.js'],
   caixa: ['/caixa.js'],
   movimento: ['/movimento.js'],
@@ -158,7 +160,8 @@ function modulosDaRota(p) {
   if (a === 'privacidade') return ['lgpd'];
   if (a === 'clientes') return ['clientes'];
   if (a === 'caixa') return ['caixa'];
-  if (!a || a === 'painel') return veTudo() ? ['painel', 'radar'] : [];
+  if (a === 'universidade') return ['universidade'];
+  if (!a || a === 'painel') return (veTudo() ? ['painel', 'radar'] : []).concat(['universidade']);
   return [];
 }
 
@@ -174,9 +177,10 @@ async function inicio() {
   await entra();
 }
 async function entra() {
-  await Promise.all([carregaBase(), carrega('movimento', ...(EMBUTIDO ? [] : ['lgpd', ...(MARCA.mensagens === false ? [] : ['chat'])]))]);
+  await Promise.all([carregaBase(), carrega('movimento', 'boasvindas', ...(EMBUTIDO ? [] : ['lgpd', ...(MARCA.mensagens === false ? [] : ['chat'])]))]);
   shell();
   rota();
+  if (!EMBUTIDO && ME && ME.perfil === 'adm' && typeof boasVindasTalvez === 'function') boasVindasTalvez();
   carrega(...(EMBUTIDO ? ['mercado'] : ['mercado', 'social'])).then(() => {
     if (typeof mapasCfg === 'function') mapasCfg();
     if (!EMBUTIDO) atualizaBadge();
@@ -258,6 +262,7 @@ const MENU = [
   ['Operação', [['#/painel', 'Painel'], ['#/chat', 'Mensagens'], ['#/imoveis', 'Carteira de imóveis'], ['#/imoveis/novo', 'Novo imóvel'], ['#/apartamentos', 'Imóveis da região', 'cond'], ['#/caixa', 'Imóveis da Caixa']]],
   ['Vendas', [['#/alertas', 'Leads novos (5 min)'], ['#/roleta', 'Roleta de leads'], ['#/leads', 'CRM e funil'], ['#/visitas', 'Visitas'], ['#/whats/conversas', 'Atendimento WhatsApp']]],
   ['Conteúdo', [['#/redes', 'Redes e publicações', 'redes'], ['#/portal', 'Portal de imóveis'], ['#/bairros', 'Páginas de bairros'], ['#/blog', MARCA.blog || MARCA.cliente + ' Blog']]],
+  ['Formação', [['#/universidade', 'Universidade HOUSE']]],
     // Robôs e consultas saiu do menu junto com o Fisgar (06/11/2026). A rota #/robos continua
   // existindo e funcionando: isto aqui é só o item de menu. Para voltar, repor a entrada.
   ['Sistema', [['#/clientes', 'Clientes'], ['#/privacidade', 'Privacidade e LGPD', 'lgpd'], ['#/configuracoes', 'Configurações']]],
@@ -435,7 +440,9 @@ async function rota() {
     else if (p[0] === 'clientes') await telaClientes();
     else if (p[0] === 'configuracoes') await telaConfig(new URLSearchParams(qs || ''));
     else if (p[0] === 'privacidade' && typeof telaPrivacidade === 'function') await telaPrivacidade();
+    else if (p[0] === 'universidade') await telaUniversidade(p[1] || '', p[2] || '');
     else await telaPainel();
+    if (typeof uniDepoisDaRota === 'function') await uniDepoisDaRota();
   } catch (e) { if (seq === rotaSeq && document.body.contains(main)) main.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   window.scrollTo(0, 0);
 }
@@ -1107,7 +1114,7 @@ function htmlConexaoQr(c, ia) {
   const est = c.estado || 'nao_configurado';
   const rotulo = { conectado: 'QR code conectado', qr: 'Aguardando leitura do QR code', reconectando: 'Reconectando', nao_configurado: 'QR code não configurado', desconectado: 'Desconectado', erro: 'Erro na conexão', parada: 'Parado', iniciando: 'Iniciando' }[est] || est;
   const pill = est === 'conectado' ? 'ok' : 'warn';
-  return `<div class="banner ${est === 'conectado' ? '' : 'warn'}" style="${est === 'conectado' ? 'background:var(--ok-bg)' : ''}"><div class="row" style="gap:8px;align-items:center"><span class="pill ${pill}">${esc(rotulo)}</span>${c.numero ? `<span class="small">Número ${esc(tel(c.numero) || c.numero)}</span>` : ''}<span class="sp"></span><button type="button" class="btn sm" data-act="cap-qr">Parear QR code</button></div>${c.orientacao ? `<p class="small" style="margin:8px 0 0;white-space:pre-wrap">${esc(c.orientacao)}</p>` : ''}${ia && ia.orientacao ? `<p class="small" style="margin:6px 0 0">${esc(ia.orientacao)}</p>` : ''}</div>`;
+  return `<div class="banner ${est === 'conectado' ? '' : 'warn'}" style="${est === 'conectado' ? 'background:var(--ok-bg)' : ''}"><div class="row" style="gap:8px;align-items:center"><span class="pill ${pill}">${esc(rotulo)}</span>${c.numero ? `<span class="small">Número ${esc(tel(c.numero) || c.numero)}</span>` : ''}<span class="sp"></span><button type="button" class="btn sm" data-act="cap-qr">Parear QR code</button></div>${c.aviso ? `<p class="small" style="margin:8px 0 0">${esc(c.aviso)}</p>` : ''}${c.orientacao ? `<p class="small" style="margin:8px 0 0;white-space:pre-wrap">${esc(c.orientacao)}</p>` : ''}${ia && ia.orientacao ? `<p class="small" style="margin:6px 0 0">${esc(ia.orientacao)}</p>` : ''}</div>`;
 }
 async function captacaoIaCarrega(im) {
   const box = $('#cap-ia'); if (!box) return;
@@ -1524,7 +1531,8 @@ async function telaConfig(qs) {
       : `<p class="small">Falta configurar o acesso do Google no arquivo <span class="mono">.env</span> (GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET). O passo a passo está no arquivo <b>COMO-CONFIGURAR.txt</b>.</p><p class="small">URI de redirecionamento para cadastrar no Google:<br><span class="mono">${esc(dv.redirect)}</span></p>`}</div>
     <div class="card"><div class="row"><h3 style="margin:0">WhatsApp</h3><span class="sp"></span><span class="pill info">QR code</span></div>
       <p class="small">A HOUSE usa o WhatsApp pareado por <b>QR code</b> no celular da imobiliária, não a API oficial da Meta. A IA faz o pré-atendimento dos leads e a captação de proprietários. Depois da roleta, cada corretor atende no <b>próprio celular</b>. A gestão acompanha pelos cards do CRM, do funil e da tela <a href="#/whats/conversas">Atendimento WhatsApp</a>. Número de referência: <b>${esc(ig.whatsapp.numero || '(19) 98375-1535')}</b>.</p>
-      <p class="small">No PC da imobiliária: <span class="mono">CAPTACAO_IA_WHATSAPP=qr</span>. O envio de verdade só com <span class="mono">CAPTACAO_IA_ENVIAR=1</span>. Sem chave de IA, o roteiro fixo continua. O passo a passo está no COMO-CONFIGURAR.txt, parte 2b.</p></div>
+      <p class="small">No PC da imobiliária: <span class="mono">CAPTACAO_IA_WHATSAPP=qr</span>. O envio de verdade só com <span class="mono">CAPTACAO_IA_ENVIAR=1</span>. Sem chave de IA, o roteiro fixo continua. O passo a passo está no COMO-CONFIGURAR.txt, parte 2b. Na Vercel o QR code fica na tela de boas-vindas, lido da ponte (<span class="mono">WHATSAPP_BRIDGE_URL</span>).</p>
+      ${ME.perfil === 'adm' ? '<button type="button" class="btn sm" data-act="boas-vindas">Abrir a tela de boas-vindas</button>' : ''}</div>
     <div class="card"><div class="row"><h3 style="margin:0">IA local (Ollama)</h3><span class="sp"></span>${ig.ia.ok ? (ig.ia.instalado ? '<span class="pill ok">pronta</span>' : '<span class="pill warn">modelo faltando</span>') : '<span class="pill bad">desligada</span>'}</div>
       <p class="small">Modelo: <span class="mono">${esc(ig.ia.modelo)}</span><br>Modo: <b>${esc({ desligado: 'desligada', sugerir: 'sugere e o corretor aprova', automatico: 'responde sozinha' }[ig.ia.modo] || ig.ia.modo)}</b>
       ${ig.ia.ok && !ig.ia.instalado ? `<br>Rode no PowerShell: <span class="mono">ollama pull ${esc(ig.ia.modelo)}</span>` : ''}${!ig.ia.ok ? '<br>Abra o Ollama no PC para ativar as sugestões.' : ''}</p></div>

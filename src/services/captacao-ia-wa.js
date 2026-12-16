@@ -18,10 +18,13 @@ const log = (...a) => console.log(new Date().toLocaleTimeString('pt-BR'), '[capt
 const telDoJid = (jid) => String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '');
 
 function envioRealLiberado() {
-  return process.env.CAPTACAO_IA_ENVIAR === '1'
-    && process.env.CAPTACAO_IA_WHATSAPP === 'qr'
-    && !process.env.HOUSE_DB
-    && !process.env.VERCEL;
+  // O app só chama a ponte (ou o aparelho local) quando CAPTACAO_IA_ENVIAR=1.
+  // Testes (HOUSE_DB) nunca enviam. Na Vercel o envio real só existe com a ponte.
+  if (process.env.CAPTACAO_IA_ENVIAR !== '1') return false;
+  if (process.env.CAPTACAO_IA_WHATSAPP !== 'qr') return false;
+  if (process.env.HOUSE_DB) return false;
+  if (require('./whatsapp-ponte').configurada()) return true;
+  return !process.env.VERCEL;
 }
 
 function qrNoProcesso() {
@@ -48,6 +51,7 @@ function estado() {
       + 'CAPTACAO_IA_ENVIAR só pode ser 1 quando o pareamento estiver conferido: sem isso nenhuma mensagem sai. '
       + 'O recebimento externo usa CAPTACAO_IA_WEBHOOK_TOKEN no cabeçalho x-captacao-token. '
       + 'Intervalo entre disparos: CAPTACAO_IA_INTERVALO_S (padrão 30 segundos). '
+      + 'Na Vercel o QR code da tela de boas-vindas vem da ponte (WHATSAPP_BRIDGE_URL), um processo que fica ligado fora da Vercel. Sem a ponte, a tela avisa e o sistema continua. '
       + 'Nenhum segredo fica no código.';
   } else if (!conectado) {
     orientacao = 'Abra o WhatsApp do número da imobiliária, toque em Aparelhos conectados e leia o QR code. '
@@ -63,12 +67,76 @@ function estado() {
     numero: st.numero || salvo.numero || null,
     pode_enviar: envioRealLiberado() && conectado,
     orientacao,
-    variaveis: ['CAPTACAO_IA_WHATSAPP', 'CAPTACAO_IA_ENVIAR', 'CAPTACAO_IA_WEBHOOK_TOKEN', 'CAPTACAO_IA_INTERVALO_S', 'CAPTACAO_IA_USAR_MODELO', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY'],
+    variaveis: ['CAPTACAO_IA_WHATSAPP', 'CAPTACAO_IA_ENVIAR', 'CAPTACAO_IA_WEBHOOK_TOKEN', 'CAPTACAO_IA_INTERVALO_S', 'CAPTACAO_IA_USAR_MODELO', 'WHATSAPP_BRIDGE_URL', 'WHATSAPP_BRIDGE_TOKEN', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY'],
   };
+}
+
+const AVISO_SEM_PONTE = 'A ponte do WhatsApp não está configurada. Defina WHATSAPP_BRIDGE_URL e WHATSAPP_BRIDGE_TOKEN no ambiente da HOUSE e suba o processo da pasta whatsapp-bridge/ num servidor que fique ligado. Enquanto isso, esta tela não mostra QR code e o restante do sistema continua.';
+const CAMINHO_QR = 'WhatsApp > Aparelhos conectados > Conectar aparelho';
+
+async function estadoAoVivo() {
+  const ponte = require('./whatsapp-ponte');
+  if (ponte.configurada()) {
+    try {
+      const st = await ponte.status();
+      const estadoNome = st.estado || 'desconectado';
+      const conectado = estadoNome === 'conectado';
+      let qrImg = null;
+      if (!conectado && (estadoNome === 'qr' || st.tem_qr)) {
+        const q = st.qr ? st : await ponte.qr().catch(() => st);
+        qrImg = q && q.qr || null;
+      }
+      return {
+        ponte: true,
+        modo: 'qr',
+        estado: estadoNome,
+        qr: conectado ? null : qrImg,
+        numero: st.numero || null,
+        pode_enviar: envioRealLiberado() && conectado,
+        aviso: null,
+        orientacao: conectado
+          ? (envioRealLiberado() ? null : 'WhatsApp conectado, mas CAPTACAO_IA_ENVIAR não é 1. Nenhuma mensagem sai.')
+          : `No celular: ${CAMINHO_QR}. Aponte a câmera para o QR code.`,
+      };
+    } catch (e) {
+      return {
+        ponte: true, modo: 'qr', estado: 'erro', qr: null, numero: null, pode_enviar: false,
+        aviso: (e && e.message) || 'Não consegui falar com a ponte do WhatsApp.',
+        orientacao: `Quando o QR code voltar: ${CAMINHO_QR}.`,
+      };
+    }
+  }
+  const local = estado();
+  if (!qrNoProcesso()) {
+    return { ...local, ponte: false, qr: null, aviso: AVISO_SEM_PONTE };
+  }
+  return { ...local, ponte: false, aviso: null };
+}
+
+async function pedirAoVivo(cmd) {
+  const ponte = require('./whatsapp-ponte');
+  if (ponte.configurada()) {
+    if (cmd === 'desconectar') {
+      try { await ponte.logout(); } catch (e) {
+        const atual = await estadoAoVivo();
+        return { ...atual, aviso: e.message || atual.aviso };
+      }
+    }
+    return estadoAoVivo();
+  }
+  if (!qrNoProcesso()) {
+    return { ...await estadoAoVivo(), aviso: AVISO_SEM_PONTE };
+  }
+  pedir(cmd);
+  return { ...estado(), ponte: false, aviso: null };
 }
 
 async function enviarTexto(telefone, texto) {
   if (!envioRealLiberado()) return { modo: 'simulado', wa_id: null };
+  if (require('./whatsapp-ponte').configurada()) {
+    const r = await require('./whatsapp-ponte').enviar(telefone, texto);
+    return { modo: 'qr', wa_id: r && r.wa_id || null };
+  }
   if (!sock || st.estado !== 'conectado') {
     const e = new Error('O WhatsApp por QR code da imobiliária não está conectado.');
     e.status = 409;
@@ -178,4 +246,4 @@ function iniciar() {
   }, 15000);
 }
 
-module.exports = { estado, enviarTexto, iniciar, pedir, entrada, envioRealLiberado };
+module.exports = { estado, estadoAoVivo, enviarTexto, iniciar, pedir, pedirAoVivo, entrada, envioRealLiberado };
