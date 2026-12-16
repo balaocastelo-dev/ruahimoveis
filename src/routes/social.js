@@ -287,6 +287,11 @@ api.post('/social/telegram/conectar', gestor, async (req, res) => {
   res.json({ ok: true, ...r });
 });
 api.post('/social/contas/:id/ativar', gestor, (req, res) => { const c = R.ativar(Number(req.params.id)) || falha(404, 'Conta não encontrada.'); audit(req.usuario.id, 'social_conta_ativa', `${c.rede} ${c.nome}`); res.json({ ok: true }); });
+api.post('/social/contas/:id/receber', gestor, (req, res) => {
+  const c = R.receber(Number(req.params.id), !!((req.body || {}).ativo)) || falha(404, 'Conta não encontrada.');
+  audit(req.usuario.id, 'social_conta_receber', `${c.rede} ${c.nome} ${c.ativo ? 'recebe' : 'não recebe'}`);
+  res.json({ ok: true, id: c.id, rede: c.rede, ativo: c.ativo });
+});
 api.delete('/social/contas/:id', gestor, (req, res) => {
   const c = one('SELECT * FROM social_contas WHERE id=?', Number(req.params.id)) || falha(404, 'Conta não encontrada.');
   run('DELETE FROM social_contas WHERE id=?', c.id);
@@ -364,8 +369,9 @@ publico.get('/redes/retorno/:rede', async (req, res) => {
   if (!R.confereEstado(req.query.state, rede, u.id)) return volta('O pedido de conexão expirou. Tente de novo.');
   try {
     const r = rede === 'meta' ? await R.retornoMeta(String(req.query.code || ''), u.id) : await R.retornoGoogle(String(req.query.code || ''), u.id);
-    audit(u.id, 'social_conectou', `${rede} ${JSON.stringify(r)}`);
-    volta('ok');
+    audit(u.id, 'social_conectou', `${rede} ${JSON.stringify(r)}`.slice(0, 900));
+    const aviso = rede === 'meta' && r.avisos && r.avisos[0];
+    volta(aviso ? `Conectado: ${r.paginas} página(s) e ${r.instagram} Instagram. ${String(aviso).slice(0, 180)}` : 'ok');
   } catch (e) { volta(e.message); }
 });
 

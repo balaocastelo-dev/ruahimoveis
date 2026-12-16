@@ -1,7 +1,8 @@
 // Redes e publicações · as contas conectadas e a publicação de verdade.
 //
 //   Facebook e Instagram: app da plataforma na Meta (META_APP_ID / META_APP_SECRET). A imobiliária entra
-//   com o Facebook dela, escolhe a Página; o Instagram profissional ligado à Página vem junto.
+//   com o Facebook dela. Entram todas as Páginas e Instagrams acessíveis (perfil e portfólios empresariais).
+//   Cada uma marcada em "Recebe posts" publica; o perfil pessoal e as páginas pessoais ficam de fora.
 //   Google Meu Negócio: o mesmo projeto do Google usado pelo Drive (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET),
 //   com a permissão business.manage (precisa do acesso à API liberado pelo Google).
 //   Telegram: token do bot e @ do canal colados na tela (src/social/redes/telegram.js). Sem app nem OAuth.
@@ -43,9 +44,15 @@ function disponivel() {
   };
 }
 function contas({ todas = false } = {}) {
-  return all(`SELECT id, rede, conta_id, nome, usuario, expira_em, ativo, ultimo_erro, conectado_em FROM social_contas ${todas ? '' : 'WHERE ativo=1'} ORDER BY rede, id`);
+  return all(`SELECT id, rede, conta_id, nome, usuario, expira_em, ativo, ultimo_erro, conectado_em, dados FROM social_contas ${todas ? '' : 'WHERE ativo=1'} ORDER BY rede, id`).map((c) => {
+    let d = {}; try { d = JSON.parse(c.dados || '{}') || {}; } catch { d = {}; }
+    return { id: c.id, rede: c.rede, conta_id: c.conta_id, nome: c.nome, usuario: c.usuario, expira_em: c.expira_em, ativo: c.ativo, ultimo_erro: c.ultimo_erro, conectado_em: c.conectado_em, pessoal: !!(d.pessoal || contaPessoal(c)), portfolio: d.portfolio || null };
+  });
 }
 const contaAtiva = (rede) => one('SELECT * FROM social_contas WHERE rede=? AND ativo=1 ORDER BY id DESC LIMIT 1', rede) || null;
+const contasAtivas = (rede) => all('SELECT * FROM social_contas WHERE rede=? AND ativo=1 ORDER BY id', rede);
+/** Facebook e Instagram publicam em todas as contas marcadas. As outras redes continuam com uma conta só. */
+const varias = (rede) => rede === 'facebook' || rede === 'instagram';
 
 function origem() { return String(cfg.PUBLIC_URL || cfg.BASE_URL || '').replace(/\/+$/, ''); }
 const retorno = (rede) => `${origem()}/redes/retorno/${rede}`; // fora de /api: a volta do Facebook/Google é uma navegação comum
@@ -68,26 +75,37 @@ async function pedir(url, o = {}) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) {
     const m = (j.error && (j.error.message || j.error.status)) || j.error_description || `HTTP ${r.status}`;
-    const e = new Error(String(m).slice(0, 300)); e.status = r.status; e.detalhe = j; throw e;
+    const e = new Error(String(m).slice(0, 300)); e.status = r.status; e.codigo = j.error && j.error.code; e.detalhe = j; throw e;
   }
   return j;
 }
 const form = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v)]));
 
-function salvarConta(c, usuarioId) {
+function salvarConta(c, usuarioId, opcoes = {}) {
   run(`INSERT INTO social_contas(rede,conta_id,nome,usuario,token,refresh,expira_em,dados,ativo,conectado_por,ultimo_erro)
     VALUES(?,?,?,?,?,?,?,?,?,?,NULL)
     ON CONFLICT(rede,conta_id) DO UPDATE SET nome=excluded.nome, usuario=excluded.usuario, token=excluded.token, refresh=coalesce(excluded.refresh, social_contas.refresh),
-      expira_em=excluded.expira_em, dados=excluded.dados, ativo=excluded.ativo, conectado_por=excluded.conectado_por, ultimo_erro=NULL, conectado_em=datetime('now','localtime')`,
-  c.rede, c.conta_id, c.nome || null, c.usuario || null, cifra(c.token), cifra(c.refresh), c.expira_em || null, c.dados ? JSON.stringify(c.dados) : null, c.ativo ? 1 : 0, usuarioId || null);
+      expira_em=excluded.expira_em, dados=excluded.dados, ativo=CASE WHEN ?=1 THEN social_contas.ativo ELSE excluded.ativo END, conectado_por=excluded.conectado_por, ultimo_erro=NULL, conectado_em=datetime('now','localtime')`,
+  c.rede, String(c.conta_id), c.nome || null, c.usuario || null, cifra(c.token), cifra(c.refresh), c.expira_em || null, c.dados ? JSON.stringify(c.dados) : null, c.ativo ? 1 : 0, usuarioId || null, opcoes.manterAtivo ? 1 : 0);
 }
-/** Só uma conta ativa por rede: liga esta e desliga as outras da mesma rede. */
+/**
+ * Liga a conta. No Facebook e no Instagram as outras continuam como estão (várias podem receber posts).
+ * Nas outras redes continua valendo uma conta por vez.
+ */
 function ativar(id) {
   const c = one('SELECT * FROM social_contas WHERE id=?', id);
   if (!c) return null;
-  run('UPDATE social_contas SET ativo=0 WHERE rede=? AND id<>?', c.rede, id);
+  if (!varias(c.rede)) run('UPDATE social_contas SET ativo=0 WHERE rede=? AND id<>?', c.rede, id);
   run('UPDATE social_contas SET ativo=1 WHERE id=?', id);
-  return c;
+  return one('SELECT * FROM social_contas WHERE id=?', id);
+}
+/** Marca ou desmarca se a conta recebe posts. Nas redes de uma conta só, ligar desliga as outras. */
+function receber(id, ativo) {
+  const c = one('SELECT * FROM social_contas WHERE id=?', id);
+  if (!c) return null;
+  if (ativo && !varias(c.rede)) return ativar(id);
+  run('UPDATE social_contas SET ativo=? WHERE id=?', ativo ? 1 : 0, id);
+  return one('SELECT * FROM social_contas WHERE id=?', id);
 }
 
 // ================================================================== META (Facebook + Instagram)
@@ -96,41 +114,147 @@ function linkMeta(usuarioId) {
   u.search = form({ client_id: process.env.META_APP_ID, redirect_uri: retorno('meta'), state: estado(usuarioId, 'meta'), scope: ESCOPO_META.join(','), response_type: 'code' }).toString();
   return u.toString();
 }
+const CAMPOS_PAGINA = 'id,name,access_token,instagram_business_account{id,username,name}';
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Perfil e páginas pessoais do Rafael/Gabriel Lorenzo: não recebem posts sozinhas. */
+function contaPessoal({ nome, usuario } = {}) {
+  const n = semAcento(nome);
+  const u = semAcento(String(usuario || '').replace(/^@/, ''));
+  if (/rafael\.lorenzo|gabriel\.lorenzo/.test(u)) return true;
+  if (/rafael\s+lorenzo|gabriel\s+lorenzo|lorenzo\s+garcia/.test(n)) return true;
+  return false;
+}
+/** Limite de chamadas da Meta (app ou conta). `app` trava as próximas contas desta rodada. */
+function erroDeLimite(e) {
+  const codigo = Number(e && (e.codigo != null ? e.codigo : e.detalhe && e.detalhe.error && e.detalhe.error.code));
+  const msg = String((e && e.message) || '');
+  const codigos = new Set([4, 9, 17, 32, 613, 80000, 80001, 80002, 80004, 80006]);
+  if (!(e && e.status === 429) && !codigos.has(codigo) && !/request limit|rate limit|too many|limite de chamadas|user request limit|page request limit/i.test(msg)) return null;
+  return { limite: true, app: codigo === 4 || /application request limit/i.test(msg) };
+}
+
+async function paginar(url) {
+  const itens = []; const vistos = new Set();
+  for (let i = 0; i < 12 && url; i++) {
+    if (vistos.has(url) || !/^https:\/\/graph\.facebook\.com\//.test(url)) break;
+    vistos.add(url);
+    const j = await pedir(url);
+    for (const x of j.data || []) itens.push(x);
+    url = j.paging && typeof j.paging.next === 'string' ? j.paging.next : '';
+  }
+  return itens;
+}
+async function tentarLista(url, aviso, avisos) {
+  try { return await paginar(url); } catch (e) { avisos.push(`${aviso}: ${e.message}`.slice(0, 240)); return []; }
+}
+function juntarPagina(mapa, p, portfolio) {
+  if (!p || p.id == null) return;
+  const id = String(p.id);
+  const ant = mapa.get(id) || {};
+  const igNovo = p.instagram_business_account && p.instagram_business_account.id ? p.instagram_business_account : null;
+  const igAnt = ant.instagram_business_account || null;
+  mapa.set(id, {
+    id, name: p.name || ant.name || null, access_token: p.access_token || ant.access_token || null,
+    instagram_business_account: igNovo || igAnt ? { ...(igAnt || {}), ...(igNovo || {}), id: String((igNovo || igAnt).id) } : null,
+    portfolio: portfolio || p.portfolio || ant.portfolio || null,
+  });
+}
+
+/**
+ * Todas as Páginas e Instagrams que o token alcança: /me/accounts (papel direto) e, com business_management,
+ * owned_pages e client_pages de cada portfólio. Não grava token no retorno.
+ */
+async function listarPaginasMeta(token) {
+  const avisos = []; const mapa = new Map();
+  const base = `${GRAPH()}/me/accounts?${form({ fields: CAMPOS_PAGINA, limit: 100, access_token: token })}`;
+  for (const p of await tentarLista(base, 'Páginas do perfil', avisos)) juntarPagina(mapa, p);
+  const negocios = await tentarLista(`${GRAPH()}/me/businesses?${form({ fields: 'id,name', limit: 50, access_token: token })}`, 'Portfólios empresariais', avisos);
+  const soltos = [];
+  for (const b of negocios) {
+    const nome = b.name || b.id;
+    for (const edge of ['owned_pages', 'client_pages']) {
+      const lista = await tentarLista(`${GRAPH()}/${b.id}/${edge}?${form({ fields: CAMPOS_PAGINA, limit: 100, access_token: token })}`, `${nome} (${edge})`, avisos);
+      for (const p of lista) juntarPagina(mapa, p, nome);
+    }
+    for (const edge of ['owned_instagram_accounts', 'instagram_accounts']) {
+      const igs = await tentarLista(`${GRAPH()}/${b.id}/${edge}?${form({ fields: 'id,username,name', limit: 100, access_token: token })}`, `${nome} (${edge})`, avisos);
+      for (const ig of igs) if (ig && ig.id) soltos.push({ id: String(ig.id), username: ig.username || null, name: ig.name || null, portfolio: nome });
+    }
+  }
+  let detalhes = 0;
+  for (const p of mapa.values()) {
+    if (detalhes >= 40) { avisos.push('Há mais Páginas do que deu para completar nesta conexão. Conecte de novo para buscar o restante.'); break; }
+    if (p.access_token && p.instagram_business_account && p.instagram_business_account.username) continue;
+    detalhes++;
+    try {
+      const info = await pedir(`${GRAPH()}/${p.id}?${form({ fields: 'access_token,name,instagram_business_account{id,username,name}', access_token: p.access_token || token })}`);
+      if (info.access_token && !p.access_token) p.access_token = info.access_token;
+      if (info.name && !p.name) p.name = info.name;
+      if (info.instagram_business_account && info.instagram_business_account.id) {
+        p.instagram_business_account = { ...(p.instagram_business_account || {}), ...info.instagram_business_account, id: String(info.instagram_business_account.id) };
+      }
+    } catch (e) { if (!p.access_token) avisos.push(`${p.name || p.id}: ${e.message}`.slice(0, 200)); }
+  }
+  const comToken = []; let semToken = 0;
+  for (const p of mapa.values()) { if (p.access_token) comToken.push(p); else semToken++; }
+  if (semToken) avisos.push(`${semToken} Página(s) sem permissão de publicar (falta papel na Página ou pages_manage_posts).`);
+  const ligadas = new Set(comToken.map((p) => p.instagram_business_account && String(p.instagram_business_account.id)).filter(Boolean));
+  const instagramSemPagina = [];
+  for (const ig of soltos) {
+    if (ligadas.has(ig.id)) continue;
+    ligadas.add(ig.id);
+    instagramSemPagina.push(ig);
+    avisos.push(`Instagram ${ig.username ? '@' + String(ig.username).replace(/^@/, '') : ig.id} sem Página ligada: não dá para publicar até a Página estar acessível.`);
+  }
+  return { paginas: comToken, avisos: avisos.slice(0, 8), semToken, instagramSemPagina };
+}
+
 async function retornoMeta(code, usuarioId) {
   const curto = await pedir(`${GRAPH()}/oauth/access_token?${form({ client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET, redirect_uri: retorno('meta'), code })}`);
   const longo = await pedir(`${GRAPH()}/oauth/access_token?${form({ grant_type: 'fb_exchange_token', client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET, fb_exchange_token: curto.access_token })}`);
-  const pg = await pedir(`${GRAPH()}/me/accounts?${form({ fields: 'id,name,access_token,instagram_business_account{id,username,name}', limit: 50, access_token: longo.access_token })}`);
-  return salvarPaginas(pg.data || [], usuarioId);
+  return await gravarListaMeta(await listarPaginasMeta(longo.access_token), usuarioId);
 }
-/** Grava as Páginas (e o Instagram ligado a cada uma) que a Meta devolveu. */
+/** Grava as Páginas (e o Instagram ligado a cada uma). Conta nova da empresa recebe posts; pessoal não. Quem já existia mantém a marca. */
 function salvarPaginas(paginas, usuarioId) {
-  if (!paginas.length) throw new Error('Nenhuma Página do Facebook apareceu. Confira se você é administrador da Página e se marcou a Página na hora de conectar.');
-  paginas.forEach((p, i) => {
-    const primeira = i === 0; // a primeira Página fica ativa; a tela troca se houver mais de uma
-    salvarConta({ rede: 'facebook', conta_id: p.id, nome: p.name, token: p.access_token, ativo: primeira }, usuarioId);
+  const comToken = (paginas || []).filter((p) => p && p.id != null && p.access_token);
+  if (!comToken.length) throw new Error('Nenhuma Página do Facebook apareceu. Confira se você é administrador da Página e se marcou a Página na hora de conectar.');
+  let instagram = 0; let pessoais = 0;
+  for (const p of comToken) {
+    const pessoalFb = contaPessoal({ nome: p.name });
+    if (pessoalFb) pessoais++;
+    salvarConta({ rede: 'facebook', conta_id: String(p.id), nome: p.name, token: p.access_token, dados: { portfolio: p.portfolio || null, pessoal: pessoalFb }, ativo: !pessoalFb }, usuarioId, { manterAtivo: true });
     const ig = p.instagram_business_account;
-    if (ig) salvarConta({ rede: 'instagram', conta_id: ig.id, nome: ig.name || ig.username, usuario: ig.username ? `@${ig.username}` : null, token: p.access_token, dados: { pagina: p.id }, ativo: primeira }, usuarioId);
-  });
-  for (const r of ['facebook', 'instagram']) { const a = all('SELECT id FROM social_contas WHERE rede=? AND ativo=1 ORDER BY conectado_em DESC, id DESC', r); a.slice(1).forEach((x) => run('UPDATE social_contas SET ativo=0 WHERE id=?', x.id)); }
-  return { paginas: paginas.length, instagram: paginas.filter((p) => p.instagram_business_account).length };
+    if (!ig || ig.id == null) continue;
+    instagram++;
+    const usuario = ig.username ? `@${String(ig.username).replace(/^@/, '')}` : null;
+    const pessoalIg = contaPessoal({ nome: ig.name || ig.username, usuario });
+    if (pessoalIg) pessoais++;
+    salvarConta({ rede: 'instagram', conta_id: String(ig.id), nome: ig.name || ig.username, usuario, token: p.access_token, dados: { pagina: String(p.id), portfolio: p.portfolio || null, pessoal: pessoalIg }, ativo: !pessoalIg }, usuarioId, { manterAtivo: true });
+  }
+  return { paginas: comToken.length, instagram, pessoais };
+}
+async function gravarListaMeta(lista, usuarioId) {
+  if (!lista.paginas.length) throw new Error(lista.avisos[0] || 'Nenhuma Página do Facebook apareceu. Confira se você é administrador da Página e se marcou a Página na hora de conectar.');
+  return { ...salvarPaginas(lista.paginas, usuarioId), avisos: lista.avisos || [], sem_token: lista.semToken || 0, instagram_sem_pagina: (lista.instagramSemPagina || []).length };
 }
 
 /**
  * Conexão sem o diálogo do Facebook: com um token de acesso colado na tela. Serve o token de USUÁRIO de longa
- * duração (lista as Páginas dele) ou o token da PÁGINA (a própria Página). Nunca devolve nem registra o token.
+ * duração (lista as Páginas dele e as dos portfólios) ou o token da PÁGINA (a própria Página). Nunca devolve nem registra o token.
  */
 async function conectarComToken(token, usuarioId) {
   token = String(token || '').trim();
   if (token.length < 30) throw new Error('Cole o token de acesso inteiro.');
-  const campos = 'id,name,access_token,instagram_business_account{id,username,name}';
-  let paginas = [];
-  try { paginas = (await pedir(`${GRAPH()}/me/accounts?${form({ fields: campos, limit: 50, access_token: token })}`)).data || []; } catch { paginas = []; }
-  if (!paginas.length) {
-    // token da própria Página
-    const eu = await pedir(`${GRAPH()}/me?${form({ fields: 'id,name,instagram_business_account{id,username,name}', access_token: token })}`);
-    paginas = [{ id: eu.id, name: eu.name, access_token: token, instagram_business_account: eu.instagram_business_account }];
+  const lista = await listarPaginasMeta(token);
+  if (!lista.paginas.length) {
+    try {
+      const eu = await pedir(`${GRAPH()}/me?${form({ fields: 'id,name,first_name,category,instagram_business_account{id,username,name}', access_token: token })}`);
+      // first_name existe no perfil pessoal e não na Página: o perfil nunca entra sozinho
+      if (eu && eu.id && !eu.first_name) lista.paginas.push({ id: String(eu.id), name: eu.name, access_token: token, instagram_business_account: eu.instagram_business_account || null });
+      else if (eu && eu.first_name) lista.avisos.push('O token é de um perfil pessoal, não de uma Página. Nada foi marcado para receber posts.');
+    } catch (e) { if (!lista.avisos.length) throw new Error(e.message); }
   }
-  return salvarPaginas(paginas, usuarioId);
+  return gravarListaMeta(lista, usuarioId);
 }
 
 async function esperaContainer(id, token) {
@@ -213,8 +337,8 @@ async function publicarGoogle(conta, { imagem, resumo, link }) {
 const telegram = require('./redes/telegram');
 
 module.exports = {
-  disponivel, contas, contaAtiva, ativar, salvarConta, cifra, decifra, confereEstado,
-  linkMeta, retornoMeta, conectarComToken, publicarInstagram, publicarFacebook,
+  disponivel, contas, contaAtiva, contasAtivas, varias, ativar, receber, salvarConta, cifra, decifra, confereEstado,
+  linkMeta, retornoMeta, conectarComToken, publicarInstagram, publicarFacebook, contaPessoal, erroDeLimite, listarPaginasMeta,
   linkGoogle, retornoGoogle, publicarGoogle, retorno, estado,
   publicarThreads: (...a) => require('./redes/threads').publicar(...a), textoThreads: (...a) => require('./redes/threads').texto(...a), // Threads: src/social/redes/threads.js
   testarTelegram: telegram.testar, conectarTelegram: telegram.conectar, publicarTelegram: telegram.publicar,
