@@ -255,7 +255,7 @@ const LIN = require('./social-linkedin');
 LIN.api(api);
 const PIN = require('../social/redes/pinterest'); // Pinterest: src/social/redes/pinterest.js
 PIN.rotasApi(api, { gestor, audit, falha });
-api.get('/social/contas', (req, res) => res.json({ contas: R.contas({ todas: true }), disponivel: R.disponivel(), retorno: { meta: R.retorno('meta'), google: R.retorno('google'), pinterest: R.retorno('pinterest') } }));
+api.get('/social/contas', (req, res) => res.json({ contas: R.contas({ todas: true }), segmentos: require('../social/segmentos').SEGMENTOS, disponivel: R.disponivel(), retorno: { meta: R.retorno('meta'), google: R.retorno('google'), pinterest: R.retorno('pinterest') } }));
 require('../social/redes/threads').montarApi({ api, gestor }); // Threads (src/social/redes/threads.js)
 api.get('/social/conectar/:rede', gestor, (req, res) => {
   const d = R.disponivel();
@@ -287,6 +287,18 @@ api.post('/social/telegram/conectar', gestor, async (req, res) => {
   res.json({ ok: true, ...r });
 });
 api.post('/social/contas/:id/ativar', gestor, (req, res) => { const c = R.ativar(Number(req.params.id)) || falha(404, 'Conta não encontrada.'); audit(req.usuario.id, 'social_conta_ativa', `${c.rede} ${c.nome}`); res.json({ ok: true }); });
+api.post('/social/contas/:id/receber', gestor, (req, res) => {
+  const c = R.receber(Number(req.params.id), !!((req.body || {}).ativo)) || falha(404, 'Conta não encontrada.');
+  audit(req.usuario.id, 'social_conta_receber', `${c.rede} ${c.nome} ${c.ativo ? 'recebe' : 'não recebe'}`);
+  res.json({ ok: true, id: c.id, rede: c.rede, ativo: c.ativo });
+});
+api.post('/social/contas/:id/segmento', gestor, (req, res) => {
+  const b = req.body || {};
+  let c;
+  try { c = R.definirSegmento(Number(req.params.id), b.segmento || null, !!b.principal) || falha(404, 'Conta não encontrada.'); } catch (e) { falha(e.status || 400, e.message); }
+  audit(req.usuario.id, 'social_conta_segmento', `${c.rede} ${c.nome} ${b.segmento || 'sem segmento'}${b.principal ? ' principal' : ''}`);
+  res.json({ ok: true, id: c.id, rede: c.rede, ativo: c.ativo });
+});
 api.delete('/social/contas/:id', gestor, (req, res) => {
   const c = one('SELECT * FROM social_contas WHERE id=?', Number(req.params.id)) || falha(404, 'Conta não encontrada.');
   run('DELETE FROM social_contas WHERE id=?', c.id);
@@ -364,8 +376,9 @@ publico.get('/redes/retorno/:rede', async (req, res) => {
   if (!R.confereEstado(req.query.state, rede, u.id)) return volta('O pedido de conexão expirou. Tente de novo.');
   try {
     const r = rede === 'meta' ? await R.retornoMeta(String(req.query.code || ''), u.id) : await R.retornoGoogle(String(req.query.code || ''), u.id);
-    audit(u.id, 'social_conectou', `${rede} ${JSON.stringify(r)}`);
-    volta('ok');
+    audit(u.id, 'social_conectou', `${rede} ${JSON.stringify(r)}`.slice(0, 900));
+    const aviso = rede === 'meta' && r.avisos && r.avisos[0];
+    volta(aviso ? `Conectado: ${r.paginas} página(s) e ${r.instagram} Instagram. ${String(aviso).slice(0, 180)}` : 'ok');
   } catch (e) { volta(e.message); }
 });
 

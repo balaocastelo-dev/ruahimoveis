@@ -21,10 +21,30 @@ const rsHora = (s) => String(s || '').slice(11, 16);
 const rsDia = (s) => { const [a, m, d] = String(s).slice(0, 10).split('-'); return `${d}/${m}`; };
 const rsMesNome = (mes) => { const [a, m] = mes.split('-'); const n = RS_MESES[+m - 1]; return `${n[0].toUpperCase()}${n.slice(1)} de ${a}`; };
 const rsSomaMes = (mes, n) => { const [a, m] = mes.split('-').map(Number); const d = new Date(Date.UTC(a, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+function rsEstadoRede(x) {
+  const contas = x && x.contas && typeof x.contas === 'object' ? Object.values(x.contas) : [];
+  if (!contas.length) return { ok: !!(x && x.ok), erro: x && x.erro };
+  return { ok: contas.every((c) => c.ok), erro: contas.some((c) => c && c.erro && !c.ok) ? contas.filter((c) => c && c.erro && !c.ok).map((c) => c.erro).join(' ') : '' };
+}
 const rsRedesIcone = (p) => (p.redes || []).map((r) => {
-  const x = (p.resultado || {})[r];
-  return `<span class="rs-r rs-r-${r}${x && x.ok ? ' ok' : x && x.erro ? ' bad' : ''}" title="${esc(RS_REDE[r])}${x && x.ok ? ': publicado' : x && x.erro ? ': ' + esc(x.erro) : ''}">${r[0].toUpperCase()}</span>`;
+  const e = rsEstadoRede((p.resultado || {})[r]);
+  return `<span class="rs-r rs-r-${r}${e.ok ? ' ok' : e.erro ? ' bad' : ''}" title="${esc(RS_REDE[r])}${e.ok ? ': publicado' : e.erro ? ': ' + esc(e.erro) : ''}">${r[0].toUpperCase()}</span>`;
 }).join('');
+function rsLinhaRes(nome, x) {
+  if (x && x.ok) return `<div class="small">${esc(nome)}: <span class="pill ok">ok</span> ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">abrir</a>` : ''} <span class="muted">${esc(x.em || '')}${x.por ? ' · ' + esc(x.por) : ''}</span></div>`;
+  const espera = x && x.adiar_ate ? ' · nova tentativa mais tarde' : '';
+  return `<div class="small">${esc(nome)}: <span class="pill bad">erro</span> ${esc((x && x.erro) || '')} <span class="muted">${x && x.tentativas ? `(${x.tentativas} tentativa(s))` : ''}${espera}</span></div>`;
+}
+function rsResultado(res) {
+  const linhas = [];
+  for (const [r, x] of Object.entries(res || {})) {
+    if (!x || typeof x !== 'object') continue;
+    const contas = x.contas && typeof x.contas === 'object' ? Object.values(x.contas) : [];
+    if (contas.length) { for (const c of contas) linhas.push(rsLinhaRes(`${RS_REDE[r] || r}${c.conta ? ' · ' + c.conta : ''}`, c)); }
+    else linhas.push(rsLinhaRes(RS_REDE[r] || (r === 'manual' ? 'Postado à mão' : r), x));
+  }
+  return linhas.join('');
+}
 let RS = null; // última resposta do calendário
 
 function rsTopo(aba, d) {
@@ -105,7 +125,7 @@ async function rsAbrePost(id) {
     ${p.redes.includes('google') ? `<figure class="rs-g"><img src="${esc(p.google)}" alt="Arte do Google" loading="lazy"><figcaption>Google · <a href="${esc(p.google)}&baixar=1" download>Baixar</a></figcaption></figure>` : ''}
     ${p.story ? `<figure class="rs-s"><img src="${esc(p.story)}" alt="Arte do story" loading="lazy"><figcaption>Story 9:16 · <a href="${esc(p.story)}&baixar=1" download>Baixar</a></figcaption></figure>` : ''}</div>
   ${p.alt ? `<p class="muted small" style="margin:6px 0 0"><b>Texto alternativo (acessibilidade):</b> ${esc(p.alt)}</p>` : ''}
-  ${Object.keys(res).length ? `<div class="rs-res">${Object.entries(res).map(([r, x]) => `<div class="small">${esc(RS_REDE[r] || (r === 'manual' ? 'Postado à mão' : r))}: ${x.ok ? `<span class="pill ok">ok</span> ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">abrir</a>` : ''} <span class="muted">${esc(x.em || '')}${x.por ? ' · ' + esc(x.por) : ''}</span>` : `<span class="pill bad">erro</span> ${esc(x.erro || '')} <span class="muted">${x.tentativas ? `(${x.tentativas} tentativa(s))` : ''}</span>`}</div>`).join('')}${p.cliques.length ? `<div class="small muted">Cliques: ${p.cliques.map((c) => `${esc(RS_REDE[c.rede] || c.rede)} ${c.n}`).join(' · ')}</div>` : ''}</div>` : ''}
+  ${Object.keys(res).length ? `<div class="rs-res">${rsResultado(res)}${p.cliques.length ? `<div class="small muted">Cliques: ${p.cliques.map((c) => `${esc(RS_REDE[c.rede] || c.rede)} ${c.n}`).join(' · ')}</div>` : ''}</div>` : ''}
   <form data-form="rs-post" data-id="${p.id}" class="grid" style="gap:12px;margin-top:12px">
     <label class="f">Legenda${p.editado ? ' <span class="pill info">editada pela equipe</span>' : ' <span class="muted small">(gerada a partir da página; o valor é conferido na hora de sair)</span>'}<textarea name="legenda" rows="8" ${podeEditar ? '' : 'readonly'}>${esc(p.legenda || '')}</textarea></label>
     <label class="f">Hashtags<input name="hashtags" value="${esc(p.hashtags || '')}" ${podeEditar ? '' : 'readonly'}></label>
@@ -252,12 +272,32 @@ async function rsContas(qs) {
   const msg = qs.get('conexao');
   const por = (r) => c.contas.filter((x) => x.rede === r);
   const disp = c.disponivel;
-  const bloco = (r, desc) => `<div class="card rs-conta"><div class="row"><span class="rs-r rs-r-${r} grande">${r[0].toUpperCase()}</span><h2 style="margin:0">${RS_REDE[r]}</h2><span class="sp"></span>${por(r).some((x) => x.ativo) ? '<span class="pill ok">conectado</span>' : '<span class="pill">não conectado</span>'}</div>
+  const multi = (r) => r === 'facebook' || r === 'instagram';
+  const acaoConta = (r, x) => {
+    const remover = veTudo() ? ` <button class="btn sm danger" data-act="rs-conta-remover" data-id="${x.id}">Remover</button>` : '';
+    if (!multi(r)) return `${x.ativo ? '<span class="pill ok">em uso</span>' : veTudo() ? `<button class="btn sm" data-act="rs-conta-ativar" data-id="${x.id}">Usar esta</button>` : ''}${remover}`;
+    const botao = (x.pessoal || x.fora) ? '' : veTudo()
+      ? `<button class="btn sm" data-act="rs-conta-receber" data-id="${x.id}" data-ativo="${x.ativo ? '0' : '1'}" data-pessoal="${x.pessoal ? '1' : '0'}">${x.ativo ? 'Parar de receber' : 'Receber posts'}</button>`
+      : (x.ativo ? '<span class="pill ok">recebe posts</span>' : '<span class="pill">não recebe</span>');
+    return `${x.pessoal ? '<span class="pill">pessoal</span> ' : ''}${botao}${remover}`;
+  };
+  const segmentoConta = (r, x) => {
+    if (!multi(r)) return '';
+    if (x.pessoal) return '<div class="muted small">Pessoal: não recebe posts.</div>';
+    if (x.fora) return '<div class="muted small">Fora até a gestão decidir o segmento.</div>';
+    if (!veTudo()) return x.segmento ? `<div class="muted small">${esc(((c.segmentos || []).find((s) => s.id === x.segmento) || {}).nome || x.segmento)}${x.principal ? ' · principal' : ''}</div>` : '';
+    return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><select class="rs-segmento" data-id="${x.id}" aria-label="Segmento de ${esc(x.nome || 'conta')}"><option value="">Sem segmento</option>${(c.segmentos || []).map((s) => `<option value="${esc(s.id)}" ${x.segmento === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select><label class="chk"><input type="checkbox" class="rs-principal" data-id="${x.id}" ${x.principal ? 'checked' : ''} ${x.segmento ? '' : 'disabled'}> Principal deste segmento</label></div>`;
+  };
+  const bloco = (r, desc) => {
+    const n = por(r).filter((x) => x.ativo).length;
+    return `<div class="card rs-conta"><div class="row"><span class="rs-r rs-r-${r} grande">${r[0].toUpperCase()}</span><h2 style="margin:0">${RS_REDE[r]}</h2><span class="sp"></span>${n ? `<span class="pill ok">${multi(r) ? `${n} recebendo posts` : 'conectado'}</span>` : '<span class="pill">não conectado</span>'}</div>
     <p class="muted small">${desc}</p>
-    ${por(r).length ? `<div class="list">${por(r).map((x) => `<div class="item"><div style="flex:1;min-width:0"><div class="t">${esc(x.nome || x.conta_id)} ${x.usuario ? `<span class="muted">${esc(x.usuario)}</span>` : ''}</div><div class="muted small">conectado ${dataBR(x.conectado_em)}${x.ultimo_erro ? ` · <span class="bad-t">último erro: ${esc(x.ultimo_erro)}</span>` : ''}</div></div>
-      ${x.ativo ? '<span class="pill ok">em uso</span>' : veTudo() ? `<button class="btn sm" data-act="rs-conta-ativar" data-id="${x.id}">Usar esta</button>` : ''}${veTudo() ? ` <button class="btn sm danger" data-act="rs-conta-remover" data-id="${x.id}">Remover</button>` : ''}</div>`).join('')}</div>` : ''}</div>`;
+    ${por(r).length ? `<div class="list">${por(r).map((x) => `<div class="item"><div style="flex:1;min-width:0"><div class="t">${esc(x.nome || x.conta_id)} ${x.usuario ? `<span class="muted">${esc(x.usuario)}</span>` : ''}</div>${x.portfolio ? `<div class="muted small">${esc(x.portfolio)}</div>` : ''}<div class="muted small">conectado ${dataBR(x.conectado_em)}${x.ultimo_erro ? ` · <span class="bad-t">último erro: ${esc(x.ultimo_erro)}</span>` : ''}</div>${segmentoConta(r, x)}</div>
+      ${acaoConta(r, x)}</div>`).join('')}</div>` : ''}</div>`;
+  };
+  const conexaoOk = msg === 'ok' || /^Conectado\b/.test(msg || '');
   $('#main').innerHTML = `${rsTopo('contas', d)}
-  ${msg ? `<div class="banner ${msg === 'ok' ? 'ok' : /aguardando aprovação do LinkedIn/i.test(msg) ? 'warn' : 'bad'}">${msg === 'ok' ? 'Conta conectada. As próximas publicações já saem nela.' : esc(msg)}</div>` : ''}
+  ${msg ? `<div class="banner ${conexaoOk ? 'ok' : /aguardando aprovação do LinkedIn/i.test(msg) ? 'warn' : 'bad'}">${msg === 'ok' ? 'Conta conectada. As próximas publicações já saem nela.' : esc(msg)}</div>` : ''}
   ${disp.demonstracao ? '<div class="banner info">Imobiliária de demonstração: as contas de verdade não são ligadas aqui.</div>' : ''}
   <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:14px">
     ${veTudo() && !disp.demonstracao ? `<button class="btn pri" data-act="rs-conectar" data-rede="meta" ${disp.meta ? '' : 'disabled'}>Conectar com o Facebook (Instagram + Página)</button>
@@ -270,8 +310,8 @@ async function rsContas(qs) {
   ${!disp.meta && !disp.demonstracao ? '<div class="banner warn">A conexão com Facebook e Instagram está sendo liberada pela Meta para a plataforma. Até lá, os posts ficam prontos para postar à mão.</div>' : ''}
   ${!disp.google && !disp.demonstracao ? '<div class="banner warn">A conexão com o Google Meu Negócio está sendo liberada pelo Google para a plataforma.</div>' : ''}
   ${veTudo() && !disp.demonstracao ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Conectar o Threads com token</h2><p class="muted small" style="margin:0 0 8px">${disp.threads ? 'Alternativa ao botão "Conectar o Threads":' : 'Enquanto o botão não está liberado:'} cole o token do Threads gerado no app da Meta (conta de Testador do Threads). O token fica cifrado, nunca é mostrado de novo e é renovado sozinho. Ao conectar, o Threads entra nas publicações automáticas e os posts que já saíram ganham uma cópia, um por dia.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-token-threads" type="password" autocomplete="off" placeholder="Token do Threads" style="flex:1;min-width:240px"><button class="btn pri" data-act="rs-conectar-threads-token">Conectar</button></div></div>` : ''}
-  <div class="grid g3">${bloco('instagram', 'Conta profissional (empresa ou criador) ligada à Página do Facebook. Os imóveis saem em carrossel, com a capa, as fotos e o convite para a visita.')}
-  ${bloco('facebook', 'A Página da imobiliária. Sai o mesmo carrossel, com o link direto para a página do imóvel.')}
+  <div class="grid g3">${bloco('instagram', 'Cada Instagram nasce desmarcado. Escolha o segmento: o post sai só na conta principal daquele segmento. @rafael.lorenzo_ não entra. Sem segmento, a conta marcada continua recebendo o que nenhuma outra assumiu.')}
+  ${bloco('facebook', 'Cada Página nasce desmarcada, inclusive as dos portfólios. Escolha o segmento para ela publicar só a sua parte. Rafael Lorenzo Garcia não entra. A página da HOUSE que já publica continua, até você definir os segmentos.')}
   ${bloco('google', 'O perfil da imobiliária no Google (Meu Negócio). Sai a capa em formato do Google com o botão "Saiba mais".')}
   ${bloco('threads', 'O perfil da imobiliária no Threads (@house.gestaoimobiliaria). Sai a foto (ou o carrossel) com um texto curto e o link do imóvel.')}
   ${bloco('telegram', 'Canal público da imobiliária. Sai o álbum de fotos com a legenda e o link para a página do imóvel.')}</div>
@@ -282,10 +322,28 @@ async function rsContas(qs) {
   <div id="rs-youtube"></div>
   <div class="card" style="margin-top:16px"><h2>Link da bio do Instagram</h2><p class="muted small" style="margin:0 0 8px">No Instagram o link da legenda não abre. Coloque este endereço na bio: ele mostra as últimas publicações e cada uma leva à página certa, sem sair do site.</p>
     <div class="row"><span class="mono">${esc(location.origin)}/links</span><button class="btn sm" data-act="copiar" data-txt="${esc(location.origin)}/links">Copiar</button><a class="btn sm" href="/links" target="_blank" rel="noopener">Abrir</a></div></div>`;
+  document.querySelectorAll('select.rs-segmento').forEach((el) => el.addEventListener('change', async () => {
+    const principal = el.parentElement.querySelector('input.rs-principal');
+    el.disabled = true;
+    try { await api('POST', `/api/social/contas/${el.dataset.id}/segmento`, { segmento: el.value || null, principal: !!(principal && principal.checked && el.value) }); rota(); }
+    catch (e) { toast(e.message, true); el.disabled = false; }
+  }));
+  document.querySelectorAll('input.rs-principal').forEach((el) => el.addEventListener('change', async () => {
+    const sel = el.closest('.row').querySelector('select.rs-segmento');
+    if (!sel || !sel.value) { el.checked = false; return; }
+    el.disabled = true;
+    try { await api('POST', `/api/social/contas/${el.dataset.id}/segmento`, { segmento: sel.value, principal: el.checked }); rota(); }
+    catch (e) { toast(e.message, true); el.disabled = false; el.checked = !el.checked; }
+  }));
   if (typeof rsYoutube === 'function') rsYoutube(disp).catch(() => {}); // YouTube Shorts (social-youtube.js)
 }
 ACT['rs-conectar'] = (el) => comBotao(el, async () => { const r = await api('GET', `/api/social/conectar/${el.dataset.rede}`); location.href = r.url; });
-ACT['rs-conectar-token'] = (el) => comBotao(el, async () => { const i = $('#rs-token'); const r = await api('POST', '/api/social/conectar-token', { token: i.value }); i.value = ''; location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota(); void r; });
+ACT['rs-conectar-token'] = (el) => comBotao(el, async () => {
+  const i = $('#rs-token'); const r = await api('POST', '/api/social/conectar-token', { token: i.value }); i.value = '';
+  const aviso = (r.avisos || []).filter(Boolean)[0];
+  location.hash = `#/redes/contas?${new URLSearchParams({ conexao: aviso ? `Conectado: ${r.paginas} página(s) e ${r.instagram} Instagram. ${aviso}` : 'ok' })}`;
+  rota();
+});
 ACT['rs-conectar-threads-token'] = (el) => comBotao(el, async () => { const i = $('#rs-token-threads'); await api('POST', '/api/social/conectar-threads-token', { token: i.value }); i.value = ''; location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota(); });
 // LinkedIn (Página da empresa): conecta pelo botão (precisa do app com a Community Management API aprovada) ou por token
 async function rsLinkedin(disp, contas, bloco) {
@@ -324,6 +382,11 @@ ACT['rs-telegram-conectar'] = (el) => comBotao(el, async () => {
   location.hash = `#/redes/contas?${new URLSearchParams({ conexao: 'ok' })}`; rota();
 });
 ACT['rs-conta-ativar'] = (el) => comBotao(el, async () => { await api('POST', `/api/social/contas/${el.dataset.id}/ativar`); rota(); });
+ACT['rs-conta-receber'] = (el) => {
+  const ligar = el.dataset.ativo === '1';
+  if (ligar && el.dataset.pessoal === '1' && !confirm('Esta conta é pessoal e não recebe posts sozinha. Incluir mesmo assim?')) return;
+  comBotao(el, async () => { await api('POST', `/api/social/contas/${el.dataset.id}/receber`, { ativo: ligar }); rota(); });
+};
 ACT['rs-conta-remover'] = (el) => { if (confirm('Remover esta conta? As publicações param de sair nela.')) comBotao(el, async () => { await api('DELETE', `/api/social/contas/${el.dataset.id}`); rota(); }); };
 
 // ---------- ajustes
