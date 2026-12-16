@@ -115,6 +115,7 @@ const MODULOS = {
   lgpd: ['/lgpd.js'],
   universidade: ['/universidade.js'],
   boasvindas: ['/boas-vindas.js'],
+  clientes: ['/clientes.js'],
   caixa: ['/caixa.js'],
   movimento: ['/movimento.js'],
 };
@@ -157,6 +158,7 @@ function modulosDaRota(p) {
   if (a === 'bairros') return ['bairros'];
   if (a === 'configuracoes') return ['chaves'];
   if (a === 'privacidade') return ['lgpd'];
+  if (a === 'clientes') return ['clientes'];
   if (a === 'caixa') return ['caixa'];
   if (a === 'universidade') return ['universidade'];
   if (!a || a === 'painel') return (veTudo() ? ['painel', 'radar'] : []).concat(['universidade']);
@@ -263,13 +265,13 @@ const MENU = [
   ['Formação', [['#/universidade', 'Universidade HOUSE']]],
     // Robôs e consultas saiu do menu junto com o Fisgar (06/11/2026). A rota #/robos continua
   // existindo e funcionando: isto aqui é só o item de menu. Para voltar, repor a entrada.
-  ['Sistema', [['#/privacidade', 'Privacidade e LGPD', 'lgpd'], ['#/configuracoes', 'Configurações']]],
+  ['Sistema', [['#/clientes', 'Clientes'], ['#/privacidade', 'Privacidade e LGPD', 'lgpd'], ['#/configuracoes', 'Configurações']]],
 ];
 // Modo embutido (/app.html?embutido=1#/rota): só o conteúdo da tela, para abrir dentro do
 // painel do Escritório ao vivo 3D (mural, TV da diretoria, placa do salão). Mesma sessão, mesmas telas.
 const EMBUTIDO = /[?&]embutido=1/.test(location.search);
 function entradasDoMenu() {
-  return MENU.map(([g, it]) => [g, it.filter((item) => (item[0] !== '#/caixa' || MARCA.caixa !== false) && (item[0] !== '#/chat' || MARCA.mensagens !== false))]).filter(([, it]) => it.length);
+  return MENU.map(([g, it]) => [g, it.filter((item) => (item[0] !== '#/caixa' || MARCA.caixa !== false) && (item[0] !== '#/chat' || MARCA.mensagens !== false) && (item[0] !== '#/clientes' || veTudo()))]).filter(([, it]) => it.length);
 }
 function shell() {
   const perfil = { adm: 'Administrativo', gestor: 'Gestor', corretor: 'Corretor' }[ME.perfil];
@@ -434,6 +436,8 @@ async function rota() {
     else if (p[0] === 'caixa' && MARCA.caixa === false) main.innerHTML = '<div class="empty">Página não encontrada.</div>';
     else if (p[0] === 'caixa') await telaCaixa(new URLSearchParams(qs || ''));
     else if (p[0] === 'bairros') await telaBairros(new URLSearchParams(qs || ''));
+    else if (p[0] === 'clientes' && p[1]) await telaCliente(+p[1]);
+    else if (p[0] === 'clientes') await telaClientes();
     else if (p[0] === 'configuracoes') await telaConfig(new URLSearchParams(qs || ''));
     else if (p[0] === 'privacidade' && typeof telaPrivacidade === 'function') await telaPrivacidade();
     else if (p[0] === 'universidade') await telaUniversidade(p[1] || '', p[2] || '');

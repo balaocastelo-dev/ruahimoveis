@@ -146,6 +146,7 @@ app.use('/api/publico/portal', require('./src/routes/portal').api);
 app.use('/api/publico/blog', require('./src/routes/blog').api);
 app.use('/api/publico/condominios', require('./src/condominios/publico').api);
 app.use('/api/publico/bairros', require('./src/routes/bairros').api);
+app.use('/api/publico/cliente', require('./src/routes/area-cliente').publico);
 app.use('/api/publico', publico);
 const ABERTAS = new Set(['/setup', '/login', '/logout', '/drive/callback']);
 app.use('/api', (req, res, next) => {
@@ -181,6 +182,7 @@ app.use('/api', require('./src/routes/caixa')); // imoveis retomados da Caixa (l
 // Escritório virtual: os 9 agentes robôs (#/whats), cada um com alma (.soul) e WhatsApp próprio.
 app.use('/api', require('./src/routes/escritorio'));
 app.use('/api', require('./src/routes/lgpd')); // aceite dos termos, pedidos de titulares, não contatar
+app.use('/api/clientes', require('./src/routes/area-cliente').adm);
 // Redes e publicações (#/redes): calendário, aprovação e contas do Instagram, Facebook e Google Meu Negócio.
 app.use('/api', require('./src/routes/social').api);
 app.use('/api', require('./src/routes/social-youtube').api); // YouTube Shorts dos imóveis (desligado por padrão)
@@ -209,6 +211,7 @@ const PUB = path.join(__dirname, 'public');
 app.use(require('./src/routes/blog'));
 // Portal do visitante (sem login): /imoveis, a página única de cada imóvel, fotos e favoritos.
 app.use(require('./src/routes/portal'));
+app.use(require('./src/routes/area-cliente').paginas);
 // Guias de bairro (sem login): /bairros e /bairros/<bairro>, com fotos reais e números ao vivo.
 app.use(require('./src/routes/bairros'));
 // Página pública de cada condomínio (/condominios/<slug>) e o 3D para o visitante.

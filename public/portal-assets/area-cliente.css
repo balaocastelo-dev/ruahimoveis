@@ -1,0 +1,23 @@
+/* Área do cliente, no visual do portal (as cores vêm do tema da imobiliária). */
+.ac{max-width:880px;margin:28px auto 48px}
+.ac-cab h1{margin:0 0 8px}
+.ac-kicker{margin:0 0 6px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--pedra);font-weight:600}
+.ac-cab p{margin:0 0 8px;color:var(--pedra)}
+.ac-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 28px}
+.ac-form .p-largo,.ac-form .p-botao{grid-column:1/-1}
+.ac-form .p-botao{justify-self:start}
+.ac-link{background:none;border:0;padding:0;color:var(--ouro-escuro);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.ac-abas{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.ac-abas button{font:inherit;background:transparent;border:1px solid var(--linha);border-radius:4px;padding:8px 12px;cursor:pointer;color:var(--grafite)}
+.ac-abas button[aria-pressed="true"]{background:var(--ouro);border-color:var(--ouro);color:#fff}
+.ac-lista{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ac-lista li{border:1px solid var(--linha);border-radius:6px;padding:14px 16px;background:var(--papel)}
+.ac-lista p{margin:6px 0 0;color:var(--pedra)}
+.ac-codigo,.ac-status,.ac-nota{display:inline-block;margin-left:8px;font-size:13px}
+.ac-status{font-weight:700;color:var(--grafite)}
+.ac-nota{color:var(--ouro-escuro)}
+.ac-linha span{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
+.ac-msg{margin:0 0 12px;padding:12px 14px;border-radius:4px;background:var(--salvia-claro)}
+.ac-msg.erro{background:color-mix(in srgb,#C24A4A 14%,var(--papel))}
+.ac-espera{color:var(--pedra)}
+@media (max-width:700px){.ac-form{grid-template-columns:1fr}}

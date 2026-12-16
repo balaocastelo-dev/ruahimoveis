@@ -578,7 +578,76 @@ CREATE INDEX IF NOT EXISTS ix_cap_ia_num_tel ON captacao_ia_numeros(telefone_nor
 CREATE INDEX IF NOT EXISTS ix_cap_ia_msg_num ON captacao_ia_mensagens(numero_id, id);
 CREATE INDEX IF NOT EXISTS ix_cap_ia_evt_num ON captacao_ia_eventos(numero_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_cap_ia_msg_wa ON captacao_ia_mensagens(wa_id) WHERE wa_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS ix_leads_pre ON leads(pre_atendimento);`);
+CREATE INDEX IF NOT EXISTS ix_leads_pre ON leads(pre_atendimento);
+CREATE TABLE IF NOT EXISTS clientes (
+  id INTEGER PRIMARY KEY,
+  nome TEXT NOT NULL,
+  email TEXT NOT NULL COLLATE NOCASE,
+  telefone TEXT,
+  papel TEXT NOT NULL CHECK (papel IN ('proprietario','locatario','comprador')),
+  senha_hash TEXT,
+  ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0, 1)),
+  convite_hash TEXT,
+  convite_expira TEXT,
+  pedido_senha_em TEXT,
+  criado_em TEXT NOT NULL,
+  atualizado_em TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_clientes_email ON clientes(lower(email));
+CREATE INDEX IF NOT EXISTS ix_clientes_convite ON clientes(convite_hash);
+CREATE TABLE IF NOT EXISTS cliente_sessoes (
+  id INTEGER PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+  expira_em INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_cliente_sessoes_cli ON cliente_sessoes(cliente_id);
+CREATE TABLE IF NOT EXISTS cliente_imoveis (
+  id INTEGER PRIMARY KEY,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+  imovel_id INTEGER NOT NULL REFERENCES imoveis(id) ON DELETE CASCADE,
+  origem TEXT NOT NULL DEFAULT 'vinculo' CHECK (origem IN ('vinculo','cadastro')),
+  criado_em TEXT NOT NULL,
+  UNIQUE (cliente_id, imovel_id));
+CREATE INDEX IF NOT EXISTS ix_cliente_imoveis_cli ON cliente_imoveis(cliente_id);
+CREATE TABLE IF NOT EXISTS cliente_contratos (
+  id INTEGER PRIMARY KEY,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+  imovel_id INTEGER REFERENCES imoveis(id) ON DELETE SET NULL,
+  tipo TEXT NOT NULL CHECK (tipo IN ('locacao','compra')),
+  status TEXT NOT NULL DEFAULT 'ativo' CHECK (status IN ('rascunho','ativo','encerrado')),
+  inicio TEXT, fim TEXT, valor REAL, descricao TEXT,
+  criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_cliente_contratos_cli ON cliente_contratos(cliente_id, status);
+CREATE TABLE IF NOT EXISTS cliente_documentos (
+  id INTEGER PRIMARY KEY,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+  imovel_id INTEGER REFERENCES imoveis(id) ON DELETE SET NULL,
+  contrato_id INTEGER REFERENCES cliente_contratos(id) ON DELETE SET NULL,
+  categoria TEXT NOT NULL, nome TEXT NOT NULL, mime TEXT, tamanho INTEGER,
+  storage_path TEXT NOT NULL,
+  enviado_por TEXT NOT NULL CHECK (enviado_por IN ('cliente','adm')),
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  criado_em TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_cliente_documentos_cli ON cliente_documentos(cliente_id);
+CREATE TABLE IF NOT EXISTS cliente_cobrancas (
+  id INTEGER PRIMARY KEY,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+  contrato_id INTEGER REFERENCES cliente_contratos(id) ON DELETE SET NULL,
+  documento_id INTEGER REFERENCES cliente_documentos(id) ON DELETE SET NULL,
+  tipo TEXT NOT NULL CHECK (tipo IN ('boleto','extrato')),
+  competencia TEXT, vencimento TEXT, valor REAL,
+  status TEXT NOT NULL DEFAULT 'aberto' CHECK (status IN ('aberto','pago','cancelado')),
+  linha_digitavel TEXT, link TEXT, observacao TEXT,
+  criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_cliente_cobrancas_cli ON cliente_cobrancas(cliente_id, status);
+CREATE TABLE IF NOT EXISTS cliente_chamados (
+  id INTEGER PRIMARY KEY,
+  cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+  contrato_id INTEGER REFERENCES cliente_contratos(id) ON DELETE SET NULL,
+  imovel_id INTEGER REFERENCES imoveis(id) ON DELETE SET NULL,
+  assunto TEXT NOT NULL, texto TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'aberto' CHECK (status IN ('aberto','em_andamento','resolvido')),
+  resposta TEXT, criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_cliente_chamados_cli ON cliente_chamados(cliente_id, status);`);
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS universidade_aulas (
