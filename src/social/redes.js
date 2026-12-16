@@ -18,7 +18,7 @@ const ESCOPO_META = ['pages_show_list', 'pages_read_engagement', 'pages_manage_p
 const ESCOPO_GOOGLE = 'https://www.googleapis.com/auth/business.manage';
 
 // ------------------------------------------------------------------ cifra dos tokens
-const segredo = () => crypto.createHash('sha256').update('herrera-redes:' + (process.env.DATABASE_URL || cfg.DATABASE_URL || cfg.SECRET_KEY)).digest();
+const segredo = () => crypto.createHash('sha256').update('herrera-redes:' + require('../cifra-origem')()).digest();
 function cifra(t) {
   if (!t) return null;
   const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', segredo(), iv);
