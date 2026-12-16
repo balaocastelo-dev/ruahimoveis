@@ -16,6 +16,10 @@ Todas as rotas exigem o token (`Authorization: Bearer …` ou `x-bridge-token`).
 | GET | `/qr` | O mesmo estado, com o QR code atual |
 | POST | `/logout` | Desconecta o aparelho e gera outro QR code |
 | POST | `/send` | `{ "telefone", "texto" }`. Só transmite com `CAPTACAO_IA_ENVIAR=1` |
+| GET | `/conversas` | Conversas registradas (nome, número, última mensagem, total). `?busca=` filtra |
+| GET | `/conversas/mensagens?jid=` | Mensagens de uma conversa |
+| POST | `/conversas/historico` | `{ "jid" }`: pede ao celular mensagens anteriores (não envia nada ao contato) |
+| POST | `/aviso` | `{ "texto" }`: avisa só os números de `WHATSAPP_AVISO_PARA` (o dono do sistema). Não depende de `CAPTACAO_IA_ENVIAR` e nunca alcança clientes |
 
 Não há segredo no código. O token fica no ambiente.
 
@@ -29,6 +33,8 @@ Crie `whatsapp-bridge/.env` a partir de `.env.example` (não commite esse arquiv
 - `WHATSAPP_BRIDGE_SESSAO` — pasta da sessão. Padrão `./sessao`. Não apague enquanto quiser o aparelho pareado.
 - `CAPTACAO_IA_WEBHOOK_URL` — `https://house.corretordofuturo.app/webhook/captacao-ia-whatsapp`
 - `CAPTACAO_IA_WEBHOOK_TOKEN` — o mesmo `CAPTACAO_IA_WEBHOOK_TOKEN` já usado no painel.
+- `WHATSAPP_BRIDGE_REGISTRAR` — `0` desliga o registro das conversas. Ligado, a ponte guarda em SQLite (`WHATSAPP_BRIDGE_CONVERSAS`, padrão ao lado da pasta da sessão) as mensagens individuais que chegam e saem e o histórico que o celular entregar. Grupos e status não entram; localização não guarda coordenadas.
+- `WHATSAPP_AVISO_PARA` — números (com DDI, separados por vírgula) que podem receber avisos do sistema por `POST /aviso`. Vazio: nenhum aviso sai.
 - `CAPTACAO_IA_ENVIAR` — deixe vazio até o QR code estar pareado e conferido. Só então coloque `1` aqui e na Vercel.
 
 Na Vercel (projeto imob-house), além do token:

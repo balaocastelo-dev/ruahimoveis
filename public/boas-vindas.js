@@ -38,7 +38,7 @@ function bvQr(w) {
   if (!w) return '';
   if (w.aviso) return `<div class="banner warn">${esc(w.aviso)}</div>`;
   if (w.estado === 'conectado') {
-    return `<div class="banner" style="background:var(--ok-bg)"><b>WhatsApp conectado</b>${w.numero ? ` · ${esc(tel(w.numero) || w.numero)}` : ''}</div>`;
+    return `<div class="banner" style="background:var(--ok-bg)"><b>WhatsApp conectado</b>${w.numero ? ` · ${esc(tel(w.numero) || w.numero)}` : ''}</div>` + '<p><a class="btn sm" href="#/whats/conversas?fila=todas" data-act="bv-ir">Ver as conversas do WhatsApp</a></p>';
   }
   const img = w.qr && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(w.qr)
     ? `<p><img class="bv-qr" src="${w.qr}" width="280" height="280" alt="QR code para conectar o WhatsApp da HOUSE"></p>`

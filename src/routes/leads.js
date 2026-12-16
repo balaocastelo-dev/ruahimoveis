@@ -220,6 +220,75 @@ r.get('/whats', (req, res) => {
     .map((c) => ({ ...c, tipo: 'lead', link_whatsapp: c.telefone ? `https://wa.me/${String(c.telefone).replace(/\D/g, '')}` : null }));
   res.json({ ...metaWhats(), fila: fila || 'todas', conversas });
 });
+// ---- Conversas do WhatsApp conectado (tabela). Só a gestão vê. Telefones ficam no painel, nunca em relatório.
+function normTel(t) {
+  let d = String(t || '').replace(/\D/g, '');
+  if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 10 && /[6-9]/.test(d[2])) d = d.slice(0, 2) + '9' + d.slice(2);
+  return d.length >= 10 ? d : '';
+}
+function statusPorTelefone() {
+  const mapa = new Map();
+  const pre = temColuna('leads', 'pre_atendimento');
+  const arq = temColuna('leads', 'arquivado_em');
+  const leads = all('SELECT l.id, l.nome, l.telefone, l.etapa, l.corretor_id, ' + (pre ? 'l.pre_atendimento' : 'NULL AS pre_atendimento') + ', ' + (arq ? 'l.arquivado_em' : 'NULL AS arquivado_em') + ', u.nome AS corretor'
+    + ' FROM leads l LEFT JOIN usuarios u ON u.id=l.corretor_id WHERE l.telefone IS NOT NULL ORDER BY l.id');
+  for (const l of leads) { const k = normTel(l.telefone); if (k) mapa.set(k, { lead: l }); }
+  try {
+    const caps = all('SELECT id, imovel_id, telefone_norm, status, ia_ativa FROM captacao_ia_numeros ORDER BY id');
+    for (const c of caps) { const k = normTel(c.telefone_norm); if (!k) continue; const v = mapa.get(k) || {}; v.captacao = c; mapa.set(k, v); }
+  } catch { /* captação não aplicada */ }
+  return mapa;
+}
+function rotuloStatus(v) {
+  if (!v) return { tipo: 'sem', rotulo: 'Fora do CRM' };
+  if (v.lead) {
+    const l = v.lead;
+    if (l.arquivado_em) return { tipo: 'arquivado', rotulo: 'Lead arquivado', lead_id: l.id, corretor: l.corretor || null };
+    if (l.pre_atendimento === 'ia') return { tipo: 'pre', rotulo: 'Pré-atendimento da IA', lead_id: l.id, corretor: l.corretor || null };
+    if (l.pre_atendimento === 'pronto') return { tipo: 'pronto', rotulo: 'Pronto para a roleta', lead_id: l.id, corretor: l.corretor || null };
+    if (l.corretor_id) return { tipo: 'corretor', rotulo: (l.pre_atendimento === 'entregue' ? 'Passado para a roleta' : 'Com corretor') + (l.etapa ? ' · ' + l.etapa : ''), lead_id: l.id, corretor: l.corretor || null };
+    return { tipo: 'roleta', rotulo: l.pre_atendimento === 'entregue' ? 'Na roleta, sem corretor' : 'Lead sem corretor', lead_id: l.id, corretor: null };
+  }
+  if (v.captacao) return { tipo: 'captacao', rotulo: 'Captação de proprietário' + (v.captacao.status ? ' · ' + v.captacao.status : ''), captacao_id: v.captacao.id, imovel_id: v.captacao.imovel_id };
+  return { tipo: 'sem', rotulo: 'Fora do CRM' };
+}
+const ponteWa = () => require('../services/whatsapp-ponte');
+function soGestao(req) { if (!A.veTudo(req.usuario)) falha(403, 'Só a gestão vê todas as conversas do WhatsApp.'); }
+const JID_OK = /^[0-9]+@(s\.whatsapp\.net|lid)$/;
+r.get('/whats-conversas', async (req, res) => {
+  soGestao(req);
+  if (!ponteWa().configurada()) return res.json({ ponte: false, total: 0, conversas: [], aviso: 'A ponte do WhatsApp não está configurada (WHATSAPP_BRIDGE_URL).' });
+  let d;
+  try { d = await ponteWa().conversas({ limite: int(req.query.limite) || 300, busca: txt(req.query.busca) || '' }); }
+  catch (e) { return res.json({ ponte: true, total: 0, conversas: [], aviso: e.message }); }
+  const mapa = statusPorTelefone();
+  const conversas = (d.conversas || []).map((c) => ({
+    jid: c.jid, nome: c.nome || null, telefone: c.telefone || null, lid: !!c.lid,
+    ultima_texto: c.ultima_texto ? String(c.ultima_texto).slice(0, 140) : '', ultima_em: c.ultima_em || null, ultima_direcao: c.ultima_direcao || null,
+    total: c.total || 0, status: rotuloStatus(c.telefone ? mapa.get(normTel(c.telefone)) : null),
+  }));
+  res.json({ ponte: true, total: d.total || conversas.length, conversas });
+});
+r.get('/whats-conversas/mensagens', async (req, res) => {
+  soGestao(req);
+  const jid = String(req.query.jid || '').slice(0, 80);
+  if (!JID_OK.test(jid)) falha(400, 'Conversa inválida.');
+  let d;
+  try { d = await ponteWa().mensagens(jid, int(req.query.limite) || 300); } catch (e) { falha(e.status === 400 ? 400 : 502, e.message); }
+  const c = d.conversa || {};
+  const st = rotuloStatus(c.telefone ? statusPorTelefone().get(normTel(c.telefone)) : null);
+  res.json({ conversa: { jid, nome: c.nome || null, telefone: c.telefone || null, total: c.total || 0, status: st }, mensagens: (d.mensagens || []).map((m) => ({ wa_id: m.wa_id, direcao: m.direcao, texto: m.texto, tipo: m.tipo, em: m.em, origem: m.origem })) });
+});
+r.post('/whats-conversas/historico', async (req, res) => {
+  soGestao(req);
+  const jid = String((req.body && req.body.jid) || '').slice(0, 80);
+  if (!JID_OK.test(jid)) falha(400, 'Conversa inválida.');
+  let d;
+  try { d = await ponteWa().historico(jid); } catch (e) { falha(/não está conectado|Ainda não há/.test(e.message) ? 409 : 502, e.message); }
+  res.json(d);
+});
+
 r.get('/whats/:leadId', (req, res) => {
   const l = leadPermitido(req.usuario, req.params.leadId);
   res.json({ lead: l, mensagens: all('SELECT * FROM mensagens WHERE lead_id=? ORDER BY id', l.id) });
