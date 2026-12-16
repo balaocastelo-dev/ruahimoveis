@@ -25,6 +25,7 @@ Crie `whatsapp-bridge/.env` a partir de `.env.example` (não commite esse arquiv
 
 - `WHATSAPP_BRIDGE_TOKEN` — 16 caracteres ou mais. O mesmo valor na Vercel, na variável `WHATSAPP_BRIDGE_TOKEN`.
 - `PORT` — padrão `8787`.
+- `HOST` — padrão `0.0.0.0` (todas as interfaces). Use `127.0.0.1` quando o painel roda na mesma máquina: aí `WHATSAPP_BRIDGE_URL=http://127.0.0.1:8787` e a ponte não fica aberta na rede.
 - `WHATSAPP_BRIDGE_SESSAO` — pasta da sessão. Padrão `./sessao`. Não apague enquanto quiser o aparelho pareado.
 - `CAPTACAO_IA_WEBHOOK_URL` — `https://house.corretordofuturo.app/webhook/captacao-ia-whatsapp`
 - `CAPTACAO_IA_WEBHOOK_TOKEN` — o mesmo `CAPTACAO_IA_WEBHOOK_TOKEN` já usado no painel.
@@ -70,7 +71,7 @@ O `.env` da pasta já é lido pelo processo. Não coloque o token na linha de co
 4. Copie `.env.example` para `.env` e preencha.
 5. `node server.js`
 
-Para subir com o Windows, o Agendador de Tarefas serve: tarefa "Ao iniciar", ação `node.exe` com argumento `server.js` e "Iniciar em" apontando para esta pasta. Deixe "Executar estando o usuário conectado ou não".
+Para subir com o Windows como serviço que reinicia sozinho, o NSSM serve: `nssm install house-whatsapp-ponte node.exe server.js`, com `AppDirectory` nesta pasta e `WHATSAPP_BRIDGE_SESSAO` fora da pasta do código (assim uma atualização não apaga o pareamento). Outra opção é o Agendador de Tarefas: tarefa "Ao iniciar", ação `node.exe` com argumento `server.js` e "Iniciar em" apontando para esta pasta. Deixe "Executar estando o usuário conectado ou não".
 
 ## Docker
 
