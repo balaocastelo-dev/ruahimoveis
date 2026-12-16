@@ -43,7 +43,7 @@ function lerCookie(req, nome) {
   }
   return null;
 }
-const SEGURO = process.env.VERCEL ? '; Secure' : ''; // no link online (https) o cookie só trafega cifrado
+const SEGURO = (process.env.VERCEL || /^(1|sim|true)$/i.test(String(process.env.COOKIE_SEGURO || '').trim())) ? '; Secure' : ''; // no link online (https) o cookie só trafega cifrado
 function setCookie(res, token) {
   res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSAO_HORAS * 3600}${SEGURO}`);
 }
