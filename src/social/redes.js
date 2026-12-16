@@ -12,6 +12,7 @@
 const crypto = require('crypto');
 const cfg = require('../config');
 const { one, all, run } = require('../db');
+const segmentos = require('./segmentos');
 
 const GRAPH = () => `https://graph.facebook.com/${process.env.META_GRAPH_VERSION || 'v24.0'}`;
 const DIALOGO = () => `https://www.facebook.com/${process.env.META_GRAPH_VERSION || 'v24.0'}/dialog/oauth`;
@@ -46,13 +47,16 @@ function disponivel() {
 function contas({ todas = false } = {}) {
   return all(`SELECT id, rede, conta_id, nome, usuario, expira_em, ativo, ultimo_erro, conectado_em, dados FROM social_contas ${todas ? '' : 'WHERE ativo=1'} ORDER BY rede, id`).map((c) => {
     let d = {}; try { d = JSON.parse(c.dados || '{}') || {}; } catch { d = {}; }
-    return { id: c.id, rede: c.rede, conta_id: c.conta_id, nome: c.nome, usuario: c.usuario, expira_em: c.expira_em, ativo: c.ativo, ultimo_erro: c.ultimo_erro, conectado_em: c.conectado_em, pessoal: !!(d.pessoal || contaPessoal(c)), portfolio: d.portfolio || null };
+    const seg = segmentos.lerDados(c);
+    return { id: c.id, rede: c.rede, conta_id: c.conta_id, nome: c.nome, usuario: c.usuario, expira_em: c.expira_em, ativo: c.ativo, ultimo_erro: c.ultimo_erro, conectado_em: c.conectado_em, pessoal: !!(d.pessoal || contaPessoal(c)), fora: contaFora(c), portfolio: d.portfolio || null, segmento: seg.segmento, principal: seg.principal };
   });
 }
 const contaAtiva = (rede) => one('SELECT * FROM social_contas WHERE rede=? AND ativo=1 ORDER BY id DESC LIMIT 1', rede) || null;
 const contasAtivas = (rede) => all('SELECT * FROM social_contas WHERE rede=? AND ativo=1 ORDER BY id', rede);
-/** Facebook e Instagram publicam em todas as contas marcadas. As outras redes continuam com uma conta só. */
+/** Facebook e Instagram podem ter várias contas. As outras redes continuam com uma conta só. */
 const varias = (rede) => rede === 'facebook' || rede === 'instagram';
+/** Alguma conta marcada já tem segmento: o calendário deixa de ir para todo mundo. */
+const temSegmento = () => ['facebook', 'instagram'].some((rede) => contasAtivas(rede).some((c) => segmentos.segmentoDeConta(c)));
 
 function origem() { return String(cfg.PUBLIC_URL || cfg.BASE_URL || '').replace(/\/+$/, ''); }
 const retorno = (rede) => `${origem()}/redes/retorno/${rede}`; // fora de /api: a volta do Facebook/Google é uma navegação comum
@@ -95,6 +99,7 @@ function salvarConta(c, usuarioId, opcoes = {}) {
 function ativar(id) {
   const c = one('SELECT * FROM social_contas WHERE id=?', id);
   if (!c) return null;
+  if (varias(c.rede) && (contaPessoal(c) || contaFora(c))) { const e = new Error(contaPessoal(c) ? 'Conta pessoal não recebe posts.' : 'A.RamosGrupo/L7 fica fora até haver uma decisão.'); e.status = 400; throw e; }
   if (!varias(c.rede)) run('UPDATE social_contas SET ativo=0 WHERE rede=? AND id<>?', c.rede, id);
   run('UPDATE social_contas SET ativo=1 WHERE id=?', id);
   return one('SELECT * FROM social_contas WHERE id=?', id);
@@ -103,6 +108,7 @@ function ativar(id) {
 function receber(id, ativo) {
   const c = one('SELECT * FROM social_contas WHERE id=?', id);
   if (!c) return null;
+  if (ativo && varias(c.rede) && (contaPessoal(c) || contaFora(c))) { const e = new Error(contaPessoal(c) ? 'Conta pessoal não recebe posts.' : 'A.RamosGrupo/L7 fica fora até haver uma decisão.'); e.status = 400; throw e; }
   if (ativo && !varias(c.rede)) return ativar(id);
   run('UPDATE social_contas SET ativo=? WHERE id=?', ativo ? 1 : 0, id);
   return one('SELECT * FROM social_contas WHERE id=?', id);
@@ -123,6 +129,39 @@ function contaPessoal({ nome, usuario } = {}) {
   if (/rafael\.lorenzo|gabriel\.lorenzo/.test(u)) return true;
   if (/rafael\s+lorenzo|gabriel\s+lorenzo|lorenzo\s+garcia/.test(n)) return true;
   return false;
+}
+/** A.RamosGrupo/L7 fica de fora até a gestão decidir o segmento. */
+function contaFora(c) {
+  const n = semAcento(c && c.nome);
+  const u = semAcento(String((c && c.usuario) || '').replace(/^@/, ''));
+  return /a\.?\s*ramos|aramos/.test(n) || /a\.?\s*ramos|aramos/.test(u);
+}
+/**
+ * Define o segmento da conta. Escolher um segmento marca a conta para receber só esse segmento.
+ * A pessoal e a A.Ramos não entram. Limpar o segmento não desliga quem já recebia posts.
+ */
+function definirSegmento(id, segmento, principal) {
+  const c = one('SELECT * FROM social_contas WHERE id=?', id);
+  if (!c) return null;
+  if (!varias(c.rede)) { const e = new Error('Segmento é só de Página do Facebook e de Instagram.'); e.status = 400; throw e; }
+  segmento = segmento || null;
+  if (segmento && !segmentos.SEGMENTOS.some((s) => s.id === segmento)) { const e = new Error('Segmento desconhecido.'); e.status = 400; throw e; }
+  if (segmento && contaPessoal(c)) { const e = new Error('Conta pessoal não entra nos segmentos. Rafael Lorenzo Garcia e @rafael.lorenzo_ não recebem posts.'); e.status = 400; throw e; }
+  if (segmento && contaFora(c)) { const e = new Error('A.RamosGrupo/L7 fica fora até haver uma decisão.'); e.status = 400; throw e; }
+  let d = {};
+  try { d = JSON.parse(c.dados || '{}') || {}; } catch { d = {}; }
+  const outras = segmento ? all('SELECT id, dados FROM social_contas WHERE rede=? AND id<>? AND ativo=1', c.rede, c.id).filter((o) => { try { return JSON.parse(o.dados || '{}').segmento === segmento; } catch { return false; } }) : [];
+  d.segmento = segmento;
+  d.principal = segmento ? (outras.length ? !!principal : true) : false;
+  if (d.principal) {
+    for (const o of outras) {
+      let od = {};
+      try { od = JSON.parse(o.dados || '{}') || {}; } catch { od = {}; }
+      if (od.principal) { od.principal = false; run('UPDATE social_contas SET dados=? WHERE id=?', JSON.stringify(od), o.id); }
+    }
+  }
+  run('UPDATE social_contas SET dados=?, ativo=? WHERE id=?', JSON.stringify(d), segmento ? 1 : c.ativo, c.id);
+  return one('SELECT * FROM social_contas WHERE id=?', id);
 }
 /** Limite de chamadas da Meta (app ou conta). `app` trava as próximas contas desta rodada. */
 function erroDeLimite(e) {
@@ -214,7 +253,14 @@ async function retornoMeta(code, usuarioId) {
   const longo = await pedir(`${GRAPH()}/oauth/access_token?${form({ grant_type: 'fb_exchange_token', client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET, fb_exchange_token: curto.access_token })}`);
   return await gravarListaMeta(await listarPaginasMeta(longo.access_token), usuarioId);
 }
-/** Grava as Páginas (e o Instagram ligado a cada uma). Conta nova da empresa recebe posts; pessoal não. Quem já existia mantém a marca. */
+function dadosMantendoSegmento(rede, contaId, extra) {
+  const ja = one('SELECT dados FROM social_contas WHERE rede=? AND conta_id=?', rede, String(contaId));
+  let ant = {};
+  try { ant = JSON.parse((ja && ja.dados) || '{}') || {}; } catch { ant = {}; }
+  const segmento = segmentos.SEGMENTOS.some((s) => s.id === ant.segmento) ? ant.segmento : null;
+  return { ...extra, ...(segmento ? { segmento, principal: !!ant.principal } : {}) };
+}
+/** Grava as Páginas e o Instagram de cada uma. Conta nova nasce desmarcada e sem segmento. Quem já existia mantém a marca e o segmento. */
 function salvarPaginas(paginas, usuarioId) {
   const comToken = (paginas || []).filter((p) => p && p.id != null && p.access_token);
   if (!comToken.length) throw new Error('Nenhuma Página do Facebook apareceu. Confira se você é administrador da Página e se marcou a Página na hora de conectar.');
@@ -222,14 +268,14 @@ function salvarPaginas(paginas, usuarioId) {
   for (const p of comToken) {
     const pessoalFb = contaPessoal({ nome: p.name });
     if (pessoalFb) pessoais++;
-    salvarConta({ rede: 'facebook', conta_id: String(p.id), nome: p.name, token: p.access_token, dados: { portfolio: p.portfolio || null, pessoal: pessoalFb }, ativo: !pessoalFb }, usuarioId, { manterAtivo: true });
+    salvarConta({ rede: 'facebook', conta_id: String(p.id), nome: p.name, token: p.access_token, dados: dadosMantendoSegmento('facebook', p.id, { portfolio: p.portfolio || null, pessoal: pessoalFb }), ativo: false }, usuarioId, { manterAtivo: !pessoalFb && !contaFora({ nome: p.name }) });
     const ig = p.instagram_business_account;
     if (!ig || ig.id == null) continue;
     instagram++;
     const usuario = ig.username ? `@${String(ig.username).replace(/^@/, '')}` : null;
     const pessoalIg = contaPessoal({ nome: ig.name || ig.username, usuario });
     if (pessoalIg) pessoais++;
-    salvarConta({ rede: 'instagram', conta_id: String(ig.id), nome: ig.name || ig.username, usuario, token: p.access_token, dados: { pagina: String(p.id), portfolio: p.portfolio || null, pessoal: pessoalIg }, ativo: !pessoalIg }, usuarioId, { manterAtivo: true });
+    salvarConta({ rede: 'instagram', conta_id: String(ig.id), nome: ig.name || ig.username, usuario, token: p.access_token, dados: dadosMantendoSegmento('instagram', ig.id, { pagina: String(p.id), portfolio: p.portfolio || null, pessoal: pessoalIg }), ativo: false }, usuarioId, { manterAtivo: !pessoalIg && !contaFora({ nome: ig.name || ig.username, usuario }) });
   }
   return { paginas: comToken.length, instagram, pessoais };
 }
@@ -337,8 +383,8 @@ async function publicarGoogle(conta, { imagem, resumo, link }) {
 const telegram = require('./redes/telegram');
 
 module.exports = {
-  disponivel, contas, contaAtiva, contasAtivas, varias, ativar, receber, salvarConta, cifra, decifra, confereEstado,
-  linkMeta, retornoMeta, conectarComToken, publicarInstagram, publicarFacebook, contaPessoal, erroDeLimite, listarPaginasMeta,
+  disponivel, contas, contaAtiva, contasAtivas, varias, temSegmento, ativar, receber, definirSegmento, salvarConta, cifra, decifra, confereEstado, contaPessoal, contaFora,
+  linkMeta, retornoMeta, conectarComToken, publicarInstagram, publicarFacebook, erroDeLimite, listarPaginasMeta,
   linkGoogle, retornoGoogle, publicarGoogle, retorno, estado,
   publicarThreads: (...a) => require('./redes/threads').publicar(...a), textoThreads: (...a) => require('./redes/threads').texto(...a), // Threads: src/social/redes/threads.js
   testarTelegram: telegram.testar, conectarTelegram: telegram.conectar, publicarTelegram: telegram.publicar,

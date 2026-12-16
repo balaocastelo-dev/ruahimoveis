@@ -11,6 +11,7 @@ const planos = require('./planos');
 const gerar = require('./gerar');
 const C = require('./conteudo');
 const R = require('./redes');
+const segmentos = require('./segmentos');
 const LI = require('./redes/linkedin');
 
 // um post por rodada: a função da Vercel é cortada aos 60 s e cada post gasta ~30 s (Instagram + Facebook + Telegram + Threads)
@@ -71,12 +72,15 @@ function agrupar(alvos) {
   for (const [rede, conta] of alvos) { if (!m.has(rede)) m.set(rede, []); m.get(rede).push(conta); }
   return m;
 }
-/** Contas que este post deve alcançar agora (as marcadas, e uma só nas redes que não são Meta). */
-function contasAlvo(post) {
+/** Contas que este post deve alcançar agora. Meta com segmento: só a conta principal daquele segmento. */
+function contasAlvo(post, v) {
   const aj = planos.ajustes();
+  const segmento = segmentos.segmentoDe(post, v);
+  const divide = R.temSegmento();
   const lista = [];
   for (const rede of redesDe(post).filter((r) => aj.redes[r] !== false)) {
-    const contas = R.varias(rede) ? R.contasAtivas(rede) : [R.contaAtiva(rede)].filter(Boolean);
+    let contas = R.varias(rede) ? R.contasAtivas(rede) : [R.contaAtiva(rede)].filter(Boolean);
+    if (R.varias(rede)) contas = segmentos.escolherContas(contas, segmento, divide);
     for (const c of contas) lista.push([rede, c]);
   }
   return lista;
@@ -112,9 +116,11 @@ function migrarLegado(res, alvos) {
 }
 const encerrada = (est) => !!(est && (est.ok || (est.tentativas || 0) >= TENTATIVAS));
 const adiada = (est, agora = new Date()) => !!(est && !est.ok && est.adiar_ate && tempo.instante(est.adiar_ate).getTime() > agora.getTime());
-function aindaFalta(p, agora = new Date()) {
+async function aindaFalta(p, agora = new Date()) {
   const res = resultadoDe(p);
-  const alvos = contasAlvo(p);
+  let v = null;
+  try { v = await C.vivo(p); } catch { v = null; }
+  const alvos = contasAlvo(p, v);
   const porRede = agrupar(alvos);
   return alvos.some(([rede, conta]) => { const est = lerEstado(res, rede, conta, porRede.get(rede)); return !encerrada(est) && !adiada(est, agora); });
 }
@@ -176,7 +182,7 @@ async function publicar(post, { forcar = false } = {}) {
     const imagensQuadrado = Array.from({ length: n }, (_, i) => arteUrl(post, i, 'quadrado')); // LinkedIn: 1:1, nada cortado na grade
     const L = legendas(post, legenda, tags, v);
     const res = resultadoDe(post);
-    const alvos = R.disponivel().demonstracao ? [] : contasAlvo(post);
+    const alvos = R.disponivel().demonstracao ? [] : contasAlvo(post, v);
     // calendário editorial: sem conta ainda, o post espera como agendado (nada vira "pronto para postar" por falta de conexão);
     // quem passar de 24 h parado vai para "pronto para postar" no começo do ciclo.
     if (!alvos.length && post.origem === 'calendario' && !R.disponivel().demonstracao) return voltar('agendado', { motivo: 'Aguardando a conexão do Facebook e do Instagram.' });
@@ -275,7 +281,7 @@ async function ciclo({ forcarPlano = false, agora = tempo.local() } = {}) {
   if (ultimo && tempo.instante(agora) - tempo.instante(ultimo) < INTERVALO_MIN * 60e3) { setConfig('social_ciclo_em', agora); return { ...saida, aguardando: 'ritmo' }; }
   for (const p of devidos) {
     if (saida.publicados.length >= MAX_POR_CICLO) break;
-    if (p.status !== 'agendado' && !aindaFalta(p)) continue; // conta já publicada, esgotada ou no limite não segura a fila
+    if (p.status !== 'agendado' && !(await aindaFalta(p))) continue; // conta já publicada, esgotada ou no limite não segura a fila
     setConfig('social_publicou_em', agora);
     const r = await publicar(p);
     saida.publicados.push({ id: p.id, status: r && r.status });

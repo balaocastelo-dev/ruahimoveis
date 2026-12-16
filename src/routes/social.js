@@ -255,7 +255,7 @@ const LIN = require('./social-linkedin');
 LIN.api(api);
 const PIN = require('../social/redes/pinterest'); // Pinterest: src/social/redes/pinterest.js
 PIN.rotasApi(api, { gestor, audit, falha });
-api.get('/social/contas', (req, res) => res.json({ contas: R.contas({ todas: true }), disponivel: R.disponivel(), retorno: { meta: R.retorno('meta'), google: R.retorno('google'), pinterest: R.retorno('pinterest') } }));
+api.get('/social/contas', (req, res) => res.json({ contas: R.contas({ todas: true }), segmentos: require('../social/segmentos').SEGMENTOS, disponivel: R.disponivel(), retorno: { meta: R.retorno('meta'), google: R.retorno('google'), pinterest: R.retorno('pinterest') } }));
 require('../social/redes/threads').montarApi({ api, gestor }); // Threads (src/social/redes/threads.js)
 api.get('/social/conectar/:rede', gestor, (req, res) => {
   const d = R.disponivel();
@@ -290,6 +290,13 @@ api.post('/social/contas/:id/ativar', gestor, (req, res) => { const c = R.ativar
 api.post('/social/contas/:id/receber', gestor, (req, res) => {
   const c = R.receber(Number(req.params.id), !!((req.body || {}).ativo)) || falha(404, 'Conta não encontrada.');
   audit(req.usuario.id, 'social_conta_receber', `${c.rede} ${c.nome} ${c.ativo ? 'recebe' : 'não recebe'}`);
+  res.json({ ok: true, id: c.id, rede: c.rede, ativo: c.ativo });
+});
+api.post('/social/contas/:id/segmento', gestor, (req, res) => {
+  const b = req.body || {};
+  let c;
+  try { c = R.definirSegmento(Number(req.params.id), b.segmento || null, !!b.principal) || falha(404, 'Conta não encontrada.'); } catch (e) { falha(e.status || 400, e.message); }
+  audit(req.usuario.id, 'social_conta_segmento', `${c.rede} ${c.nome} ${b.segmento || 'sem segmento'}${b.principal ? ' principal' : ''}`);
   res.json({ ok: true, id: c.id, rede: c.rede, ativo: c.ativo });
 });
 api.delete('/social/contas/:id', gestor, (req, res) => {

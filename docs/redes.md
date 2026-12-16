@@ -43,7 +43,7 @@ Endereço público assinado: `/social/arte/<id>/<n>.jpg?f=feed|google&v=<versão
 - O ciclo planeja os próximos 35 dias (no máximo 1 vez por hora) e publica o que chegou a hora (até 3 por rodada).
 - Sem conta conectada: o post fica **pronto para postar** (baixar artes, copiar legenda, "Já postei à mão").
 - Falha numa conta: "saiu em parte" e tenta de novo só nela (até 3 vezes, a cada 15 min). As outras contas do mesmo post seguem. Limite de chamadas da Meta adia aquela conta e não consome as 3 tentativas. Mais de 24 h atrasado não sai sozinho.
-- Facebook e Instagram: o post sai em **todas** as Páginas e Instagrams marcados em Contas. O resultado, o link e as tentativas ficam por conta (`resultado.facebook.contas` / `resultado.instagram.contas`). Conta que já recebeu não recebe de novo. Arte do Instagram em `f=feed` (4:5, margem da grade) e do Facebook em `f=facebook`.
+- Facebook e Instagram: cada conta pode ter um segmento. Cada imóvel sai em uma conta só, nesta ordem: acima de R$ 2 milhões (Select), Paulínia, casa, terreno/área/chácara, e o resto na conta principal. Dicas e bairros vão para o segmento de conteúdo. Bastidores vão para o segmento de bastidores. Enquanto nenhuma conta tiver segmento, as marcadas continuam recebendo os posts. O resultado, o link e as tentativas ficam por conta. Arte do Instagram em `f=feed` e do Facebook em `f=facebook`.
 - Imóvel vendido/retirado: o post sai do calendário e o horário volta para o rodízio.
 
 ### Contas (`src/social/redes.js`)
@@ -53,7 +53,7 @@ Endereço público assinado: `/social/arte/<id>/<n>.jpg?f=feed|google&v=<versão
   Permissões: pages_show_list, pages_read_engagement, pages_manage_posts, business_management, instagram_basic, instagram_content_publish
   (exigem a revisão do app e a verificação da empresa na Meta). O Instagram precisa ser conta profissional ligada à Página.
   A conexão lista `/me/accounts` (papel direto na Página) e, com `business_management` aceito no token, `owned_pages` e `client_pages` de cada portfólio (`/me/businesses`), mais o Instagram do portfólio. Página sem token de acesso ou Instagram sem Página ligada aparecem no aviso e não publicam.
-  Várias Páginas e vários Instagrams podem receber o mesmo post. Em Contas, "Receber posts" / "Parar de receber" marca cada um. Conta nova da empresa nasce marcada; Rafael Lorenzo Garcia e @rafael.lorenzo_ (e Gabriel Lorenzo) nascem desmarcados e não são ligados sozinhos de novo. Conta que já estava marcada continua marcada, sem reconectar. Nas outras redes segue uma conta por vez.
+  Várias Páginas e Instagrams podem estar conectados. Conta nova nasce desmarcada e sem segmento. Em Contas, escolha o segmento e marque a principal se houver mais de uma. Rafael Lorenzo Garcia, @rafael.lorenzo_ e A.RamosGrupo/L7 não entram. Conta que já estava marcada continua marcada, sem reconectar. Nas outras redes segue uma conta por vez.
 - **Google Meu Negócio**: o mesmo projeto do Google do Drive (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`), escopo business.manage
   (o Google precisa liberar o acesso às APIs do Business Profile). Retorno: `https://<imobiliária>/redes/retorno/google`.
 - **Threads** (`src/social/redes/threads.js`): caso de uso Threads do mesmo app da Meta. Variáveis `THREADS_APP_ID` e `THREADS_APP_SECRET`

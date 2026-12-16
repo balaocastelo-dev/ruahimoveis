@@ -43,7 +43,7 @@ global.fetch = async (url, op = {}) => {
   if (pathName.endsWith('/me/accounts')) {
     if (modo === 'vazio' || modo === 'perfil' || modo === 'pagina') return json({ data: [] });
     if (parsed.searchParams.get('after') === 'p2') {
-      return json({ data: [{ id: '333', name: 'Alea Casa Patio', access_token: 'tk-333', instagram_business_account: { id: '3003', username: 'aleacasapatio', name: 'Alea' } }] });
+      return json({ data: [{ id: '333', name: 'Página Casas', access_token: 'tk-333', instagram_business_account: { id: '3003', username: 'house.casas', name: 'Casas' } }] });
     }
     return json({
       data: [
@@ -61,8 +61,8 @@ global.fetch = async (url, op = {}) => {
   if (pathName.endsWith('/owned_pages')) {
     if (pathName.includes('/bm2/')) return json({ data: [{ id: '111', name: 'HOUSE Gestão Imobiliária', access_token: 'tk-111', instagram_business_account: { id: '1001', username: 'house.gestaoimobiliaria' } }] });
     return json({ data: [
-      { id: '444', name: 'Casa Pátio', access_token: 'tk-444', instagram_business_account: { id: '4004', username: 'casa.patio', name: 'Casa Pátio' } },
-      { id: '555', name: 'L7- Vila Vittorino' },
+      { id: '444', name: 'Página Terrenos', access_token: 'tk-444', instagram_business_account: { id: '4004', username: 'house.terrenos', name: 'Terrenos' } },
+      { id: '555', name: 'Página Paulínia' },
       { id: '888', name: 'Sem Acesso' },
     ] });
   }
@@ -70,7 +70,7 @@ global.fetch = async (url, op = {}) => {
     return json({ data: [{ id: '666', name: 'L7 Select imóveis', access_token: 'tk-666', portfolio: 'BM - House' }] });
   }
   if (pathName.endsWith('/owned_instagram_accounts')) {
-    return json({ data: [{ id: '4004', username: 'casa.patio' }, { id: '7777', username: 'gabriel.lorenzo', name: 'Gabriel Lorenzo' }] });
+    return json({ data: [{ id: '4004', username: 'house.terrenos' }, { id: '7777', username: 'gabriel.lorenzo', name: 'Gabriel Lorenzo' }] });
   }
   if (pathName.endsWith('/instagram_accounts')) return erro('(#10) permissão insuficiente', 10);
   if (pathName.endsWith('/me')) {
@@ -78,7 +78,7 @@ global.fetch = async (url, op = {}) => {
     if (modo === 'pagina') return json({ id: '321', name: 'Página Token', category: 'Real Estate', instagram_business_account: { id: '654', username: 'house.pagina' } });
     return erro('não é página', 100);
   }
-  if (id === '555') return json({ id: '555', name: 'L7- Vila Vittorino', access_token: 'tk-555', instagram_business_account: { id: '5005', username: 'l7.vittorino' } });
+  if (id === '555') return json({ id: '555', name: 'Página Paulínia', access_token: 'tk-555', instagram_business_account: { id: '5005', username: 'house.paulinia' } });
   if (id === '666') return json({ id: '666', instagram_business_account: { id: '6006', username: 'l7.select', name: 'L7 Select' } });
   if (id === '888') return erro('(#200) Requires pages_manage_posts permission', 200);
   if (pathName.endsWith('/media') && id === '1001' && modo === 'limite-ig') return erro('Application request limit reached', 4, 429);
@@ -115,11 +115,11 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     assert.equal(R.contaPessoal({ usuario: '@rafael.lorenzo_' }), true);
     assert.equal(R.contaPessoal({ nome: 'Gabriel Lorenzo' }), true);
     assert.equal(R.contaPessoal({ nome: 'HOUSE Gestão Imobiliária', usuario: '@house.gestaoimobiliaria' }), false);
-    assert.equal(R.contaPessoal({ nome: 'L7- Vila Vittorino' }), false);
+    assert.equal(R.contaPessoal({ nome: 'Página Paulínia' }), false);
     console.log('ok · pessoal do Rafael/Gabriel fica de fora; a arte 4:5 cabe na área segura');
 
     const tela = fs.readFileSync(path.join(__dirname, '../public/social.js'), 'utf8');
-    assert.ok(tela.includes('Receber posts') && tela.includes('Parar de receber') && tela.includes('rafael.lorenzo_'));
+    assert.ok(tela.includes('Receber posts') && tela.includes('Parar de receber') && tela.includes('rafael.lorenzo_') && tela.includes('rs-segmento') && tela.includes('Principal deste segmento'));
     console.log('ok · a tela de contas marca e desmarca quem recebe posts');
 
     const r0 = await R.conectarComToken('EAAB-token-de-teste-bem-comprido-123456789', null);
@@ -130,7 +130,7 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     assert.ok(r0.avisos.some((a) => /gabriel\.lorenzo|sem Página/.test(a)));
     assert.ok(r0.avisos.some((a) => /instagram_accounts|permissão/.test(a)));
     assert.ok(!JSON.stringify(r0).includes('tk-') && !JSON.stringify(all('SELECT token FROM social_contas')).includes('tk-111'), 'token não volta e fica cifrado');
-    for (const [rede, id, on] of [['facebook', '111', 1], ['facebook', '333', 1], ['facebook', '444', 1], ['facebook', '555', 1], ['facebook', '666', 1], ['facebook', '222', 0], ['instagram', '1001', 1], ['instagram', '3003', 1], ['instagram', '4004', 1], ['instagram', '5005', 1], ['instagram', '6006', 1], ['instagram', '2002', 0]]) {
+    for (const [rede, id, on] of [['facebook', '111', 0], ['facebook', '333', 0], ['facebook', '444', 0], ['facebook', '555', 0], ['facebook', '666', 0], ['facebook', '222', 0], ['instagram', '1001', 0], ['instagram', '3003', 0], ['instagram', '4004', 0], ['instagram', '5005', 0], ['instagram', '6006', 0], ['instagram', '2002', 0]]) {
       const c = ativo(rede, id);
       assert.ok(c, `${rede} ${id} não foi gravado`);
       assert.equal(c.ativo, on, `${rede} ${id} ativo=${c.ativo}, esperado ${on}`);
@@ -140,16 +140,18 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     assert.equal(one('SELECT count(*) n FROM social_contas WHERE rede=? AND conta_id=?', 'facebook', '111').n, 1, 'página repetida no portfólio não duplica');
     const casa = one('SELECT dados FROM social_contas WHERE conta_id=?', '444');
     assert.ok(JSON.parse(casa.dados).portfolio === 'BM - House');
-    console.log('ok · traz Páginas e Instagrams do perfil e dos portfólios; pessoal nasce desmarcado');
+    console.log('ok · traz Páginas e Instagrams do perfil e dos portfólios; conta nova nasce desmarcada');
 
-    run('UPDATE social_contas SET ativo=0 WHERE rede=? AND conta_id=?', 'facebook', '111');
+    R.definirSegmento(one('SELECT id FROM social_contas WHERE conta_id=?', '444').id, 'terrenos', true);
     run('UPDATE social_contas SET ativo=1 WHERE rede=? AND conta_id=?', 'instagram', '2002');
     await R.conectarComToken('EAAB-token-de-teste-bem-comprido-123456789', null);
-    assert.equal(ativo('facebook', '111').ativo, 0, 'reconectar não religa quem a gestão desmarcou');
-    assert.equal(ativo('instagram', '2002').ativo, 1, 'reconectar não desliga o que a gestão marcou, nem o pessoal');
+    assert.equal(ativo('facebook', '111').ativo, 0, 'reconectar não liga conta nova nem quem estava desmarcada');
+    assert.equal(ativo('instagram', '2002').ativo, 0, 'reconectar desliga de novo a conta pessoal');
     assert.equal(ativo('facebook', '222').ativo, 0, 'pessoal continua desmarcado');
-    assert.equal(ativo('facebook', '444').ativo, 1, 'as que já recebiam posts continuam');
-    console.log('ok · reconectar preserva a marca de cada conta');
+    assert.equal(ativo('facebook', '444').ativo, 1, 'a conta que já recebia posts continua');
+    assert.equal(JSON.parse(one('SELECT dados FROM social_contas WHERE conta_id=?', '444').dados).segmento, 'terrenos');
+    R.definirSegmento(one('SELECT id FROM social_contas WHERE conta_id=?', '444').id, null, false);
+    console.log('ok · reconectar preserva a marca e o segmento');
 
     modo = 'sem-portfolio';
     const antes = one('SELECT count(*) n FROM social_contas').n;
@@ -163,7 +165,7 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     assert.equal(one('SELECT id FROM social_contas WHERE conta_id=?', '999'), undefined);
     modo = 'pagina';
     const rPag = await R.conectarComToken('EAAB-token-da-pagina-bem-comprido-123456', null);
-    assert.equal(rPag.paginas, 1); assert.equal(ativo('facebook', '321').ativo, 1); assert.equal(ativo('instagram', '654').ativo, 1);
+    assert.equal(rPag.paginas, 1); assert.equal(ativo('facebook', '321').ativo, 0); assert.equal(ativo('instagram', '654').ativo, 0);
     modo = 'portfolios';
     console.log('ok · token de perfil pessoal não publica; token de Página grava a Página');
 
@@ -173,6 +175,7 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     assert.equal(ativo('google', 'g1').ativo, 0); assert.equal(ativo('google', 'g2').ativo, 1);
     const fb1 = one('SELECT id FROM social_contas WHERE conta_id=?', '444').id;
     const fb2 = one('SELECT id FROM social_contas WHERE conta_id=?', '333').id;
+    run('UPDATE social_contas SET ativo=1 WHERE id=?', fb2);
     R.ativar(fb1);
     assert.equal(ativo('facebook', '333').ativo, 1, 'ligar uma Página não desliga as outras');
     R.receber(fb2, false);
@@ -210,7 +213,7 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     console.log('ok · publica em cada conta marcada, isola a falha e não duplica');
 
     run('UPDATE social_posts SET status=?, resultado=? WHERE id=?', 'parcial', JSON.stringify({
-      facebook: { ok: true, id: 'old', url: 'https://www.facebook.com/old', em: tempo.local(), conta: 'Alea Casa Patio' },
+      facebook: { ok: true, id: 'old', url: 'https://www.facebook.com/old', em: tempo.local(), conta: 'Página Casas' },
     }), post.id);
     run('UPDATE social_contas SET ativo=0 WHERE rede=?', 'instagram');
     run('UPDATE social_contas SET ativo=0 WHERE rede=? AND conta_id IN (?,?)', 'facebook', '111', '444');
@@ -241,7 +244,7 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     pub = await P.publicar(post);
     assert.ok(det(pub, 'facebook', '111').adiar_ate);
     assert.ok(!det(pub, 'facebook', '333'), 'estoura o limite do app: as próximas contas ficam para a rodada seguinte, sem erro');
-    assert.equal(P.aindaFalta(pub), true);
+    assert.equal(await P.aindaFalta(pub), true);
     console.log('ok · limite do app adia o resto da rodada sem marcar erro');
 
     process.env.META_LIMITE_DIA = '1';
@@ -256,7 +259,7 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     assert.ok(!bateu('555', 'photos'), 'conta que já bateu o limite do dia não é chamada');
     assert.ok(/24 h/.test(det(pub, 'facebook', '555').erro));
     assert.ok(det(pub, 'facebook', '666').ok);
-    assert.equal(P.aindaFalta(pub), false, 'conta adiada pelo limite diário não segura a fila');
+    assert.equal(await P.aindaFalta(pub), false, 'conta adiada pelo limite diário não segura a fila');
     delete process.env.META_LIMITE_DIA;
     run('UPDATE social_contas SET ativo=0 WHERE rede=? AND conta_id IN (?,?)', 'facebook', '555', '666');
     run('UPDATE social_contas SET ativo=1 WHERE rede=? AND conta_id IN (?,?,?)', 'facebook', '111', '333', '444');
@@ -290,6 +293,68 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     assert.equal(one('SELECT status FROM social_posts WHERE id=?', segue.id).status, 'publicado');
     console.log('ok · conta no limite não impede o próximo post');
 
+    const S = require('../src/social/segmentos');
+    const vivo = (im) => ({ x: { imovel: { finalidade: 'venda', tipo: 'Apartamento', valor: 900000, bairro: 'Cambuí', cidade: 'Campinas', ...im } } });
+    assert.equal(S.segmentoDe({ tipo: 'blog' }, null), 'dicas');
+    assert.equal(S.segmentoDe({ tipo: 'bairro' }, null), 'dicas');
+    assert.equal(S.segmentoDe({ tipo: 'dica' }, null), 'dicas');
+    assert.equal(S.segmentoDe({ tipo: 'novidades' }, null), 'principal');
+    assert.equal(S.segmentoDe({ tipo: 'revista' }, null), 'principal');
+    assert.equal(S.segmentoDe({ tipo: 'bastidores' }, null), 'bastidores');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({})), 'principal');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ valor: 2000000 })), 'principal', 'R$ 2 milhões ainda não é acima');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ valor: 2000001 })), 'select');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ tipo: 'Casa', valor: 3500000, cidade: 'Paulínia' })), 'select', 'alto padrão vem antes da cidade');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ tipo: 'Casa', valor: 800000, cidade: 'Paulínia' })), 'paulinia');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ tipo: 'Terreno', valor: 800000, cidade: 'Paulínia' })), 'paulinia');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ tipo: 'Casa em condomínio', valor: 1500000, cidade: 'Campinas' })), 'casas');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ tipo: 'Terreno', valor: 900000 })), 'terrenos');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ tipo: 'Chácara', valor: 2000000 })), 'terrenos');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ tipo: 'Área', valor: 500000 })), 'terrenos');
+    assert.equal(S.segmentoDe({ tipo: 'signature' }, vivo({ valor: 5000000 })), 'select');
+    assert.equal(S.segmentoDe({ tipo: 'imovel' }, vivo({ tipo: 'Casa', finalidade: 'locacao', valor: 0 })), 'casas');
+    const dupla = [
+      { id: 1, dados: JSON.stringify({ segmento: 'casas', principal: true }) },
+      { id: 2, dados: JSON.stringify({ segmento: 'casas', principal: false }) },
+      { id: 3, dados: '{}' },
+    ];
+    assert.deepEqual(S.escolherContas(dupla, 'casas', true).map((c) => c.id), [1]);
+    assert.deepEqual(S.escolherContas(dupla, 'dicas', true).map((c) => c.id), [3], 'segmento sem conta volta para quem não tem segmento');
+    assert.equal(S.escolherContas(dupla, 'casas', false).length, 3, 'sem nenhum segmento, todas as marcadas recebem');
+    console.log('ok · a conta do imóvel segue preço, Paulínia, casa, terreno e o resto');
+
+    run('UPDATE social_contas SET ativo=0 WHERE rede IN (?,?)', 'facebook', 'instagram');
+    run('UPDATE social_contas SET ativo=1 WHERE rede=? AND conta_id=?', 'facebook', '111');
+    const id444 = one('SELECT id FROM social_contas WHERE conta_id=?', '444').id;
+    const id333 = one('SELECT id FROM social_contas WHERE conta_id=?', '333').id;
+    const id666 = one('SELECT id FROM social_contas WHERE conta_id=?', '666').id;
+    R.definirSegmento(id444, 'terrenos', true);
+    R.definirSegmento(id666, 'dicas', true);
+    const idsDe = (tipo, v) => P.contasAlvo({ tipo, redes: '["facebook"]' }, v).map(([, c]) => c.conta_id);
+    assert.deepEqual(idsDe('dica', null), ['666']);
+    assert.deepEqual(idsDe('imovel', vivo({ valor: 2500000 })), ['111'], 'Select sem conta cai na HOUSE, que não tem segmento');
+    R.definirSegmento(one('SELECT id FROM social_contas WHERE conta_id=?', '555').id, 'select', true);
+    assert.deepEqual(idsDe('imovel', vivo({ valor: 2500000 })), ['555']);
+    assert.deepEqual(idsDe('imovel', vivo({ tipo: 'Casa', valor: 3500000 })), ['555'], 'casa acima de R$ 2 milhões não sai na conta de casas');
+    R.definirSegmento(one('SELECT id FROM social_contas WHERE conta_id=?', '555').id, 'paulinia', true);
+    assert.deepEqual(idsDe('imovel', vivo({ tipo: 'Casa', cidade: 'Paulínia', valor: 900000 })), ['555']);
+    R.definirSegmento(id333, 'casas', true);
+    assert.deepEqual(idsDe('imovel', vivo({ tipo: 'Casa', valor: 900000, cidade: 'Campinas' })), ['333']);
+    const id321 = one('SELECT id FROM social_contas WHERE conta_id=?', '321').id;
+    R.definirSegmento(id321, 'casas', false);
+    assert.deepEqual(idsDe('imovel', vivo({ tipo: 'Casa em condomínio', valor: 1800000 })), ['333'], 'a outra conta do mesmo segmento não repete o imóvel');
+    assert.deepEqual(idsDe('imovel', vivo({ tipo: 'Terreno', valor: 400000 })), ['444']);
+    assert.throws(() => R.definirSegmento(one('SELECT id FROM social_contas WHERE conta_id=?', '222').id, 'principal', true), /pessoal/);
+    R.salvarConta({ rede: 'facebook', conta_id: 'ramos', nome: 'A.RamosGrupo', token: 'tk-ramos-teste', ativo: 0 }, null);
+    assert.throws(() => R.definirSegmento(one('SELECT id FROM social_contas WHERE conta_id=?', 'ramos').id, 'dicas', true), /decisão/);
+    modo = 'portfolios';
+    run('UPDATE social_contas SET ativo=0 WHERE rede=? AND conta_id<>?', 'facebook', '666');
+    chamadas.length = 0;
+    pub = await P.publicar(postDica(['facebook']));
+    assert.equal(pub.status, 'publicado', pub.motivo);
+    assert.ok(bateu('666', 'photos') && !bateu('111', 'photos') && !bateu('444', 'photos') && !bateu('333', 'photos'), 'a dica sai só na conta de conteúdo');
+    console.log('ok · cada post sai só na conta principal do segmento');
+
     const app = require('../server');
     const srv = app.listen(0);
     const base = `http://127.0.0.1:${srv.address().port}`;
@@ -306,7 +371,12 @@ const det = (post, rede, id) => { const r = JSON.parse(post.resultado); return r
     const off = await req('POST', `/api/social/contas/${idPessoal}/receber`, { ativo: false });
     assert.equal(off.s, 200); assert.equal(off.j.ativo, 0);
     const on = await req('POST', `/api/social/contas/${idPessoal}/receber`, { ativo: true });
-    assert.equal(on.s, 200); assert.equal(on.j.ativo, 1);
+    assert.equal(on.s, 400);
+    const segPessoal = await req('POST', `/api/social/contas/${idPessoal}/segmento`, { segmento: 'principal', principal: true });
+    assert.equal(segPessoal.s, 400);
+    const idConteudo = one('SELECT id FROM social_contas WHERE conta_id=?', '666').id;
+    const seg = await req('POST', `/api/social/contas/${idConteudo}/segmento`, { segmento: 'dicas', principal: true });
+    assert.equal(seg.s, 200); assert.equal(seg.j.ativo, 1);
     const lista = await req('GET', '/api/social/contas');
     const pessoal = lista.j.contas.find((c) => c.conta_id === '222');
     assert.equal(pessoal.pessoal, true);

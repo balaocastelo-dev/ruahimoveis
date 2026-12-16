@@ -276,16 +276,23 @@ async function rsContas(qs) {
   const acaoConta = (r, x) => {
     const remover = veTudo() ? ` <button class="btn sm danger" data-act="rs-conta-remover" data-id="${x.id}">Remover</button>` : '';
     if (!multi(r)) return `${x.ativo ? '<span class="pill ok">em uso</span>' : veTudo() ? `<button class="btn sm" data-act="rs-conta-ativar" data-id="${x.id}">Usar esta</button>` : ''}${remover}`;
-    const botao = veTudo()
+    const botao = (x.pessoal || x.fora) ? '' : veTudo()
       ? `<button class="btn sm" data-act="rs-conta-receber" data-id="${x.id}" data-ativo="${x.ativo ? '0' : '1'}" data-pessoal="${x.pessoal ? '1' : '0'}">${x.ativo ? 'Parar de receber' : 'Receber posts'}</button>`
       : (x.ativo ? '<span class="pill ok">recebe posts</span>' : '<span class="pill">não recebe</span>');
     return `${x.pessoal ? '<span class="pill">pessoal</span> ' : ''}${botao}${remover}`;
+  };
+  const segmentoConta = (r, x) => {
+    if (!multi(r)) return '';
+    if (x.pessoal) return '<div class="muted small">Pessoal: não recebe posts.</div>';
+    if (x.fora) return '<div class="muted small">Fora até a gestão decidir o segmento.</div>';
+    if (!veTudo()) return x.segmento ? `<div class="muted small">${esc(((c.segmentos || []).find((s) => s.id === x.segmento) || {}).nome || x.segmento)}${x.principal ? ' · principal' : ''}</div>` : '';
+    return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><select class="rs-segmento" data-id="${x.id}" aria-label="Segmento de ${esc(x.nome || 'conta')}"><option value="">Sem segmento</option>${(c.segmentos || []).map((s) => `<option value="${esc(s.id)}" ${x.segmento === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select><label class="chk"><input type="checkbox" class="rs-principal" data-id="${x.id}" ${x.principal ? 'checked' : ''} ${x.segmento ? '' : 'disabled'}> Principal deste segmento</label></div>`;
   };
   const bloco = (r, desc) => {
     const n = por(r).filter((x) => x.ativo).length;
     return `<div class="card rs-conta"><div class="row"><span class="rs-r rs-r-${r} grande">${r[0].toUpperCase()}</span><h2 style="margin:0">${RS_REDE[r]}</h2><span class="sp"></span>${n ? `<span class="pill ok">${multi(r) ? `${n} recebendo posts` : 'conectado'}</span>` : '<span class="pill">não conectado</span>'}</div>
     <p class="muted small">${desc}</p>
-    ${por(r).length ? `<div class="list">${por(r).map((x) => `<div class="item"><div style="flex:1;min-width:0"><div class="t">${esc(x.nome || x.conta_id)} ${x.usuario ? `<span class="muted">${esc(x.usuario)}</span>` : ''}</div>${x.portfolio ? `<div class="muted small">${esc(x.portfolio)}</div>` : ''}<div class="muted small">conectado ${dataBR(x.conectado_em)}${x.ultimo_erro ? ` · <span class="bad-t">último erro: ${esc(x.ultimo_erro)}</span>` : ''}</div></div>
+    ${por(r).length ? `<div class="list">${por(r).map((x) => `<div class="item"><div style="flex:1;min-width:0"><div class="t">${esc(x.nome || x.conta_id)} ${x.usuario ? `<span class="muted">${esc(x.usuario)}</span>` : ''}</div>${x.portfolio ? `<div class="muted small">${esc(x.portfolio)}</div>` : ''}<div class="muted small">conectado ${dataBR(x.conectado_em)}${x.ultimo_erro ? ` · <span class="bad-t">último erro: ${esc(x.ultimo_erro)}</span>` : ''}</div>${segmentoConta(r, x)}</div>
       ${acaoConta(r, x)}</div>`).join('')}</div>` : ''}</div>`;
   };
   const conexaoOk = msg === 'ok' || /^Conectado\b/.test(msg || '');
@@ -303,8 +310,8 @@ async function rsContas(qs) {
   ${!disp.meta && !disp.demonstracao ? '<div class="banner warn">A conexão com Facebook e Instagram está sendo liberada pela Meta para a plataforma. Até lá, os posts ficam prontos para postar à mão.</div>' : ''}
   ${!disp.google && !disp.demonstracao ? '<div class="banner warn">A conexão com o Google Meu Negócio está sendo liberada pelo Google para a plataforma.</div>' : ''}
   ${veTudo() && !disp.demonstracao ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Conectar o Threads com token</h2><p class="muted small" style="margin:0 0 8px">${disp.threads ? 'Alternativa ao botão "Conectar o Threads":' : 'Enquanto o botão não está liberado:'} cole o token do Threads gerado no app da Meta (conta de Testador do Threads). O token fica cifrado, nunca é mostrado de novo e é renovado sozinho. Ao conectar, o Threads entra nas publicações automáticas e os posts que já saíram ganham uma cópia, um por dia.</p><div class="row" style="gap:8px;flex-wrap:wrap"><input id="rs-token-threads" type="password" autocomplete="off" placeholder="Token do Threads" style="flex:1;min-width:240px"><button class="btn pri" data-act="rs-conectar-threads-token">Conectar</button></div></div>` : ''}
-  <div class="grid g3">${bloco('instagram', 'Cada conta profissional ligada a uma Página. Marque as que recebem os posts. O perfil pessoal (@rafael.lorenzo_) nasce desmarcado e não entra sozinho.')}
-  ${bloco('facebook', 'Cada Página da HOUSE, inclusive as dos portfólios empresariais. Marque as que recebem os posts. A página pessoal Rafael Lorenzo Garcia nasce desmarcada.')}
+  <div class="grid g3">${bloco('instagram', 'Cada Instagram nasce desmarcado. Escolha o segmento: o post sai só na conta principal daquele segmento. @rafael.lorenzo_ não entra. Sem segmento, a conta marcada continua recebendo o que nenhuma outra assumiu.')}
+  ${bloco('facebook', 'Cada Página nasce desmarcada, inclusive as dos portfólios. Escolha o segmento para ela publicar só a sua parte. Rafael Lorenzo Garcia não entra. A página da HOUSE que já publica continua, até você definir os segmentos.')}
   ${bloco('google', 'O perfil da imobiliária no Google (Meu Negócio). Sai a capa em formato do Google com o botão "Saiba mais".')}
   ${bloco('threads', 'O perfil da imobiliária no Threads (@house.gestaoimobiliaria). Sai a foto (ou o carrossel) com um texto curto e o link do imóvel.')}
   ${bloco('telegram', 'Canal público da imobiliária. Sai o álbum de fotos com a legenda e o link para a página do imóvel.')}</div>
@@ -315,6 +322,19 @@ async function rsContas(qs) {
   <div id="rs-youtube"></div>
   <div class="card" style="margin-top:16px"><h2>Link da bio do Instagram</h2><p class="muted small" style="margin:0 0 8px">No Instagram o link da legenda não abre. Coloque este endereço na bio: ele mostra as últimas publicações e cada uma leva à página certa, sem sair do site.</p>
     <div class="row"><span class="mono">${esc(location.origin)}/links</span><button class="btn sm" data-act="copiar" data-txt="${esc(location.origin)}/links">Copiar</button><a class="btn sm" href="/links" target="_blank" rel="noopener">Abrir</a></div></div>`;
+  document.querySelectorAll('select.rs-segmento').forEach((el) => el.addEventListener('change', async () => {
+    const principal = el.parentElement.querySelector('input.rs-principal');
+    el.disabled = true;
+    try { await api('POST', `/api/social/contas/${el.dataset.id}/segmento`, { segmento: el.value || null, principal: !!(principal && principal.checked && el.value) }); rota(); }
+    catch (e) { toast(e.message, true); el.disabled = false; }
+  }));
+  document.querySelectorAll('input.rs-principal').forEach((el) => el.addEventListener('change', async () => {
+    const sel = el.closest('.row').querySelector('select.rs-segmento');
+    if (!sel || !sel.value) { el.checked = false; return; }
+    el.disabled = true;
+    try { await api('POST', `/api/social/contas/${el.dataset.id}/segmento`, { segmento: sel.value, principal: el.checked }); rota(); }
+    catch (e) { toast(e.message, true); el.disabled = false; el.checked = !el.checked; }
+  }));
   if (typeof rsYoutube === 'function') rsYoutube(disp).catch(() => {}); // YouTube Shorts (social-youtube.js)
 }
 ACT['rs-conectar'] = (el) => comBotao(el, async () => { const r = await api('GET', `/api/social/conectar/${el.dataset.rede}`); location.href = r.url; });
