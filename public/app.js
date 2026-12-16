@@ -960,10 +960,11 @@ async function telaRoleta() {
     return;
   }
   const online = (d.corretores || []).filter((c) => c.online);
+  const podeOnline = ME.perfil === 'corretor' || ME.perfil === 'adm';
   $('#main').innerHTML = `<h1>Roleta de leads</h1>
-  <p class="lead">A fila é por ordem e só entra quem está <b>logado na roleta</b>. Se o corretor não registrar o primeiro contato em <b>5 minutos</b>, o lead passa para o próximo. O número oficial é <b>(19) 98375-1535</b>.</p>
+  <p class="lead">A fila geral é só de <b>corretores</b> logados na roleta. O administrativo pode ser incluído numa fila de campanha (Alto Padrão, por exemplo) e marca online aqui para receber esses leads. Se ninguém da campanha estiver online, o lead <b>espera nessa fila</b> até alguém dela entrar — não cai na fila geral. Sem o primeiro contato em <b>5 minutos</b>, passa para o próximo online da mesma fila. O número oficial é <b>(19) 98375-1535</b>.</p>
   <div class="row" style="gap:8px;margin-bottom:12px;flex-wrap:wrap">
-    ${ME.perfil === 'corretor' ? `<button type="button" class="btn ${d.eu && d.eu.online ? 'danger' : 'pri'}" data-act="roleta-toggle" data-on="${d.eu && d.eu.online ? '0' : '1'}">${d.eu && d.eu.online ? 'Sair da roleta' : 'Entrar na roleta'}</button>` : ''}
+    ${podeOnline ? `<button type="button" class="btn ${d.eu && d.eu.online ? 'danger' : 'pri'}" data-act="roleta-toggle" data-on="${d.eu && d.eu.online ? '0' : '1'}">${d.eu && d.eu.online ? (ME.perfil === 'adm' ? 'Ficar offline na campanha' : 'Sair da roleta') : (ME.perfil === 'adm' ? 'Ficar online na campanha' : 'Entrar na roleta')}</button>` : ''}
     <a class="btn" href="#/leads?lembretes=1">Lembretes de 3 dias${d.lembretes ? ` (${d.lembretes})` : ''}</a>
     ${veTudo() ? `<a class="btn" href="#/leads?arquivados=1">Arquivados${d.arquivados ? ` (${d.arquivados})` : ''}</a>` : ''}
     <a class="btn" href="#/whats/conversas">Atendimento WhatsApp</a>
@@ -971,22 +972,22 @@ async function telaRoleta() {
   ${d.sem_corretor ? `<div class="banner warn">${d.sem_corretor} lead(s) na fila sem corretor logado.</div>` : ''}
   <div class="grid g2">
     <div class="card"><h3>Quem está na roleta</h3>
-      <p class="muted small">Online agora: <b>${online.length}</b>. ${d.eu && d.eu.online ? 'Você está logado nesta fila.' : 'Você não está recebendo lead da roleta.'}</p>
+      <p class="muted small">Online agora: <b>${online.length}</b>. ${ME.perfil === 'adm' ? (d.eu && d.eu.online ? 'Você está online nas filas de campanha em que foi incluído. A fila geral não recebe administrativo.' : 'Você está offline. A fila geral continua só com corretores.') : (d.eu && d.eu.online ? 'Você está logado nesta fila.' : 'Você não está recebendo lead da roleta.')}</p>
       <div class="list">${(d.corretores || []).map((c, i, arr) => `<div class="item"><span class="mono">${c.ordem == null ? '—' : c.ordem + 1}</span><div style="flex:1"><b>${esc(c.nome)}</b></div>${c.online ? '<span class="pill ok">online</span>' : '<span class="pill">offline</span>'}
         ${veTudo() ? `<button type="button" class="btn sm" data-act="roleta-ordem" data-dir="-1" data-id="${c.id}" ${i === 0 ? 'disabled' : ''}>Subir</button><button type="button" class="btn sm" data-act="roleta-ordem" data-dir="1" data-id="${c.id}" ${i === arr.length - 1 ? 'disabled' : ''}>Descer</button>${c.online ? `<button type="button" class="btn sm danger" data-act="roleta-deslogar" data-id="${c.id}">Deslogar</button>` : ''}` : ''}</div>`).join('') || '<div class="empty">Nenhum corretor ativo.</div>'}</div></div>
     <div class="card"><h3>Filas por campanha</h3>
       <p class="muted small">O administrativo escolhe quem participa e em qual ordem. A mensagem do cliente cai na fila cuja palavra combinar (Minha Casa Minha Vida, Médio Padrão, Alto Padrão ou outra).</p>
       ${(d.campanhas || []).map((c) => `<div style="margin-top:12px"><b>${esc(c.nome)}</b> ${c.padrao ? '<span class="pill info">padrão</span>' : (c.ativa ? '' : '<span class="pill bad">inativa</span>')}
         <div class="muted small">${esc(c.palavras || (c.padrao ? 'quando nenhuma campanha combina' : 'sem palavras-chave'))}</div>
-        <div class="list">${(c.corretores || []).length ? (c.corretores || []).map((x, n, arr) => `<div class="item"><span class="mono">${n + 1}</span><span style="flex:1">${esc(x.nome)}</span>${veTudo() ? `<button type="button" class="btn sm" data-act="roleta-fila" data-camp="${c.id}" data-dir="-1" data-id="${x.id}" ${n === 0 ? 'disabled' : ''}>Subir</button><button type="button" class="btn sm" data-act="roleta-fila" data-camp="${c.id}" data-dir="1" data-id="${x.id}" ${n === arr.length - 1 ? 'disabled' : ''}>Descer</button>` : ''}</div>`).join('') : '<div class="muted small">Nesta fila, vale quem estiver online na ordem geral.</div>'}</div>
+        <div class="list">${(c.corretores || []).length ? (c.corretores || []).map((x, n, arr) => `<div class="item"><span class="mono">${n + 1}</span><span style="flex:1">${esc(x.nome)}${x.perfil === 'adm' ? ' <span class="pill info">adm</span>' : ''}</span>${x.online ? '<span class="pill ok">online</span>' : '<span class="pill">offline</span>'}${veTudo() ? `<button type="button" class="btn sm" data-act="roleta-fila" data-camp="${c.id}" data-dir="-1" data-id="${x.id}" ${n === 0 ? 'disabled' : ''}>Subir</button><button type="button" class="btn sm" data-act="roleta-fila" data-camp="${c.id}" data-dir="1" data-id="${x.id}" ${n === arr.length - 1 ? 'disabled' : ''}>Descer</button>` : ''}</div>`).join('') : '<div class="muted small">Ninguém nesta campanha. O lead espera aqui até alguém desta fila entrar na roleta. Ele não cai na fila geral.</div>'}</div>
         ${veTudo() && !c.padrao ? `<button type="button" class="btn sm" data-act="roleta-campanha" data-id="${c.id}">Editar fila</button>` : ''}</div>`).join('')}
       ${veTudo() ? `<form data-form="roleta-campanha-nova" class="grid" style="gap:8px;margin-top:14px"><h4 style="margin:0">Nova campanha</h4><input class="inp" name="nome" placeholder="Nome da campanha" required><input class="inp" name="palavras" placeholder="Palavras-chave, separadas por vírgula"><button class="btn" type="submit">Cadastrar</button></form>` : ''}</div>
   </div>`;
   window._roletaDados = d;
 }
 ACT['roleta-toggle'] = (el) => comBotao(el, async () => {
-  if (el.dataset.on === '1') { await api('POST', '/api/roleta/entrar'); try { localStorage.setItem('hh-roleta', '1'); } catch {} toast('Você entrou na roleta.'); }
-  else { await api('POST', '/api/roleta/sair'); try { localStorage.removeItem('hh-roleta'); } catch {} toast('Você saiu da roleta.'); }
+  if (el.dataset.on === '1') { await api('POST', '/api/roleta/entrar'); try { localStorage.setItem('hh-roleta', '1'); } catch {} toast(ME.perfil === 'adm' ? 'Você ficou online nas filas de campanha.' : 'Você entrou na roleta.'); }
+  else { await api('POST', '/api/roleta/sair'); try { localStorage.removeItem('hh-roleta'); } catch {} toast(ME.perfil === 'adm' ? 'Você ficou offline nas filas de campanha.' : 'Você saiu da roleta.'); }
   rota();
 });
 ACT['roleta-deslogar'] = (el) => comBotao(el, async () => { await api('POST', `/api/roleta/corretores/${el.dataset.id}/deslogar`); toast('Corretor deslogado da roleta.'); rota(); });
@@ -1001,8 +1002,10 @@ ACT['roleta-campanha'] = (el) => {
   const c = (window._roletaDados.campanhas || []).find((x) => x.id === +el.dataset.id);
   if (!c) return;
   const escolhidos = new Set((c.corretores || []).map((x) => x.id));
-  const lista = (window._roletaDados.corretores || []).map((u) => `<label class="chk"><input type="checkbox" name="c${u.id}" ${escolhidos.has(u.id) ? 'checked' : ''}> ${esc(u.nome)}</label>`).join('');
-  modal(`<h2>Fila: ${esc(c.nome)}</h2><form data-form="roleta-campanha" data-id="${c.id}" class="grid" style="gap:8px"><label class="f">Nome<input name="nome" value="${esc(c.nome)}" required></label><label class="f">Palavras-chave<input name="palavras" value="${esc(c.palavras || '')}"></label><label class="chk"><input type="checkbox" name="ativa" ${c.ativa ? 'checked' : ''}> Fila ativa</label><div class="small">Marque quem participa. A ordem é a da roleta geral, entre os marcados.</div>${lista}<div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Salvar</button></div></form>`);
+  const chk = (u, extra) => `<label class="chk"><input type="checkbox" name="c${u.id}" ${escolhidos.has(u.id) ? 'checked' : ''}> ${esc(u.nome)}${extra ? ' <span class="muted">(' + extra + ')</span>' : ''}</label>`;
+  const corretores = (window._roletaDados.corretores || []).map((u) => chk(u)).join('');
+  const adms = (window._roletaDados.adms || []).map((u) => chk(u, 'administrativo')).join('');
+  modal(`<h2>Fila: ${esc(c.nome)}</h2><form data-form="roleta-campanha" data-id="${c.id}" class="grid" style="gap:8px"><label class="f">Nome<input name="nome" value="${esc(c.nome)}" required></label><label class="f">Palavras-chave<input name="palavras" value="${esc(c.palavras || '')}"></label><label class="chk"><input type="checkbox" name="ativa" ${c.ativa ? 'checked' : ''}> Fila ativa</label><div class="small">Corretores seguem a ordem da fila geral. O administrativo marcado aqui só recebe lead desta campanha e precisa ficar online na roleta. A fila geral não inclui administrativo.</div><div class="small"><b>Corretores</b></div>${corretores || '<div class="muted small">Nenhum corretor ativo.</div>'}<div class="small"><b>Administrativo</b></div>${adms || '<div class="muted small">Nenhum administrativo ativo.</div>'}<div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Salvar</button></div></form>`);
 };
 ACT['roleta-fila'] = (el) => comBotao(el, async () => {
   const c = (window._roletaDados.campanhas || []).find((x) => x.id === +el.dataset.camp);
@@ -1017,7 +1020,8 @@ FORM['roleta-campanha-nova'] = async (f) => { await api('POST', '/api/roleta/cam
 FORM['roleta-campanha'] = async (f) => {
   const d = formJSON(f);
   const c0 = (window._roletaDados.campanhas || []).find((x) => x.id === +f.dataset.id);
-  const marcados = (window._roletaDados.corretores || []).filter((u) => d['c' + u.id]).map((u) => u.id);
+  const pool = [...(window._roletaDados.corretores || []), ...(window._roletaDados.adms || [])];
+  const marcados = pool.filter((u) => d['c' + u.id]).map((u) => u.id);
   const antes = ((c0 && c0.corretores) || []).map((x) => x.id).filter((id) => marcados.includes(id));
   const corretores = [...antes, ...marcados.filter((id) => !antes.includes(id))];
   await api('PUT', `/api/roleta/campanhas/${f.dataset.id}`, { nome: d.nome, palavras: d.palavras, ativa: !!d.ativa, corretores });

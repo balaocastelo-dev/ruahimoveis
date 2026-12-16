@@ -33,7 +33,7 @@ CREATE OR REPLACE FUNCTION pg_temp.chave(s text) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$
   SELECT btrim(regexp_replace(upper(translate(coalesce(s, ''),
     'áàâãäåéèêëíìîïóòôõöúùûüýÿçñÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÝŸÇÑ',
-    'aaaaaaeeeeiiiioooooouuuuyycnAAAAAAEEEEIIIIOOOOOUUUUYYCN')),
+    'aaaaaaeeeeiiiiooooouuuuyycnAAAAAAEEEEIIIIOOOOOUUUUYYCN')),
     '[^A-Z0-9]+', ' ', 'g'));
 $$;
 
@@ -176,7 +176,7 @@ FROM gr_cond n
 CROSS JOIN LATERAL (
   SELECT left(trim(both '-' FROM regexp_replace(lower(translate(n.nome,
     'áàâãäåéèêëíìîïóòôõöúùûüýÿçñÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÝŸÇÑ',
-    'aaaaaaeeeeiiiioooooouuuuyycnAAAAAAEEEEIIIIOOOOOUUUUYYCN')), '[^a-z0-9]+', '-', 'g')), 48)
+    'aaaaaaeeeeiiiiooooouuuuyycnAAAAAAEEEEIIIIOOOOOUUUUYYCN')), '[^a-z0-9]+', '-', 'g')), 48)
     || '-' || lower((
       SELECT min(g.codigo) FROM gr_comp g
       WHERE pg_temp.chave(g.condominio) = n.nome_chave

@@ -78,11 +78,13 @@ function campanhaDoTexto(texto, origem) {
   return one('SELECT * FROM roleta_campanhas WHERE padrao=1 ORDER BY id LIMIT 1');
 }
 
+// Fila de campanha: corretor ou adm marcado naquela fila e online.
+// Fila geral: só corretor. Adm com linha em roleta_corretores (o online dele) não entra aqui.
 function onlineNaFila(campanha) {
   if (campanha && !Number(campanha.padrao)) {
     return all(`SELECT u.id, u.nome FROM roleta_fila f
       JOIN roleta_corretores rc ON rc.usuario_id=f.usuario_id AND rc.online=1
-      JOIN usuarios u ON u.id=f.usuario_id AND u.ativo=1 AND u.perfil='corretor'
+      JOIN usuarios u ON u.id=f.usuario_id AND u.ativo=1 AND u.perfil IN ('corretor','adm')
       WHERE f.campanha_id=? ORDER BY f.ordem, u.id`, campanha.id);
   }
   return all(`SELECT u.id, u.nome FROM roleta_corretores rc
@@ -219,7 +221,12 @@ function manutencao() {
 
 function entrar(u) {
   if (!ligada()) falha(400, 'Roleta ainda não está liberada neste banco.');
-  if (u.perfil !== 'corretor') falha(400, 'Só corretores entram na roleta.');
+  if (u.perfil !== 'corretor' && u.perfil !== 'adm') falha(400, 'Só corretores entram na fila geral.');
+  if (u.perfil === 'adm') {
+    const naCampanha = one(`SELECT 1 AS ok FROM roleta_fila f JOIN roleta_campanhas c ON c.id=f.campanha_id
+      WHERE f.usuario_id=? AND coalesce(c.padrao,0)=0 LIMIT 1`, u.id);
+    if (!naCampanha) falha(400, 'O administrativo só entra na roleta depois de ser incluído numa fila de campanha. A fila geral continua só com corretores.');
+  }
   const ja = one('SELECT ordem FROM roleta_corretores WHERE usuario_id=?', u.id);
   if (!ja) {
     const max = one('SELECT coalesce(max(ordem),0) n FROM roleta_corretores').n;
@@ -260,8 +267,10 @@ function salvarCampanha(id, b) {
   if (Array.isArray(b.corretores)) {
     const ids = b.corretores.map((x) => parseInt(x, 10)).filter((n) => Number.isFinite(n));
     run('DELETE FROM roleta_fila WHERE campanha_id=?', c.id);
+    const geral = !!Number(c.padrao);
     ids.forEach((uid, i) => {
-      if (!one("SELECT id FROM usuarios WHERE id=? AND ativo=1 AND perfil='corretor'", uid)) return;
+      const ok = one(`SELECT id FROM usuarios WHERE id=? AND ativo=1 AND perfil IN (${geral ? "'corretor'" : "'corretor','adm'"})`, uid);
+      if (!ok) return;
       run('INSERT INTO roleta_fila(campanha_id, usuario_id, ordem) VALUES(?,?,?)', c.id, uid, i);
     });
   }
@@ -301,12 +310,17 @@ function estado(u) {
   manutencao();
   const ref = relogio();
   const eu = one('SELECT online, ordem FROM roleta_corretores WHERE usuario_id=?', u.id) || { online: 0, ordem: null };
-  const corretores = all(`SELECT u.id, u.nome, coalesce(rc.online,0) online, rc.ordem, rc.atualizado_em
+  const corretores = all(`SELECT u.id, u.nome, u.perfil, coalesce(rc.online,0) online, rc.ordem, rc.atualizado_em
     FROM usuarios u LEFT JOIN roleta_corretores rc ON rc.usuario_id=u.id
     WHERE u.ativo=1 AND u.perfil='corretor' ORDER BY coalesce(rc.ordem, 9999), u.nome`);
+  const adms = all(`SELECT u.id, u.nome, u.perfil, coalesce(rc.online,0) online
+    FROM usuarios u LEFT JOIN roleta_corretores rc ON rc.usuario_id=u.id
+    WHERE u.ativo=1 AND u.perfil='adm' ORDER BY u.nome`);
   const campanhas = all('SELECT * FROM roleta_campanhas ORDER BY padrao DESC, nome');
   for (const c of campanhas) {
-    c.corretores = all(`SELECT u.id, u.nome, f.ordem FROM roleta_fila f JOIN usuarios u ON u.id=f.usuario_id
+    c.corretores = all(`SELECT u.id, u.nome, u.perfil, coalesce(rc.online,0) online, f.ordem
+      FROM roleta_fila f JOIN usuarios u ON u.id=f.usuario_id
+      LEFT JOIN roleta_corretores rc ON rc.usuario_id=u.id
       WHERE f.campanha_id=? ORDER BY f.ordem, u.nome`, c.id);
   }
   const abertos = all(`SELECT primeiro_contato_em, ultimo_andamento_em, ultimo_contato, criado_em, arquivado_em, etapa
@@ -318,6 +332,7 @@ function estado(u) {
     arquivo_dias: ARQUIVO_DIAS,
     eu: { online: !!eu.online, ordem: eu.ordem },
     corretores,
+    adms,
     campanhas,
     lembretes: abertos.filter((l) => enriquecer(l, ref).lembrete).length,
     arquivados: (one('SELECT count(*) n FROM leads WHERE arquivado_em IS NOT NULL') || {}).n || 0,
