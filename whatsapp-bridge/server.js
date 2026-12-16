@@ -203,10 +203,12 @@ function sobe() {
     process.exit(1);
   }
   const porta = parseInt(process.env.PORT || '8787', 10);
+  // HOST=127.0.0.1 quando o painel roda na mesma máquina (a ponte não fica exposta na rede). Padrão: todas as interfaces.
+  const host = String(process.env.HOST || '0.0.0.0').trim() || '0.0.0.0';
   const sessao = criaSessaoBaileys();
   const app = criaApp(sessao, token);
-  app.listen(porta, '0.0.0.0', () => {
-    log('no ar na porta', porta);
+  app.listen(porta, host, () => {
+    log('no ar em', host + ':' + porta);
     if (process.env.CAPTACAO_IA_ENVIAR !== '1') log('envio real desligado (CAPTACAO_IA_ENVIAR não é 1). Receber e mostrar o QR code continuam.');
     if (!process.env.CAPTACAO_IA_WEBHOOK_URL) log('sem CAPTACAO_IA_WEBHOOK_URL: mensagens recebidas não entram no pré-atendimento.');
   });
