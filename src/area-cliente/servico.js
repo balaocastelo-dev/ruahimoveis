@@ -44,7 +44,7 @@ function exigeArea() {
   if (!disponivel()) falha(503, MSG_PREPARO);
 }
 
-function seguro() { return process.env.VERCEL ? '; Secure' : ''; }
+function seguro() { return (process.env.VERCEL || /^(1|sim|true)$/i.test(String(process.env.COOKIE_SEGURO || '').trim())) ? '; Secure' : ''; }
 function setCookie(res, token) {
   res.setHeader('Set-Cookie', `${COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSAO_HORAS * 3600}${seguro()}`);
 }

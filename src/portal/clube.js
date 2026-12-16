@@ -11,7 +11,7 @@ const { SECRET_KEY } = require('../config');
 
 const NOME = 'hh_signature';
 const DIAS = 180;
-const SEGURO = process.env.VERCEL ? '; Secure' : '';
+const SEGURO = (process.env.VERCEL || /^(1|sim|true)$/i.test(String(process.env.COOKIE_SEGURO || '').trim())) ? '; Secure' : '';
 
 const chave = () => crypto.createHash('sha256').update(`clube-signature:${SECRET_KEY || ''}`).digest();
 const assinar = (texto) => crypto.createHmac('sha256', chave()).update(texto).digest('base64url').slice(0, 32);

@@ -30,7 +30,8 @@ const LINHA = '#E7E3DC';
 const OURO = '#A8823C';
 const OURO_ESC = '#86672C';
 const FONTS = path.join(__dirname, 'fonts');
-const PASTA_TMP = path.join(os.tmpdir(), 'revista-pdf-v3');
+// REVISTA_DIR: pasta fixa em disco no servidor próprio (ProLiant). Sem ela, segue a pasta temporária.
+const PASTA_TMP = String(process.env.REVISTA_DIR || '').trim() || path.join(os.tmpdir(), 'revista-pdf-v3');
 const VERSAO_BLOB = 'v3';
 
 function urlPublica() {
