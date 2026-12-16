@@ -18,7 +18,7 @@
     '.side,.brand,.who,#nav a,#nav .grp,.wrap>*,.hero,.thumbs img,.doc,.copybox,.dl,.fotos>*,' +
     '#main>h2,#main>h3,#main>.row,#main>a.btn,#aba>*,.auth label.f,.auth .btn,.auth label.chk,.auth p,' +
     '.modal>h2,.modal>p,.modal>form>*,.modal>.tbl,.modal>.row';
-  const IGNORA = '.gal,#toast,#chat';
+  const IGNORA = '.gal,#toast,#chat,#bv';
 
   // Só anima o que aparece por ação da pessoa (abrir tela, buscar, clicar, arrastar).
   // Atualizações automáticas em segundo plano não piscam a tela.

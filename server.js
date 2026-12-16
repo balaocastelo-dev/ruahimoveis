@@ -45,7 +45,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: blob: https:; frame-src 'self' https://www.google.com https://maps.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self' blob: wss://*.trycloudflare.com wss://*.corretordofuturo.app ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"); // frame-src/frame-ancestors 'self' = painel do lugar no escritório 3D (a própria tela do sistema embutida); blob: = texturas dos humanos 3D (GLTFLoader lê as imagens embutidas por blob:)
+    "default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src 'self' https://www.google.com https://maps.google.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self' blob: wss://*.trycloudflare.com wss://*.corretordofuturo.app ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'self'; base-uri 'none'; form-action 'self'"); // frame-src/frame-ancestors 'self' = painel do lugar no escritório 3D; YouTube e Vimeo = aulas da Universidade HOUSE; media-src https = mp4 no Storage. blob: = texturas dos humanos 3D
   next();
 });
 
@@ -165,6 +165,8 @@ app.use('/api', apiIA.rotas); // chaves de API e /api/ia (catálogo, estado, exe
 app.use('/api', require('./src/routes/arquivos'));
 app.use('/api/imoveis', require('./src/routes/imoveis'));
 app.use('/api', require('./src/routes/captacao-ia'));
+app.use('/api', require('./src/routes/universidade'));
+app.use('/api', require('./src/routes/boas-vindas'));
 app.use('/api', require('./src/routes/leads'));
 app.use('/api', require('./src/routes/roleta').api);
 app.use('/api', require('./src/routes/radar'));

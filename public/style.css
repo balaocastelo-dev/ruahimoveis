@@ -1706,3 +1706,11 @@ body.embutido .lead-alerta{display:none!important}
 .wa-item span,.wa-item small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wa-item.on,.wa-item:hover{background:var(--gold-soft)}
 @media(max-width:800px){.wa-app{grid-template-columns:1fr}.wa-lado{max-height:38vh;border-right:0;border-bottom:1px solid var(--line)}}
+.bv-velo{position:fixed;inset:0;z-index:80;background:rgba(16,19,23,.55);display:grid;place-items:center;padding:16px}
+.bv-caixa{width:min(880px,100%);max-height:min(92vh,920px);overflow:auto}
+.bv-qr{display:block;background:#fff;border-radius:12px}
+.uni-video{position:relative;width:100%;max-width:720px;aspect-ratio:16/9;background:#111;border-radius:12px;overflow:hidden;margin:8px 0}
+.uni-video iframe,.uni-video video{width:100%;height:100%;border:0;display:block}
+.uni-html p{margin:0 0 8px}.uni-html ul,.uni-html ol{margin:0 0 8px 1.2em}
+.uni-trilha a{text-decoration:none;color:inherit}
+body.embutido .bv-velo{display:none!important}

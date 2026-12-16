@@ -580,6 +580,52 @@ CREATE INDEX IF NOT EXISTS ix_cap_ia_evt_num ON captacao_ia_eventos(numero_id, i
 CREATE UNIQUE INDEX IF NOT EXISTS ux_cap_ia_msg_wa ON captacao_ia_mensagens(wa_id) WHERE wa_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_leads_pre ON leads(pre_atendimento);`);
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS universidade_aulas (
+  id INTEGER PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  ordem INTEGER NOT NULL,
+  titulo TEXT NOT NULL,
+  resumo TEXT,
+  video_url TEXT,
+  ativo INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS universidade_passos (
+  id INTEGER PRIMARY KEY,
+  aula_id INTEGER NOT NULL REFERENCES universidade_aulas(id) ON DELETE CASCADE,
+  ordem INTEGER NOT NULL,
+  titulo TEXT NOT NULL,
+  html TEXT NOT NULL,
+  imagem_url TEXT,
+  UNIQUE (aula_id, ordem)
+);
+CREATE TABLE IF NOT EXISTS universidade_progresso (
+  id INTEGER PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  aula_id INTEGER NOT NULL REFERENCES universidade_aulas(id) ON DELETE CASCADE,
+  concluida_em TEXT NOT NULL,
+  UNIQUE (usuario_id, aula_id)
+);
+CREATE TABLE IF NOT EXISTS universidade_perguntas (
+  id INTEGER PRIMARY KEY,
+  ordem INTEGER NOT NULL,
+  enunciado TEXT NOT NULL,
+  opcoes TEXT NOT NULL,
+  correta INTEGER NOT NULL,
+  aula_slug TEXT,
+  ativa INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS universidade_tentativas (
+  id INTEGER PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  nota INTEGER NOT NULL,
+  acertos INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  aprovado INTEGER NOT NULL,
+  respostas TEXT NOT NULL,
+  criada_em TEXT NOT NULL
+);`);
+
 const one = (sql, ...p) => db.prepare(sql).get(...p);
 const all = (sql, ...p) => db.prepare(sql).all(...p);
 const run = (sql, ...p) => db.prepare(sql).run(...p);
