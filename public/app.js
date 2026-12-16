@@ -1408,9 +1408,74 @@ ACT['enviar-link'] = (el) => comBotao(el, async () => {
   toast('Link de 7 dias copiado. Cole na conversa com o cliente.');
 });
 
+
+// ---------- WhatsApp: todas as conversas (tabela) ----------
+const WA_ST_CLS = { pre: 'info', pronto: 'gold', corretor: 'ok', roleta: 'warn', captacao: 'gold', arquivado: '', sem: '' };
+function waPillStatus(s) {
+  if (!s) return '';
+  const link = s.lead_id ? (s.tipo === 'pre' || s.tipo === 'pronto' ? '#/whats/' + s.lead_id + '?fila=pre' : '#/leads/' + s.lead_id) : (s.imovel_id ? '#/imoveis/' + s.imovel_id : '');
+  const pill = '<span class="pill ' + (WA_ST_CLS[s.tipo] || '') + '">' + esc(s.rotulo || '') + '</span>';
+  return (link ? '<a href="' + esc(link) + '">' + pill + '</a>' : pill) + (s.corretor ? '<div class="small muted">' + esc(s.corretor) + '</div>' : '');
+}
+const waQuando = (t) => (t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+function waAbas(fila) {
+  return '<div class="row" style="gap:8px;margin:8px 0;flex-wrap:wrap">'
+    + (veTudo() ? '<a class="btn sm ' + (fila === 'todas' ? 'pri' : '') + '" href="#/whats/conversas?fila=todas">Todas as conversas</a>' : '')
+    + '<a class="btn sm ' + (fila === 'pre' ? 'pri' : '') + '" href="#/whats/conversas?fila=pre">Pré-atendimento de leads pela IA</a>'
+    + '<a class="btn sm ' + (fila === 'captacao' ? 'pri' : '') + '" href="#/whats/conversas?fila=captacao">Captação de proprietários pela IA</a></div>';
+}
+function waLinhas(cs) {
+  if (!cs.length) return '<tr><td colspan="7"><div class="empty">Nenhuma conversa registrada ainda. As mensagens que chegam e saem do WhatsApp conectado aparecem aqui.</div></td></tr>';
+  return cs.map((c) => '<tr>'
+    + '<td><b>' + esc(c.nome || 'Sem nome') + '</b></td>'
+    + '<td class="mono wa-tel">' + (c.telefone ? esc(tel(c.telefone)) : '<span class="muted small">número oculto pelo WhatsApp</span>') + '</td>'
+    + '<td class="wa-ult">' + (c.ultima_direcao === 'saida' ? '✓ ' : '') + esc(c.ultima_texto || '') + '</td>'
+    + '<td class="mono" style="white-space:nowrap">' + esc(waQuando(c.ultima_em)) + '</td>'
+    + '<td style="text-align:right">' + Number(c.total || 0) + '</td>'
+    + '<td>' + waPillStatus(c.status) + '</td>'
+    + '<td><button type="button" class="btn sm" data-act="wa-abrir" data-jid="' + esc(c.jid) + '">Abrir</button></td></tr>').join('');
+}
+async function telaWhatsTodas() {
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  const busca = qs.get('busca') || '';
+  if (!veTudo()) { location.hash = '#/whats/conversas?fila=pre'; return; }
+  const url = '/api/whats-conversas?' + new URLSearchParams({ busca });
+  const d = await api('GET', url);
+  $('#main').innerHTML = '<h1>Atendimento WhatsApp</h1>'
+    + '<p class="lead">Conversas do WhatsApp conectado por QR code, gravadas a partir do pareamento (mais o histórico que o celular entregar). Só a gestão vê esta tabela.</p>'
+    + waAbas('todas')
+    + (d.aviso ? '<div class="banner warn">' + esc(d.aviso) + '</div>' : '')
+    + '<form data-form="wa-busca" class="row" style="gap:8px;margin:8px 0"><input class="inp" name="busca" placeholder="Buscar por nome, telefone ou mensagem" value="' + esc(busca) + '" style="max-width:360px"><button class="btn sm">Buscar</button>' + (busca ? '<a class="btn sm" href="#/whats/conversas?fila=todas">Limpar</a>' : '') + '<span class="sp"></span><span class="small muted" id="wa-total">' + Number(d.total || 0) + ' conversa(s)</span></form>'
+    + '<div class="tbl wa-tbl"><table><thead><tr><th>Contato</th><th>Telefone</th><th>Última mensagem</th><th>Data/hora</th><th style="text-align:right">Msgs</th><th>Atendimento</th><th><span class="vis-oculto">Abrir</span></th></tr></thead><tbody id="wa-corpo">' + waLinhas(d.conversas || []) + '</tbody></table></div>';
+  let sig = JSON.stringify(d.conversas || []);
+  poll = setInterval(async () => {
+    const corpo = $('#wa-corpo'); if (!corpo) return clearInterval(poll);
+    const n = await api('GET', url).catch(() => null); if (!n || !document.body.contains(corpo)) return;
+    const s = JSON.stringify(n.conversas || []); if (s === sig) return; sig = s;
+    corpo.innerHTML = waLinhas(n.conversas || []); const t = $('#wa-total'); if (t) t.textContent = Number(n.total || 0) + ' conversa(s)';
+  }, 15000);
+}
+FORM['wa-busca'] = async (f) => { const b = (formJSON(f).busca || '').trim(); location.hash = '#/whats/conversas?fila=todas' + (b ? '&busca=' + encodeURIComponent(b) : ''); };
+async function waMostraConversa(jid) {
+  const d = await api('GET', '/api/whats-conversas/mensagens?' + new URLSearchParams({ jid }));
+  const c = d.conversa || {};
+  modal('<h2>' + esc(c.nome || 'Conversa') + '</h2>'
+    + '<p class="small"><span class="mono wa-tel">' + (c.telefone ? esc(tel(c.telefone)) : 'número oculto pelo WhatsApp') + '</span> · ' + Number(c.total || 0) + ' mensagem(ns) · ' + waPillStatus(c.status) + '</p>'
+    + '<div class="chat" id="wa-chat">' + ((d.mensagens || []).map((m) => '<div class="msg ' + (m.direcao === 'saida' ? 'saida' : 'entrada') + '">' + esc(m.texto || '') + '<small>' + esc(waQuando(m.em)) + (m.origem === 'historico' ? ' · histórico' : '') + '</small></div>').join('') || '<div class="empty">Sem mensagens.</div>') + '</div>'
+    + '<div class="row" style="margin-top:10px;gap:8px"><button type="button" class="btn sm" data-act="wa-anteriores" data-jid="' + esc(jid) + '">Carregar mensagens anteriores</button><span class="sp"></span><span class="small muted">Somente leitura. Responder é pelo celular.</span></div>');
+  const ch = $('#wa-chat'); if (ch) ch.scrollTop = ch.scrollHeight;
+}
+ACT['wa-abrir'] = (el) => comBotao(el, () => waMostraConversa(el.dataset.jid));
+ACT['wa-anteriores'] = (el) => comBotao(el, async () => {
+  await api('POST', '/api/whats-conversas/historico', { jid: el.dataset.jid });
+  toast('Pedi as mensagens anteriores ao celular. Elas aparecem em alguns segundos.');
+  await new Promise((r) => setTimeout(r, 5000));
+  await waMostraConversa(el.dataset.jid);
+});
 // ---------- WhatsApp ----------
 async function telaWhats(leadId) {
   const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (qs.get('fila') === 'todas' && !leadId) return telaWhatsTodas();
   const fila = qs.get('fila') === 'captacao' ? 'captacao' : 'pre';
   const selCap = qs.get('sel');
   const d = await api('GET', '/api/whats?' + new URLSearchParams({ fila, corretor_id: qs.get('corretor') || '', situacao: qs.get('situacao') || '' }));
@@ -1425,7 +1490,7 @@ async function telaWhats(leadId) {
   $('#main').innerHTML = `<h1>Atendimento WhatsApp</h1>
   <p class="lead">${esc(d.aviso || 'WhatsApp da imobiliária por QR code.')} ${veTudo() ? 'Você vê o pré-atendimento da IA e a captação de proprietários.' : 'Depois que o lead cai na sua vez, o atendimento é no seu celular. O histórico da IA fica aqui.'}</p>
   ${htmlConexaoQr(d.conexao, d.ia_captacao)}
-  <div class="row" style="gap:8px;margin:8px 0"><a class="btn sm ${fila === 'pre' ? 'pri' : ''}" href="#/whats/conversas?fila=pre">Pré-atendimento de leads pela IA</a><a class="btn sm ${fila === 'captacao' ? 'pri' : ''}" href="#/whats/conversas?fila=captacao">Captação de proprietários pela IA</a></div>
+  ${waAbas(fila)}
   <div class="wa-app"><div class="wa-lado" id="wa-lista">${d.conversas.length ? d.conversas.map(item).join('') : `<div class="empty">${fila === 'captacao' ? 'Nenhuma captação disparada ainda. O botão fica no card do proprietário, na ficha do imóvel.' : 'Nenhum lead no pré-atendimento. As mensagens do QR code da imobiliária aparecem aqui antes de ir para a roleta.'}</div>`}</div>
   <div class="wa-main" id="conversa">${(leadId || selCap) ? '' : '<div class="empty">Escolha uma conversa para ver o histórico.</div>'}</div></div>`;
   if (fila === 'captacao' && selCap) { await carregaCaptacao(selCap); poll = setInterval(() => carregaCaptacao(selCap, true), 6000); }

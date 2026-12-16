@@ -1714,3 +1714,8 @@ body.embutido .lead-alerta{display:none!important}
 .uni-html p{margin:0 0 8px}.uni-html ul,.uni-html ol{margin:0 0 8px 1.2em}
 .uni-trilha a{text-decoration:none;color:inherit}
 body.embutido .bv-velo{display:none!important}
+
+/* Tabela de conversas do WhatsApp */
+.wa-tbl td{vertical-align:top}
+.wa-tbl .wa-ult{max-width:380px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:800px){.wa-tbl .wa-ult{max-width:180px}}
