@@ -56,7 +56,7 @@ function estado() {
 }
 
 // state assinado, igual ao das redes
-const segredo = () => crypto.createHash('sha256').update('herrera-ads:' + (process.env.DATABASE_URL || cfg.DATABASE_URL || cfg.SECRET_KEY)).digest();
+const segredo = () => crypto.createHash('sha256').update('herrera-ads:' + require('../cifra-origem')()).digest();
 function estadoOAuth(usuarioId) {
   const corpo = `ads.${usuarioId}.${Date.now()}`;
   return `${corpo}.${crypto.createHmac('sha256', segredo()).update(corpo).digest('hex').slice(0, 24)}`;

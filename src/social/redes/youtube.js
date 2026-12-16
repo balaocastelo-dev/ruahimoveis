@@ -23,7 +23,7 @@ const cliente = () => ({ id: process.env.YOUTUBE_CLIENT_ID || cfg.GOOGLE_CLIENT_
 const disponivel = () => !!(cliente().id && cliente().segredo);
 const origem = () => String(cfg.PUBLIC_URL || cfg.BASE_URL || '').replace(/\/+$/, '');
 const retorno = () => `${origem()}/redes/retorno-youtube`;
-const segredo = () => crypto.createHash('sha256').update('herrera-youtube:' + (process.env.DATABASE_URL || cfg.DATABASE_URL || cfg.SECRET_KEY)).digest();
+const segredo = () => crypto.createHash('sha256').update('herrera-youtube:' + require('../../cifra-origem')()).digest();
 function estado(usuarioId) {
   const corpo = `youtube.${usuarioId}.${Date.now()}`;
   return `${corpo}.${crypto.createHmac('sha256', segredo()).update(corpo).digest('hex').slice(0, 24)}`;

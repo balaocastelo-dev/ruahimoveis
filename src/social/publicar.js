@@ -20,7 +20,7 @@ const INTERVALO_MIN = 14;
 
 // ------------------------------------------------------------------ endereços públicos
 const base = () => String(cfg.PUBLIC_URL || cfg.LINK_ONLINE || cfg.BASE_URL || '').replace(/\/+$/, '');
-const assinatura = (id, versao) => crypto.createHmac('sha256', crypto.createHash('sha256').update('herrera-arte:' + (process.env.DATABASE_URL || cfg.DATABASE_URL || cfg.SECRET_KEY)).digest()).update(`${id}:${versao}`).digest('hex').slice(0, 16);
+const assinatura = (id, versao) => crypto.createHmac('sha256', crypto.createHash('sha256').update('herrera-arte:' + require('../cifra-origem')()).digest()).update(`${id}:${versao}`).digest('hex').slice(0, 16);
 const confereAssinatura = (id, versao, s) => { const e = assinatura(id, versao); return typeof s === 'string' && s.length === e.length && crypto.timingSafeEqual(Buffer.from(s), Buffer.from(e)); };
 /** Endereço público da arte (a Meta e o Google buscam a imagem nele). */
 const arteUrl = (post, n, formato = 'feed', completo = true) => `${completo ? base() : ''}/social/arte/${post.id}/${n}.jpg?f=${formato}&v=${post.versao}&s=${assinatura(post.id, post.versao)}`;
