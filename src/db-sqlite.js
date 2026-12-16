@@ -368,7 +368,13 @@ for (const [t, c, def] of [['fisguei_anuncios', 'imovel_id', 'INTEGER REFERENCES
   ['leads', 'arquivado_em', 'TEXT'],
   ['leads', 'ultimo_andamento_em', 'TEXT'],
   ['leads', 'roleta_repasse', 'INTEGER NOT NULL DEFAULT 0'],
-  ['leads', 'pre_atendimento', 'TEXT']]) {
+  ['leads', 'pre_atendimento', 'TEXT'],
+  ['imoveis', 'torre_bloco', 'TEXT'],
+  ['imoveis', 'aceita_fgts', 'TEXT'],
+  ['imoveis', 'aceita_financiamento', 'TEXT'],
+  ['imoveis', 'aceita_permuta', 'TEXT'],
+  ['imoveis', 'permuta_obs', 'TEXT'],
+  ['imoveis', 'vagas_detalhes', 'TEXT']]) {
   if (!db.prepare(`PRAGMA table_info(${t})`).all().some((x) => x.name === c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`);
 }
 

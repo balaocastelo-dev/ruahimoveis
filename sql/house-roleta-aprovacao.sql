@@ -81,4 +81,26 @@ INSERT INTO house.roleta_campanhas (nome, slug, palavras, ativa, padrao)
 SELECT 'Alto Padrão', 'alto-padrao', 'alto padrao, alto padrão, signature', 1, 0
 WHERE NOT EXISTS (SELECT 1 FROM house.roleta_campanhas WHERE slug = 'alto-padrao');
 
+-- Permissão do papel do backend. Sem estes GRANTs a roleta sobe com ligada() = false
+-- (permission denied) e o cache antigo segurava o falso até reiniciar o processo.
+-- Já aplicado no banco de produção em 15/12/2026. Fica no arquivo para o próximo
+-- ambiente não repetir o problema. Não liga RLS e não dá acesso a anon/authenticated.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'house_app') THEN
+    RAISE NOTICE 'papel house_app ausente; GRANTs da roleta não aplicados';
+    RETURN;
+  END IF;
+  EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE house.roleta_campanhas, house.roleta_corretores, house.roleta_fila, house.roleta_ponteiro, house.roleta_historico TO house_app';
+  IF to_regclass('house.roleta_campanhas_id_seq') IS NOT NULL THEN
+    EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE house.roleta_campanhas_id_seq TO house_app';
+  END IF;
+  IF to_regclass('house.roleta_fila_id_seq') IS NOT NULL THEN
+    EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE house.roleta_fila_id_seq TO house_app';
+  END IF;
+  IF to_regclass('house.roleta_historico_id_seq') IS NOT NULL THEN
+    EXECUTE 'GRANT USAGE, SELECT ON SEQUENCE house.roleta_historico_id_seq TO house_app';
+  END IF;
+END $$;
+
 COMMIT;
