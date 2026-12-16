@@ -144,6 +144,7 @@ ${ehHouse() ? footerCasa({
     nav: [
       { href: '/imoveis', rotulo: 'Imóveis à venda' },
       { href: '/fale-conosco', rotulo: 'Fale Conosco' },
+      { href: '/area-do-cliente', rotulo: 'Área do cliente' },
       { href: '/sobre', rotulo: `Sobre a ${clienteDe()}` },
       { href: '#contato', rotulo: `Fale com a ${clienteDe()}` },
       { href: '/blog/rss.xml', rotulo: 'RSS' },

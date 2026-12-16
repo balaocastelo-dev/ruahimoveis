@@ -178,6 +178,7 @@ ${ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`).join('
     <a href="/condominios"${req.path.startsWith('/condominios') ? ' aria-current="page"' : ''}>Condomínios</a>
     <a href="/blog">Blog</a>
     <a href="/fale-conosco"${['/fale-conosco', '/contato'].includes(req.path) ? ' aria-current="page"' : ''}>Fale Conosco</a>
+    ${ehHouse() ? `<a href="/area-do-cliente"${req.path.startsWith('/area-do-cliente') ? ' aria-current="page"' : ''} rel="nofollow">Área do cliente</a>` : ''}
     ${zap ? `<a class="p-nav-zap" href="${esc(zap)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
     <a class="p-nav-entrar" href="/entrar" rel="nofollow">Entrar</a>
   </nav>
@@ -196,6 +197,7 @@ ${ehHouse() ? footerCasa({
       { href: '/blog', rotulo: 'Blog' },
       { href: '/sobre', rotulo: `Sobre a ${CLIENTE}` },
       { href: '/fale-conosco', rotulo: 'Fale Conosco' },
+      { href: '/area-do-cliente', rotulo: 'Área do cliente' },
     ],
     legal: [
       { href: '/privacidade', rotulo: 'Privacidade e seus dados' },
