@@ -466,7 +466,9 @@ function ficha(im) {
     ...(ehLocacao(im) ? [['Aluguel', textoAluguel(im)]] : [['Valor de venda', valorTexto(im)]]),
     ['Condomínio (mês)', reais(im.valor_condominio)], ['IPTU (ano)', reais(im.iptu)],
   ].filter(([, v]) => v !== null && v !== undefined && v !== '');
+  const conds = require('./dados').condicoesPublicas(im);
   return `<dl class="p-ficha">${linhas.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+${conds.length ? `<p class="p-condicoes">${esc(conds.join(' · '))}</p>` : ''}
 ${im.lazer ? `<p class="p-lazer"><b>Lazer do condomínio:</b> ${esc(im.lazer)}</p>` : ''}`;
 }
 

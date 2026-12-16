@@ -78,6 +78,8 @@ async function telaPainelAdm() {
     <div class="dk-pend-l">${d.pendencias.map((x) => `<a class="item click dk-pi" href="${x.href}"><span class="pill ${nivelP[x.nivel][0]}">${nivelP[x.nivel][1]}</span><b class="dk-pn">${nBR(x.n)}</b><span>${esc(x.texto)}</span></a>`).join('')}</div></div>`
     : '<div class="banner info" style="margin-bottom:16px"><b>Tudo em dia.</b> Nenhuma pendência no momento.</div>'}
 
+  ${base && typeof followHTML === 'function' ? followHTML(base.followup) : ''}
+
   <h2 class="dk-sec">Negócio</h2>
   <div class="grid dk-g5">
     ${kpi('Valor à venda (VGV)', brlC(c.vgv), `${nBR(c.aVenda)} imóveis publicados ou off-market`)}

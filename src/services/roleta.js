@@ -16,9 +16,16 @@ const PADRAO = [
   ['Alto Padrão', 'alto-padrao', 'alto padrao, alto padrão, signature', 0],
 ];
 
+// Um resultado negativo (tabela sem permissão, por exemplo) não fica preso para sempre:
+// a instância quente da Vercel volta a checar depois de 60 s, sem precisar reiniciar.
 let _ok;
+let _okEm = 0;
+const CACHE_FALSO_MS = 60 * 1000;
 function ligada() {
-  if (_ok !== undefined) return _ok;
+  const agora = Date.now();
+  if (_ok === true) return true;
+  if (_ok === false && agora - _okEm < CACHE_FALSO_MS) return false;
+  _okEm = agora;
   if (!temColuna('leads', 'roleta_em')) { _ok = false; return false; }
   try { one('SELECT id FROM roleta_campanhas LIMIT 0'); _ok = true; }
   catch { _ok = false; }
@@ -47,6 +54,7 @@ function enriquecer(l, ref) {
   const aberto = !l.arquivado_em && !['perdido', 'escritura'].includes(l.etapa);
   l.lembrete = !!(aberto && l.primeiro_contato_em && ref && ult && ult <= ref.d3);
   l.arquivado = !!l.arquivado_em;
+  if (l.lembrete) l.sugestao = require('./followup').sugestao(l);
   return l;
 }
 

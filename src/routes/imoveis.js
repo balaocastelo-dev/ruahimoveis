@@ -33,7 +33,17 @@ function proximoCodigo(tipo) {
 const SELECT = `SELECT i.*, c.nome condominio_nome, c.ano_construcao, c.lazer, c.administradora, u.nome corretor_nome
   FROM imoveis i LEFT JOIN condominios c ON c.id=i.condominio_id LEFT JOIN usuarios u ON u.id=i.corretor_id`;
 
-r.get('/tipos', (req, res) => res.json({ motivos_inativacao: MOTIVOS_INATIVO_LISTA, tipos: TIPOS, status: STATUS, finalidades: FINALIDADES, etapas: carteira.ETAPAS, origens: carteira.ORIGENS }));
+r.get('/tipos', (req, res) => res.json({
+  motivos_inativacao: MOTIVOS_INATIVO_LISTA, tipos: TIPOS, status: STATUS, finalidades: FINALIDADES, etapas: carteira.ETAPAS, origens: carteira.ORIGENS,
+  colunas: {
+    torre_bloco: temColuna('imoveis', 'torre_bloco'),
+    aceita_fgts: temColuna('imoveis', 'aceita_fgts'),
+    aceita_financiamento: temColuna('imoveis', 'aceita_financiamento'),
+    aceita_permuta: temColuna('imoveis', 'aceita_permuta'),
+    permuta_obs: temColuna('imoveis', 'permuta_obs'),
+    vagas_detalhes: temColuna('imoveis', 'vagas_detalhes'),
+  },
+}));
 
 r.get('/endereco', async (req, res) => res.json(await endereco.pesquisar(req.query)));
 
@@ -185,12 +195,41 @@ function salvarProprietario(p, atualId) {
   return Number(run('INSERT INTO proprietarios(nome,cpf,telefone,email,origem_dado,nao_contatar) VALUES(?,?,?,?,?,?)', ...vals).lastInsertRowid);
 }
 
+function simNao(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (s === 'sim' || s === 's') return 'sim';
+  if (s === 'nao' || s === 'não' || s === 'n') return 'nao';
+  return null;
+}
+function normalizaVagas(v) {
+  let o = v;
+  if (v == null || v === '') return null;
+  if (typeof v === 'string') { try { o = JSON.parse(v); } catch { return null; } }
+  if (!o || typeof o !== 'object') return null;
+  const itens = (Array.isArray(o.itens) ? o.itens : []).slice(0, 3).map((it) => {
+    if (!it || typeof it !== 'object') return null;
+    const numero = txt(it.numero, 40);
+    const cobertura = it.cobertura === 'coberta' || it.cobertura === 'descoberta' ? it.cobertura : null;
+    const tipo = it.tipo === 'livre' || it.tipo === 'gaveta' ? it.tipo : null;
+    const rotativa = it.rotativa === true || it.rotativa === 1 || it.rotativa === '1' || it.rotativa === 'sim';
+    if (!numero && !cobertura && !tipo && !rotativa) return null;
+    const item = {};
+    if (numero) item.numero = numero;
+    if (cobertura) item.cobertura = cobertura;
+    if (tipo) item.tipo = tipo;
+    if (rotativa) item.rotativa = true;
+    return item;
+  }).filter(Boolean);
+  const obs = txt(o.obs, 300);
+  if (!itens.length && !obs) return null;
+  return JSON.stringify(obs ? { itens, obs } : { itens });
+}
 function campos(b, u) {
   if (b.tipo && !TIPOS.includes(b.tipo)) falha(400, 'Tipo de imóvel inválido.');
   if (b.status && !STATUS.includes(b.status)) falha(400, 'Status inválido.');
   if (b.finalidade === 'locacao' && !num(b.valor_locacao) && b.status === 'publicado') falha(400, 'Informe o valor do aluguel.');
   const corretor = A.veTudo(u) ? (int(b.corretor_id) || u.id) : u.id;
-  return {
+  const c = {
     tipo: b.tipo, status: b.status || 'captacao', cep: endereco.soDigitos(b.cep) || null, logradouro: txt(b.logradouro, 150), numero: txt(b.numero, 20), unidade: txt(b.unidade, 40),
     bairro: txt(b.bairro, 80), cidade: txt(b.cidade, 80) || cfg.CIDADE_PADRAO, uf: txt(b.uf, 2) || cfg.UF_PADRAO, lat: num(b.lat), lon: num(b.lon),
     quartos: int(b.quartos), suites: int(b.suites), vagas: int(b.vagas), area_util: num(b.area_util), area_total: num(b.area_total),
@@ -198,6 +237,13 @@ function campos(b, u) {
     valor: num(b.valor), valor_condominio: num(b.valor_condominio), iptu: num(b.iptu), descricao: txt(b.descricao, 5000),
     exclusivo: b.exclusivo ? 1 : 0, exclusivo_ate: txt(b.exclusivo_ate, 10), corretor_id: corretor,
   };
+  if (temColuna('imoveis', 'torre_bloco')) c.torre_bloco = txt(b.torre_bloco, 40);
+  if (temColuna('imoveis', 'aceita_fgts')) c.aceita_fgts = simNao(b.aceita_fgts);
+  if (temColuna('imoveis', 'aceita_financiamento')) c.aceita_financiamento = simNao(b.aceita_financiamento);
+  if (temColuna('imoveis', 'aceita_permuta')) c.aceita_permuta = simNao(b.aceita_permuta);
+  if (temColuna('imoveis', 'permuta_obs')) c.permuta_obs = txt(b.permuta_obs, 300);
+  if (temColuna('imoveis', 'vagas_detalhes') && b.vagas_detalhes !== undefined) c.vagas_detalhes = normalizaVagas(b.vagas_detalhes);
+  return c;
 }
 
 // Campos próprios de cada tipo de imóvel (andar, torre, pavimentos, frente, topografia…) ficam em detalhes (JSON).
@@ -265,7 +311,7 @@ r.put('/:id', (req, res) => {
   const b = req.body || {};
   const c = campos({ tipo: atual.tipo, finalidade: atual.finalidade, ...b }, req.usuario);
   if (b.valor_locacao === undefined) c.valor_locacao = atual.valor_locacao;
-  if (!A.veTudo(req.usuario)) c.corretor_id = atual.corretor_id;
+  if (!A.veTudo(req.usuario)) { c.corretor_id = atual.corretor_id; c.tipo = atual.tipo; }
   c.condominio_id = salvarCondominio(b) ?? atual.condominio_id;
   c.proprietario_id = salvarProprietario(b.proprietario, atual.proprietario_id);
   Object.assign(c, chavesCaptador(b, req.usuario, atual), detalhesDe(b, atual));
@@ -328,8 +374,10 @@ r.patch('/:id/endereco', (req, res) => {
   const b = req.body || {};
   const logradouro = txt(b.logradouro, 150), numero = txt(b.numero, 20);
   if (!logradouro || !numero) falha(400, 'Informe a rua e o número.');
-  run("UPDATE imoveis SET logradouro=?, numero=?, unidade=coalesce(?,unidade), cep=coalesce(?,cep), atualizado_em=datetime('now','localtime') WHERE id=?",
-    logradouro, numero, txt(b.unidade, 40), endereco.soDigitos(b.cep) || null, im.id);
+  const cols = ['logradouro=?', 'numero=?', 'unidade=coalesce(?,unidade)', 'cep=coalesce(?,cep)'];
+  const vals = [logradouro, numero, txt(b.unidade, 40), endereco.soDigitos(b.cep) || null];
+  if (temColuna('imoveis', 'torre_bloco') && b.torre_bloco !== undefined) { cols.push('torre_bloco=coalesce(?,torre_bloco)'); vals.push(txt(b.torre_bloco, 40)); }
+  run(`UPDATE imoveis SET ${cols.join(', ')}, atualizado_em=datetime('now','localtime') WHERE id=?`, ...vals, im.id);
   audit(req.usuario.id, 'imovel_alterado', `${im.codigo}: endereço completado`);
   res.json({ ok: true });
 });

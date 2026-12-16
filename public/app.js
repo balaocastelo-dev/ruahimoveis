@@ -18,6 +18,7 @@ const TEMP = { quente: 'bad', morno: 'warn', frio: 'info' };
 const stPill = (s) => `<span class="pill ${(STATUS[s] || ['', 'info'])[1]}">${esc((STATUS[s] || [s])[0])}</span>`;
 
 let MOTIVOS_INATIVO = [];
+let COL_IMOVEL = { torre_bloco: false, aceita_fgts: false, aceita_financiamento: false, aceita_permuta: false, permuta_obs: false, vagas_detalhes: false };
 let ME = null, TIPOS = [], CART_ETAPAS = [], ORIGENS = [], USUARIOS = [], poll = null;
 const veTudo = () => ME && (ME.perfil === 'adm' || ME.perfil === 'gestor');
 
@@ -184,6 +185,7 @@ async function carregaBase() {
     carregaBase.p = (async () => {
       const [t, u] = await Promise.all([api('GET', '/api/imoveis/tipos'), api('GET', '/api/usuarios')]);
       TIPOS = t.tipos; CART_ETAPAS = t.etapas || []; MOTIVOS_INATIVO = t.motivos_inativacao || []; ORIGENS = t.origens || []; USUARIOS = u.filter((x) => x.ativo !== 0);
+      COL_IMOVEL = Object.assign(COL_IMOVEL, t.colunas || {});
     })().catch((e) => { carregaBase.p = null; throw e; });
   }
   return carregaBase.p;
@@ -535,6 +537,19 @@ async function telaAlertas() {
   $('#main').innerHTML = `<h1>Leads novos</h1><p class="lead">Todo lead novo (portal, pedido de visita ou cadastro manual) aparece aqui até alguém registrar o primeiro contato. A meta é falar com o cliente em até <b>5 minutos</b>: o cronômetro corre desde a chegada e fica vermelho quando o prazo estoura. O corretor vê os seus leads; o administrador vê todos, inclusive os que ainda não têm corretor.</p><div id="alertas-lista"></div>`;
   await leadAlertaBusca(); leadAlertaDesenha();
 }
+function followHTML(f) {
+  if (!f || !f.ligado) return '';
+  const sem = f.sem_andamento || [], par = f.parados || [];
+  if (!sem.length && !par.length) return '';
+  const corte = (arr) => arr.slice(0, 8);
+  const itemSem = (l) => `<div class="item" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><a href="#/leads/${l.id}"><b>${esc(l.nome)}</b></a><div class="muted small">${esc(l.corretor_nome || 'sem corretor')} · sem andamento desde ${esc(dataBR(l.desde))}</div></div><span class="pill bad">além de ${f.prazo_min} min</span></div>`;
+  const itemPar = (l) => `<div class="item" style="flex-wrap:wrap;align-items:flex-start"><div style="flex:1;min-width:220px"><a href="#/leads/${l.id}"><b>${esc(l.nome)}</b></a><div class="muted small">${esc(l.corretor_nome || '')} · parado há mais de ${f.dias} dias</div><p class="small" style="margin:6px 0 0">${esc(l.sugestao || '')}</p></div><button type="button" class="btn sm" data-act="copiar" data-txt="${esc(l.sugestao || '')}">Copiar sugestão</button></div>`;
+  return `<div class="card" style="margin:12px 0"><h2 style="margin-top:0">Clientes sem andamento</h2>
+    <p class="muted small" style="margin-top:0">O corretor vê os seus. O administrativo vê todos. A sugestão é para copiar e enviar na hora — nada sai sozinho no WhatsApp.</p>
+    ${sem.length ? `<h3>Atribuídos sem primeiro contato depois de ${f.prazo_min} minutos</h3><div class="list">${corte(sem).map(itemSem).join('')}</div>${sem.length > 8 ? `<p class="small muted">e mais ${sem.length - 8}. <a href="#/alertas">Abrir os leads novos</a></p>` : '<p class="small"><a href="#/alertas">Abrir os leads novos</a></p>'}` : ''}
+    ${par.length ? `<h3>Parados há mais de ${f.dias} dias</h3><div class="list">${corte(par).map(itemPar).join('')}</div>${par.length > 8 ? `<p class="small"><a href="#/leads?lembretes=1">Ver os ${par.length} lembretes</a></p>` : ''}` : ''}
+  </div>`;
+}
 async function telaPainel() {
   if (veTudo() && typeof telaPainelAdm === 'function') return telaPainelAdm();
   const d = await api('GET', '/api/painel');
@@ -544,6 +559,7 @@ async function telaPainel() {
   $('#main').innerHTML = `<h1>Painel</h1><div class="eyebrow depois">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</div><p class="lead">${veTudo() ? 'Visão de toda a imobiliária.' : 'Seus imóveis, leads e visitas.'}</p>
   <div id="painel-radar"></div><div id="painel-aprov"></div><div id="painel-cond"></div>
   ${d.sugestoes ? `<div class="banner warn">A IA preparou <b>${d.sugestoes}</b> resposta(s) esperando aprovação. <a href="#/whats">Abrir WhatsApp</a></div>` : ''}
+  ${followHTML(d.followup)}
   <div class="grid g4">
     <div class="card kpi"><div class="n">${d.kpis.imoveis}</div><div class="l">Imóveis na carteira</div></div>
     <div class="card kpi"><div class="n">${d.kpis.publicados}</div><div class="l">Publicados</div></div>
@@ -595,14 +611,15 @@ async function cartLocaliza(ids) {
 }
 ACT['cart-end'] = (el) => modal(`<h2>Completar endereço</h2><p class="muted small">A consulta de proprietários acha o dono pela <b>rua e número</b>. Os imóveis importados vieram sem endereço, por isso o botão não consulta ainda. Preencha e salve: nada é consultado agora e nenhum crédito é gasto.</p>
   <form data-form="cart-end" data-id="${el.dataset.id}" class="grid" style="gap:10px"><label class="f">Rua<input name="logradouro" required></label>
-  <div class="grid g3"><label class="f">Número<input name="numero" required></label><label class="f">Unidade<input name="unidade" placeholder="Apto, bloco"></label><label class="f">CEP<input name="cep" inputmode="numeric"></label></div>
+  <div class="grid g2"><label class="f">Número<input name="numero" required></label><label class="f">CEP<input name="cep" inputmode="numeric"></label></div>
+  <div class="grid g2">${COL_IMOVEL.torre_bloco ? '<label class="f">Torre / bloco<input name="torre_bloco" maxlength="40" placeholder="Bloco 1, Torre B"></label>' : ''}<label class="f">Unidade<input name="unidade" maxlength="40" placeholder="Apto 142 / Casa 4 / Quadra X Lote 8"></label></div>
   <div class="row"><span class="sp"></span><button type="button" class="btn" data-fecha>Cancelar</button><button class="btn pri" type="submit">Salvar endereço</button></div></form>`);
 FORM['cart-end'] = async (f) => { await api('PATCH', `/api/imoveis/${f.dataset.id}/endereco`, formJSON(f)); fechaModal(); toast('Endereço salvo. Agora o botão Localizar proprietário fica disponível.'); rota(); };
 ACT['cart-loc'] = (el) => comBotao(el, () => cartLocaliza([+el.dataset.id]));
 ACT['cart-loc-todos'] = (el) => comBotao(el, () => cartLocaliza(el.dataset.ids.split(',').map(Number)));
 const imTabela = (l) => `<div class="card tbl"><table><thead><tr><th>Código</th><th>Imóvel</th><th>Bairro</th><th class="num">Valor</th><th>Etapa</th><th>Dono</th><th>Ficha</th><th>Corretor</th></tr></thead><tbody>
-  ${l.map((i) => `<tr class="click" data-act="ir" data-href="#/imoveis/${i.id}"><td class="mono"><span class="row" style="gap:8px;flex-wrap:nowrap">${miniFoto(i)}${esc(i.codigo)}</span></td><td><b>${esc(i.tipo)}</b><br><span class="muted">${esc(imSub(i))}${i.quartos ? ' · ' + i.quartos + 'q' : ''}${i.area_util ? ' · ' + Math.round(i.area_util) + ' m²' : ''}</span></td>
-  <td>${esc(i.bairro)}</td><td class="num">${brl(i.valor)}</td><td>${etapaPill(i.etapa)}${apPill(i)}${semFotoPortal(i)}${i.exclusivo ? ' <span class="pill gold">exclusivo</span>' : ''}<br><span class="muted small">${STATUS[i.status] ? STATUS[i.status][0] : ''}</span></td>
+  ${l.map((i) => `<tr class="click" data-act="ir" data-href="#/imoveis/${i.id}"><td class="mono"><span class="row" style="gap:8px;flex-wrap:nowrap">${miniFoto(i)}${esc(i.codigo)}</span></td><td><b>${esc(i.tipo)}</b><br><span class="muted">${esc(imSub(i))}${locInterno(i) ? ' · ' + esc(locInterno(i)) : ''}${i.quartos ? ' · ' + i.quartos + 'q' : ''}${i.area_util ? ' · ' + Math.round(i.area_util) + ' m²' : ''}</span></td>
+  <td>${esc(i.bairro)}</td><td class="num">${brl(i.valor)}</td><td>${etapaPill(i.etapa)}${inativoPill(i)}${apPill(i)}${semFotoPortal(i)}${i.exclusivo ? ' <span class="pill gold">exclusivo</span>' : ''}<br><span class="muted small">${STATUS[i.status] ? STATUS[i.status][0] : ''}</span></td>
   <td class="small">${i.dono ? `${esc(i.dono.nome)}${i.dono.telefone ? '<br><span class="muted">' + esc(tel(i.dono.telefone)) + '</span>' : ''}` : cartAcoes(i) || '<span class="muted">—</span>'}${i.chaves_local ? `<br><span class="muted">Chaves: ${esc(i.chaves_local)}</span>` : ''}</td><td>${fichaBarra(i.ficha)}</td><td>${esc(i.corretor_nome)}</td></tr>`).join('')}</tbody></table></div>`;
 // Cards de imóvel com foto, usados em toda parte (lista, painel, lead).
 // o.badge(i): selo sobre a foto · o.extra(i): conteúdo extra no corpo · o.acoes(i): botões abaixo do card · o.mini: cards menores
@@ -611,10 +628,10 @@ const imCards = (l, o = {}) => `<div class="imcards${o.mini ? ' mini' : ''}">${l
   const acoes = o.acoes ? o.acoes(i) : '';
   return `<div class="imcardw${acoes ? ' com-acoes' : ''}"><a class="imcard" href="${o.href ? o.href(i) : '#/imoveis/' + i.id}">
     <div class="imfoto">${fotoCadeia(imFotos(i), `${i.tipo} ${i.codigo}`)}${i.capa && i.n_fotos === 0 ? '<span class="im-int" title="Foto do anúncio de origem: só para a equipe">foto interna</span>' : ''}
-      <span class="imst">${i.etapa ? etapaPill(i.etapa) : stPill(i.status)}${apPill(i)}${semFotoPortal(i)}${i.exclusivo ? ' <span class="pill gold">exclusivo</span>' : ''}</span>${o.badge ? `<span class="imbadge">${o.badge(i)}</span>` : ''}${i.n_fotos > 1 ? `<span class="imnf">📷 ${i.n_fotos}</span>` : ''}</div>
+      <span class="imst">${i.etapa ? etapaPill(i.etapa) : stPill(i.status)}${inativoPill(i)}${apPill(i)}${semFotoPortal(i)}${i.exclusivo ? ' <span class="pill gold">exclusivo</span>' : ''}</span>${o.badge ? `<span class="imbadge">${o.badge(i)}</span>` : ''}${i.n_fotos > 1 ? `<span class="imnf">📷 ${i.n_fotos}</span>` : ''}</div>
     <div class="imcorpo"><div class="row" style="justify-content:space-between;gap:8px"><span class="mono small muted">${esc(i.codigo)}</span><span class="small muted">${esc(i.corretor_nome || '')}</span></div>
       <div class="imtit">${esc(i.tipo)}${imSub(i) ? ' · ' + esc(imSub(i)) : ''}</div>
-      <div class="muted small">${esc([i.bairro, i.cidade].filter(Boolean).join(' · '))}</div>
+      <div class="muted small">${esc([i.bairro, i.cidade].filter(Boolean).join(' · '))}${locInterno(i) ? ' · ' + esc(locInterno(i)) : ''}</div>
       ${specs.length ? `<div class="imspecs">${specs.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
       <div class="imvalor">${i.finalidade === 'locacao' ? `${brl(i.valor_locacao)}<span class="muted small"> /mês</span>` : brl(i.valor)}${i.finalidade === 'venda_locacao' && i.valor_locacao ? `<div class="muted small">ou aluguel ${brl(i.valor_locacao)}/mês</div>` : ''}</div>${i.finalidade && i.finalidade !== 'venda' && o.carteira ? `<span class="pill info" style="margin:4px 0">${FINALIDADE[i.finalidade]}</span>` : ''}${o.carteira ? donoLinha(i) + fichaBarra(i.ficha) : ''}${o.extra ? o.extra(i) : ''}</div></a>${acoes ? `<div class="imacoes">${acoes}</div>` : ''}</div>`;
 }).join('')}</div>`;
@@ -622,6 +639,9 @@ const imCards = (l, o = {}) => `<div class="imcards${o.mini ? ' mini' : ''}">${l
 let CART_F = {}, CART_PORTAL = null;
 const FINALIDADE = { venda: 'Venda', locacao: 'Locação', venda_locacao: 'Venda e locação' };
 const INATIVOS = ['vendido', 'alugado', 'suspenso'];
+const torreDeIm = (i) => (i && (i.torre_bloco || detalhesObj(i).torre)) || '';
+const locInterno = (i) => [torreDeIm(i) && `Torre/Bloco ${torreDeIm(i)}`, i && i.unidade && `Unidade ${i.unidade}`].filter(Boolean).join(' · ');
+const inativoPill = (i) => (i && INATIVOS.includes(i.status) ? ` <span class="pill bad" title="${esc(i.inativo_motivo || (STATUS[i.status] && STATUS[i.status][0]) || 'Inativo')}">Inativo</span>` : '');
 const CART_CAMPOS = ['neg', 'etapa', 'dono', 'ficha', 'exclusivo', 'portal', 'origem', 'corretor', 'status', 'autorizacoes', 'aprovacao'];
 const apPill = (i) => i.aprovacao === 'pendente' ? ' <span class="pill warn">pendente de aprovação</span>' : i.aprovacao === 'ajuste' ? ' <span class="pill warn">ajuste solicitado</span>' : i.aprovacao === 'reprovado' ? ' <span class="pill bad">reprovado</span>' : '';
 function cartFiltra(l) {
@@ -657,7 +677,7 @@ function cartFiltrosHTML() {
     <select class="inp" data-cart="exclusivo" aria-label="Exclusividade">${opt('exclusivo', [['', 'Exclusividade: todos'], ['sim', 'Com exclusividade'], ['nao', 'Sem exclusividade']])}</select>
     <select class="inp" data-cart="portal" aria-label="Portal">${opt('portal', [['', 'Portal: todos'], ['sim', 'Com página no portal'], ['nao', 'Sem página no portal']])}</select>
     <select class="inp" data-cart="origem" aria-label="Origem">${opt('origem', [['', 'Origem: todas'], ...ORIGENS])}</select>
-    <select class="inp" data-cart="status" aria-label="Status">${opt('status', [['', 'Status: todos'], ['ativos', 'Só ativos'], ['inativos', 'Só inativos'], ...Object.entries(STATUS).map(([k, [l]]) => [k, l])])}</select>
+    <select class="inp" data-cart="status" aria-label="Status">${opt('status', [['', 'Status: todos'], ['ativos', 'Só ativos'], ['inativos', 'Inativos (vendido, alugado, suspenso)'], ...Object.entries(STATUS).map(([k, [l]]) => [k, l])])}</select>
     <select class="inp" data-cart="aprovacao" aria-label="Aprovação">${opt('aprovacao', [['', 'Aprovação: todas'], ['pendente', 'Pendentes de aprovação']])}</select>
     <select class="inp" data-cart="autorizacoes" aria-label="Autorizações">${opt('autorizacoes', [['', 'Autorizações: todos'], ['1', 'Com autorização ou aguardando']])}</select>
     ${veTudo() ? `<select class="inp" data-cart="corretor" aria-label="Corretor">${opt('corretor', [['', 'Corretor: todos'], ...USUARIOS.map((u) => [String(u.id), u.nome])])}</select>` : ''}
@@ -730,7 +750,7 @@ const familia = (t) => Object.keys(FAMILIAS).find((k) => FAMILIAS[k].includes(t)
 const FAM_NOME = { apartamento: 'Apartamento', casa: 'Casa', terreno: 'Terreno', comercial: 'Comercial' };
 // [chave, rótulo, famílias, tipo de campo]
 const DET_CAMPOS = [
-  ['andar', 'Andar', ['apartamento', 'comercial'], 'text'], ['torre', 'Torre / bloco', ['apartamento'], 'text'], ['elevador', 'Elevador', ['apartamento', 'comercial'], 'simnao'],
+  ['andar', 'Andar', ['apartamento', 'comercial'], 'text'], ['elevador', 'Elevador', ['apartamento', 'comercial'], 'simnao'],
   ['banheiros', 'Banheiros', ['apartamento', 'casa', 'comercial'], 'num'], ['mobiliado', 'Mobiliado', ['apartamento', 'casa'], 'simnao'], ['posicao', 'Posição (sol)', ['apartamento'], 'text'],
   ['pavimentos', 'Pavimentos', ['casa', 'comercial'], 'num'], ['salas', 'Salas', ['casa', 'comercial'], 'num'],
   ['frente', 'Frente (m)', ['terreno'], 'text'], ['fundos', 'Fundos (m)', ['terreno'], 'text'], ['topografia', 'Topografia', ['terreno'], 'topo'], ['zoneamento', 'Zoneamento', ['terreno', 'comercial'], 'text'],
@@ -744,6 +764,63 @@ function detCampoHTML([k, l, fams, tp], val) {
     : `<input name="d_${k}" value="${v}" ${tp === 'num' ? 'type="number" min="0"' : ''}>`;
   return `<label class="f" data-fam="${fams.join(' ')}">${esc(l)}${inp}</label>`;
 }
+function vagasDetalhesObj(im) {
+  try {
+    const o = JSON.parse((im && im.vagas_detalhes) || 'null');
+    if (o && typeof o === 'object') return { itens: Array.isArray(o.itens) ? o.itens.slice(0, 3) : [], obs: o.obs || '' };
+  } catch { /* detalhe antigo ilegível: o corretor preenche de novo */ }
+  return { itens: [], obs: '' };
+}
+function vagaLinhaHTML(i, it = {}) {
+  const sel = (name, val, opts) => `<select name="${name}">${opts.map(([v, t]) => `<option value="${v}" ${v === (val || '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  return `<div class="grid g2" data-vaga="${i}">
+    <label class="f">Nº / identificação<input name="vd_numero_${i}" value="${esc(it.numero || '')}" maxlength="40" placeholder="12 ou G-04"></label>
+    <label class="f">Coberta ou descoberta${sel('vd_cobertura_' + i, it.cobertura, [['', 'Não informado'], ['coberta', 'Coberta'], ['descoberta', 'Descoberta']])}</label>
+    <label class="f">Livre ou gaveta${sel('vd_tipo_' + i, it.tipo, [['', 'Não informado'], ['livre', 'Livre'], ['gaveta', 'Gaveta']])}</label>
+    <label class="chk" style="align-self:end"><input type="checkbox" name="vd_rotativa_${i}" ${it.rotativa ? 'checked' : ''}> Rotativa</label>
+  </div>`;
+}
+function syncVagas(f) {
+  const box = f.querySelector('[data-vagas-linhas]');
+  if (!box) return;
+  const atual = [];
+  box.querySelectorAll('[data-vaga]').forEach((row) => {
+    const i = row.dataset.vaga;
+    atual[i] = { numero: f.elements['vd_numero_' + i].value, cobertura: f.elements['vd_cobertura_' + i].value, tipo: f.elements['vd_tipo_' + i].value, rotativa: f.elements['vd_rotativa_' + i].checked };
+  });
+  const pedido = parseInt(f.elements.vagas && f.elements.vagas.value, 10);
+  const nPedido = Number.isFinite(pedido) && pedido > 0 ? pedido : 0;
+  const preenchidas = atual.filter((x) => x && (x.numero || x.cobertura || x.tipo || x.rotativa)).length;
+  const n = Math.min(3, nPedido || preenchidas);
+  box.innerHTML = Array.from({ length: n }, (_, i) => vagaLinhaHTML(i, atual[i] || {})).join('')
+    || '<p class="muted small" style="margin:0">Informe a quantidade de vagas para detalhar até 3. A quantidade total continua no campo Vagas.</p>';
+  const aviso = f.querySelector('[data-vagas-aviso]');
+  if (aviso) aviso.textContent = nPedido > 3 ? 'A quantidade total fica no campo Vagas. Aqui cabem as 3 primeiras.' : '';
+}
+function selSimNao(name, val) {
+  return `<select name="${name}">${[['', 'Não informado'], ['sim', 'Sim'], ['nao', 'Não']].map(([v, t]) => `<option value="${v}" ${(val || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+}
+function condicoesBloco(im) {
+  if (!COL_IMOVEL.aceita_fgts && !COL_IMOVEL.aceita_financiamento && !COL_IMOVEL.aceita_permuta) return '';
+  return `<div data-bloco="condicoes"><b class="small">Condições de venda</b><div class="grid g3" style="margin-top:6px">
+    ${COL_IMOVEL.aceita_fgts ? `<label class="f">Aceita FGTS${selSimNao('aceita_fgts', im.aceita_fgts)}</label>` : ''}
+    ${COL_IMOVEL.aceita_financiamento ? `<label class="f">Aceita financiamento${selSimNao('aceita_financiamento', im.aceita_financiamento)}</label>` : ''}
+    ${COL_IMOVEL.aceita_permuta ? `<label class="f">Aceita permuta${selSimNao('aceita_permuta', im.aceita_permuta)}</label>` : ''}
+  </div>${COL_IMOVEL.permuta_obs ? `<label class="f">Observação da permuta<input name="permuta_obs" maxlength="300" value="${esc(im.permuta_obs || '')}" placeholder="Ex.: apartamento ou casa até R$ 200 mil"></label>` : ''}</div>`;
+}
+function vagasBloco(im) {
+  if (!COL_IMOVEL.vagas_detalhes) return '';
+  const o = vagasDetalhesObj(im);
+  const n = Math.min(3, Math.max(parseInt(im.vagas, 10) || 0, o.itens.length));
+  return `<div data-bloco="vagas-detalhe"><p class="small" style="margin:8px 0 4px">Detalhe das vagas <span class="muted">(até 3)</span></p><div data-vagas-linhas>${Array.from({ length: n }, (_, i) => vagaLinhaHTML(i, o.itens[i] || {})).join('')}</div><label class="f">Observação de vagas<input name="vd_obs" maxlength="300" value="${esc(o.obs)}" placeholder="Ex.: vaga 1 rotativa na garagem"></label><p class="muted small" data-vagas-aviso>${(parseInt(im.vagas, 10) || 0) > 3 ? 'A quantidade total fica no campo Vagas. Aqui cabem as 3 primeiras.' : ''}</p></div>`;
+}
+const rotuloSimNao = (v) => (v === 'sim' ? 'Sim' : v === 'nao' ? 'Não' : 'Não informado');
+function vagasLinhas(im) {
+  const o = vagasDetalhesObj(im);
+  const cob = { coberta: 'coberta', descoberta: 'descoberta' };
+  const tipo = { livre: 'livre', gaveta: 'gaveta' };
+  return o.itens.map((it, n) => [it.numero ? `nº ${it.numero}` : `Vaga ${n + 1}`, cob[it.cobertura], tipo[it.tipo], it.rotativa ? 'rotativa' : ''].filter(Boolean).join(' · '));
+}
 // esconde (sem apagar) o que não serve para a família; os valores escondidos continuam indo no envio
 function aplicaFamilia(f) {
   const fam = familia(f.elements.tipo.value);
@@ -753,9 +830,14 @@ function aplicaFamilia(f) {
   ver('vagas', fam !== 'terreno'); ver('area_util', fam !== 'terreno');
   rot('area_util', fam === 'casa' ? 'Área construída (m²)' : 'Área útil (m²)');
   rot('area_total', fam === 'casa' || fam === 'terreno' ? 'Área do terreno (m²)' : 'Área total (m²)');
-  const comCond = fam === 'apartamento' || fam === 'comercial' || /condomínio/i.test(f.elements.tipo.value);
-  ver('valor_condominio', comCond);
-  const cd = f.querySelector('[data-bloco="condominio"]'); if (cd) cd.hidden = !comCond;
+  ver('valor_condominio', true);
+  const cd = f.querySelector('[data-bloco="condominio"]'); if (cd) cd.hidden = false;
+  const cond = f.querySelector('[data-bloco="condicoes"]');
+  if (cond) cond.hidden = !!(f.elements.finalidade && f.elements.finalidade.value === 'locacao');
+  const vd = f.querySelector('[data-bloco="vagas-detalhe"]');
+  const vagaLbl = f.elements.vagas && f.elements.vagas.closest('label');
+  if (vd) vd.hidden = !!(vagaLbl && vagaLbl.hidden);
+  if (vd && !vd.hidden) syncVagas(f);
   $$('[data-fam]', f).forEach((l) => { l.hidden = !l.dataset.fam.split(' ').includes(fam); });
   const t = f.querySelector('#fam-tit'); if (t) t.textContent = 'Características de ' + FAM_NOME[fam].toLowerCase();
 }
@@ -766,11 +848,13 @@ async function telaImovelForm(id) {
   $('#main').innerHTML = `<a class="btn sm" href="${id ? '#/imoveis/' + id : '#/imoveis'}">← Voltar</a>
   <h1>${id ? 'Editar imóvel' : 'Novo imóvel'}</h1><div class="eyebrow depois">${id ? esc(im.codigo) : 'Cadastro inteligente'}</div>
   <p class="lead">Digite o CEP (ou a rua) e o número e clique em <b>Pesquisar endereço</b>. Os campos em verde vieram da pesquisa: confira antes de salvar. O condomínio fica gravado e os próximos cadastros no mesmo endereço saem automáticos.</p>
+  ${(!COL_IMOVEL.torre_bloco || !COL_IMOVEL.aceita_fgts || !COL_IMOVEL.vagas_detalhes) ? '<p class="muted small">Torre/bloco, condições de venda e o detalhe das vagas aparecem depois que o banco receber a atualização. O restante da ficha continua salvando.</p>' : ''}
   <form data-form="imovel" data-id="${id || ''}" class="grid" style="gap:16px">
   <div class="grid g2">
     <fieldset><legend>Endereço</legend>
       <div class="grid g3"><label class="f">CEP<input name="cep" value="${v('cep')}" inputmode="numeric" placeholder="13087-000"></label>
-        <label class="f">Número<input name="numero" value="${v('numero')}"></label><label class="f">Unidade<input name="unidade" value="${v('unidade')}" placeholder="142 Torre B"></label></div>
+        <label class="f">Número<input name="numero" value="${v('numero')}"></label>${COL_IMOVEL.torre_bloco ? '' : `<label class="f">Unidade<input name="unidade" value="${v('unidade')}" maxlength="40" placeholder="Apto, bloco"></label>`}</div>
+      ${COL_IMOVEL.torre_bloco ? `<div class="grid g2"><label class="f">Torre / bloco<input name="torre_bloco" value="${esc(im.torre_bloco || detalhesObj(im).torre || '')}" maxlength="40" placeholder="Bloco 1, Torre B"></label><label class="f">Unidade<input name="unidade" value="${v('unidade')}" maxlength="40" placeholder="Apto 142 / Casa 4 / Quadra X Lote 8"></label></div>` : ''}
       <label class="f">Rua<input name="logradouro" value="${v('logradouro')}"></label>
       <div class="grid g3"><label class="f">Bairro<input name="bairro" value="${v('bairro')}"></label><label class="f">Cidade<input name="cidade" value="${v('cidade')}"></label><label class="f">UF<input name="uf" value="${v('uf')}" maxlength="2"></label></div>
       <input type="hidden" name="lat" value="${v('lat')}"><input type="hidden" name="lon" value="${v('lon')}">
@@ -786,14 +870,16 @@ async function telaImovelForm(id) {
   </div>
   <div class="grid g2">
     <fieldset><legend>Características e valores</legend>
-      <div class="grid g2"><label class="f">Tipo<select name="tipo" ${id ? 'disabled' : ''}>${TIPOS.map((t) => `<option ${t === im.tipo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      <div class="grid g2"><label class="f">Tipo<select name="tipo" ${id && !veTudo() ? 'disabled' : ''} title="${id && !veTudo() ? 'Só o administrativo altera o tipo. O código do imóvel não muda.' : 'O código do imóvel não muda quando o tipo é corrigido.'}">${TIPOS.map((t) => `<option ${t === im.tipo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
         <label class="f">Status<select name="status">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${k === im.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <div class="grid g3"><label class="f">Quartos<input name="quartos" type="number" min="0" value="${v('quartos')}"></label><label class="f">Suítes<input name="suites" type="number" min="0" value="${v('suites')}"></label><label class="f">Vagas<input name="vagas" type="number" min="0" value="${v('vagas')}"></label></div>
+      ${vagasBloco(im)}
       <div class="grid g2"><label class="f">Área útil (m²)<input name="area_util" value="${v('area_util')}" inputmode="decimal"></label><label class="f">Área total (m²)<input name="area_total" value="${v('area_total')}" inputmode="decimal"></label></div>
       <div class="grid g2"><label class="f">Negócio<select name="finalidade">${Object.entries(FINALIDADE).map(([k, l]) => `<option value="${k}" ${k === (im.finalidade || 'venda') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="f">Aluguel/mês<input name="valor_locacao" value="${im.valor_locacao ? Number(im.valor_locacao).toLocaleString('pt-BR') : ''}" inputmode="numeric" placeholder="8.500"></label></div>
       <div class="grid g3"><label class="f">Valor de venda<input name="valor" value="${im.valor ? Number(im.valor).toLocaleString('pt-BR') : ''}" inputmode="numeric" placeholder="2.250.000"></label>
         <label class="f">Condomínio/mês<input name="valor_condominio" value="${v('valor_condominio')}" inputmode="decimal"></label><label class="f">IPTU/ano<input name="iptu" value="${v('iptu')}" inputmode="decimal"></label></div>
+      ${condicoesBloco(im)}
       <div class="det-tipo"><b id="fam-tit" class="small">Características do tipo</b><div class="grid g3" style="margin-top:6px">${DET_CAMPOS.map((c) => detCampoHTML(c, detalhesObj(im)[c[0]])).join('')}</div></div>
       <label class="f">Descrição para o anúncio<textarea name="descricao">${v('descricao')}</textarea></label>
     </fieldset>
@@ -815,6 +901,8 @@ async function telaImovelForm(id) {
   <div class="row"><button class="btn pri" type="submit">${id ? 'Salvar alterações' : 'Salvar imóvel'}</button><span class="muted small">${id ? '' : 'Ao salvar, o sistema cria a pasta no Google Drive (se conectado) e procura compradores que combinam.'}</span></div>
   </form>`;
   const fIm = $('form[data-form="imovel"]'); aplicaFamilia(fIm); fIm.elements.tipo.addEventListener('change', () => aplicaFamilia(fIm));
+  if (fIm.elements.finalidade) fIm.elements.finalidade.addEventListener('change', () => aplicaFamilia(fIm));
+  if (fIm.elements.vagas) fIm.elements.vagas.addEventListener('input', () => syncVagas(fIm));
 }
 ACT['pesquisar-end'] = (btn) => comBotao(btn, async () => {
   const f = btn.closest('form'); const g = (n) => f.elements[n].value;
@@ -834,6 +922,16 @@ ACT['pesquisar-end'] = (btn) => comBotao(btn, async () => {
 FORM.imovel = async (f) => {
   const d = formJSON(f); const id = f.dataset.id;
   d.detalhes = {}; Object.keys(d).filter((k) => k.startsWith('d_')).forEach((k) => { d.detalhes[k.slice(2)] = d[k]; delete d[k]; });
+  if (f.querySelector('[data-vagas-linhas]')) {
+    const itens = [];
+    for (let i = 0; i < 3; i++) {
+      const numero = f.elements['vd_numero_' + i];
+      if (!numero) continue;
+      itens.push({ numero: numero.value, cobertura: f.elements['vd_cobertura_' + i].value, tipo: f.elements['vd_tipo_' + i].value, rotativa: !!(f.elements['vd_rotativa_' + i] && f.elements['vd_rotativa_' + i].checked) });
+    }
+    d.vagas_detalhes = { itens, obs: f.elements.vd_obs ? f.elements.vd_obs.value : '' };
+  }
+  Object.keys(d).filter((k) => k.startsWith('vd_')).forEach((k) => delete d[k]);
   d.proprietario = { nome: d.p_nome, cpf: d.p_cpf, telefone: d.p_telefone, email: d.p_email, origem_dado: d.p_origem_dado, nao_contatar: d.p_nao_contatar };
   Object.keys(d).filter((k) => k.startsWith('p_')).forEach((k) => delete d[k]);
   if (id) { const r = await api('PUT', `/api/imoveis/${id}`, d); toast(r.aprovacao_aviso || 'Imóvel salvo', !!r.aprovacao_aviso); location.hash = `#/imoveis/${id}`; }
@@ -932,7 +1030,7 @@ async function telaFicha(id, aba, sub) {
   if (im.pode_editar === false && aba !== 'dados') aba = 'dados';
   const ABAS = [['dados', 'Dados'], ['arquivos', 'Arquivos e Drive'], ['compradores', 'Compradores'], ['link', 'Link interno'], ['autorizacao', 'Autorização de venda'], ['contratos', 'Contratos']].filter(([k]) => im.pode_editar !== false || k === 'dados');
   $('#main').innerHTML = `<a class="btn sm" href="#/imoveis">← Imóveis</a>
-  <div class="row" style="margin-top:12px;align-items:flex-end"><div style="flex:1;min-width:240px"><h1>${esc(im.tipo)}${im.condominio_nome ? ' · ' + esc(im.condominio_nome) : ''}</h1><div class="eyebrow depois mono">${esc(im.codigo)} ${etapaPill(im.etapa)}</div></div>
+  <div class="row" style="margin-top:12px;align-items:flex-end"><div style="flex:1;min-width:240px"><h1>${esc(im.tipo)}${im.condominio_nome ? ' · ' + esc(im.condominio_nome) : ''}</h1><div class="eyebrow depois mono">${esc(im.codigo)} ${etapaPill(im.etapa)}${inativoPill(im)}</div></div>
     ${im.pode_editar === false ? `<span class="pill info">${esc(STATUS[im.status] ? STATUS[im.status][0] : im.status)}</span>` : `<select class="inp" style="width:auto" data-status-imovel="${im.id}">${Object.entries(STATUS).map(([k, [l]]) => `<option value="${k}" ${k === im.status ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
     ${im.condominio_id ? `<a class="btn" href="#/condominios/${im.condominio_id}">Condomínio</a><a class="btn" href="/condominio-3d.html?id=${im.condominio_id}&imovel=${im.id}" target="_blank" rel="noopener">Ver no 3D</a>` : ''}
     ${im.pode_editar === false ? '' : `<a class="btn" href="#/imoveis/${im.id}/editar">Editar</a>`}
@@ -940,7 +1038,7 @@ async function telaFicha(id, aba, sub) {
     ${im.status === 'publicado' && im.pode_editar !== false ? `<button type="button" class="btn" data-act="ads-abrir" data-id="${im.id}" title="Monta a campanha de Pesquisa do Google para este imóvel (criada sempre pausada)">Anunciar no Google</button>` : ''}
     <button type="button" class="btn" data-act="copiar" data-txt="${esc(share.msg)}">Copiar link</button>
     <a class="btn" href="https://wa.me/?text=${encodeURIComponent(share.msg)}" target="_blank" rel="noopener">WhatsApp</a></div>
-  <p class="lead">${esc([im.logradouro, im.numero].filter(Boolean).join(', '))}${im.unidade ? ' · ' + esc(im.unidade) : ''} · ${esc(im.bairro || '')}, ${esc(im.cidade || '')} · <b>${brl(im.valor)}</b> · corretor ${esc(im.corretor_nome || '—')}</p>
+  <p class="lead">${esc([im.logradouro, im.numero].filter(Boolean).join(', '))}${locInterno(im) ? ' · ' + esc(locInterno(im)) : ''} · ${esc(im.bairro || '')}, ${esc(im.cidade || '')} · <b>${brl(im.valor)}</b> · corretor ${esc(im.corretor_nome || '—')}</p>
   ${INATIVOS.includes(im.status) ? `<div class="banner warn">Imóvel inativo${im.inativo_motivo ? ': <b>' + esc(im.inativo_motivo) + '</b>' : ''}${im.inativo_em ? ' · desde ' + esc(dataBR(im.inativo_em)) : ''}. Não aparece no portal.</div>` : ''}
   ${im.aprovacao === 'pendente' ? `<div class="banner warn">Pendente de aprovação. O anúncio só entra no portal depois que um administrativo revisar a descrição.</div>` : ''}
   ${im.aprovacao === 'ajuste' ? `<div class="banner warn">O administrativo pediu ajuste${im.aprovacao_obs ? ': <b>' + esc(im.aprovacao_obs) + '</b>' : ''}. Corrija e salve de novo.</div>` : ''}
@@ -958,9 +1056,10 @@ function abaDados(im) {
       : familia(im.tipo) === 'comercial' ? [['Área útil', im.area_util ? im.area_util + ' m²' : '—'], ['Vagas', im.vagas ?? '—'], ['Banheiros', detalhesObj(im).banheiros || '—'], ['Pé-direito', detalhesObj(im).pe_direito || '—']]
       : [['Quartos', im.quartos ?? '—'], ['Suítes', im.suites ?? '—'], ['Vagas', im.vagas ?? '—'], [familia(im.tipo) === 'casa' ? 'Área construída' : 'Área útil', im.area_util ? im.area_util + ' m²' : '—']]).map(([a, b]) => `<div class="card kpi"><div class="n" style="font-size:26px">${esc(b)}</div><div class="l">${a}</div></div>`).join('')}</div>
     ${(() => { const d = detalhesObj(im), fam = familia(im.tipo); const l = DET_CAMPOS.filter((c) => c[2].includes(fam) && d[c[0]]); return l.length ? `<div class="card"><h3>Características de ${esc(FAM_NOME[fam].toLowerCase())}</h3><dl class="dl">${l.map((c) => `<dt>${esc(c[1])}</dt><dd>${esc(d[c[0]])}</dd>`).join('')}</dl></div>` : ''; })()}
+    ${(() => { const linhas = vagasLinhas(im); const obs = vagasDetalhesObj(im).obs; return linhas.length || obs ? `<div class="card"><h3>Vagas</h3>${linhas.length ? `<ul style="margin:8px 0 0;padding-left:18px">${linhas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${obs ? `<p class="small" style="margin:8px 0 0">${esc(obs)}</p>` : ''}<p class="muted small" style="margin:8px 0 0">O número de cada vaga fica só no painel.</p></div>` : ''; })()}
     <div class="card"><h3>Descrição</h3><p style="margin:0;white-space:pre-wrap">${esc(im.descricao || 'Sem descrição.')}</p></div></div>
     <div class="grid" style="gap:16px;align-content:start">
-    <div class="card"><h3>Valores</h3><dl class="dl"><dt>Negócio</dt><dd>${esc(FINALIDADE[im.finalidade || 'venda'])}</dd>${im.finalidade !== 'locacao' ? `<dt>Venda</dt><dd><b>${brl(im.valor)}</b></dd>` : ''}${im.finalidade && im.finalidade !== 'venda' ? `<dt>Aluguel</dt><dd><b>${brl(im.valor_locacao)}</b>/mês</dd>` : ''}<dt>Valor/m²</dt><dd>${im.valor && im.area_util ? brl(im.valor / im.area_util) : '—'}</dd><dt>Condomínio</dt><dd>${brl(im.valor_condominio)}</dd><dt>IPTU</dt><dd>${brl(im.iptu)}</dd></dl></div>
+    <div class="card"><h3>Valores</h3><dl class="dl"><dt>Negócio</dt><dd>${esc(FINALIDADE[im.finalidade || 'venda'])}</dd>${im.finalidade !== 'locacao' ? `<dt>Venda</dt><dd><b>${brl(im.valor)}</b></dd>` : ''}${im.finalidade && im.finalidade !== 'venda' ? `<dt>Aluguel</dt><dd><b>${brl(im.valor_locacao)}</b>/mês</dd>` : ''}<dt>Valor/m²</dt><dd>${im.valor && im.area_util ? brl(im.valor / im.area_util) : '—'}</dd><dt>Condomínio</dt><dd>${brl(im.valor_condominio)}</dd><dt>IPTU</dt><dd>${brl(im.iptu)}</dd>${'aceita_fgts' in im ? `<dt>Aceita FGTS</dt><dd>${esc(rotuloSimNao(im.aceita_fgts))}</dd><dt>Aceita financiamento</dt><dd>${esc(rotuloSimNao(im.aceita_financiamento))}</dd><dt>Aceita permuta</dt><dd>${esc(rotuloSimNao(im.aceita_permuta))}</dd>${im.permuta_obs ? `<dt>Obs. da permuta</dt><dd>${esc(im.permuta_obs)}</dd>` : ''}` : ''}</dl></div>
     <div class="card"><h3>Condomínio</h3><dl class="dl"><dt>Nome</dt><dd>${esc(im.condominio_nome || '—')}</dd><dt>Ano</dt><dd>${esc(im.ano_construcao || '—')}</dd><dt>Lazer</dt><dd>${esc(im.lazer || '—')}</dd><dt>Adm.</dt><dd>${esc(im.administradora || '—')}</dd></dl></div>
     <div class="card"><h3>Proprietário</h3>${p ? `<dl class="dl"><dt>Nome</dt><dd>${esc(p.nome)}</dd>${im.dono_completo === false ? '' : `<dt>CPF</dt><dd>${esc(p.cpf || '—')}</dd>`}<dt>Telefone</dt><dd>${esc(tel(p.telefone) || '—')}</dd>${im.dono_completo === false ? '' : `<dt>E-mail</dt><dd>${esc(p.email || '—')}</dd><dt>Origem</dt><dd>${esc(p.origem_dado || '—')}</dd>`}</dl>${im.dono_completo === false ? '<p class="muted small" style="margin:6px 0 0">Nome e telefone ficam visíveis para toda a equipe. CPF e e-mail só o administrativo e o corretor do imóvel veem.</p>' : ''}${p.nao_contatar ? '<span class="pill bad" style="margin-top:8px">não contatar</span>' : ''}` : `<p class="muted" style="margin:0 0 8px">Não cadastrado. ${im.pode_editar === false ? '' : `<a href="#/imoveis/${im.id}/editar">Adicionar à mão</a> ou localize pela consulta de proprietários:`}</p><div class="row" style="gap:8px">${cartAcoes({ ...im, dono: null })}</div>`}
       <div id="cap-ia" data-imovel="${im.id}"></div>
@@ -1221,11 +1320,12 @@ async function telaLeads(qs = new URLSearchParams()) {
       ${c.map((x) => `<div class="lc" draggable="true" data-lead="${x.id}"><b>${esc(x.nome)}</b><div class="muted">${esc(x.busca || tel(x.telefone) || '')}</div>
         <div class="row" style="margin-top:6px;gap:6px"><span class="pill ${TEMP[x.temperatura]}">${esc(x.temperatura)}</span>${x.valor_max ? `<span class="small muted">até ${brl(x.valor_max)}</span>` : ''}</div>
         <div class="muted small" style="margin-top:4px">${esc(x.origem || '')}${x.campanha_nome ? ' · ' + esc(x.campanha_nome) : ''}${x.pre_atendimento === 'ia' || x.pre_atendimento === 'pronto' ? ' · <span class="pill info">pré-atendimento IA</span>' : ''}${veTudo() ? ' · ' + esc(x.corretor_nome || 'sem corretor') : ''}${x.lembrete ? ' · <span class="pill warn">atualizar andamento</span>' : ''}</div>
+        ${lembretes && x.sugestao ? `<p class="small" style="margin:6px 0 0">${esc(x.sugestao)}</p><button type="button" class="btn sm" data-act="copiar" data-txt="${esc(x.sugestao)}">Copiar sugestão</button>` : ''}
         <label class="lc-mover so-toque"><span>Mover para</span><select data-lead="${x.id}" aria-label="Mover ${esc(x.nome)} para outra etapa">${ETAPAS.map(([k2, l2]) => `<option value="${k2}" ${k2 === k ? 'selected' : ''}>${l2}</option>`).join('')}</select></label></div>`).join('')}</div>`; }).join('');
     $$('.lc-mover').forEach((m) => m.addEventListener('click', (e) => e.stopPropagation()));
     $$('.lc-mover select').forEach((sel) => sel.addEventListener('change', async () => { try { await api('PATCH', `/api/leads/${sel.dataset.lead}/etapa`, { etapa: sel.value }); toast('Etapa alterada'); carrega(); } catch (er) { toast(er.message, true); } }));
     $$('.lc').forEach((c) => {
-      c.addEventListener('click', () => { location.hash = `#/leads/${c.dataset.lead}`; });
+      c.addEventListener('click', (e) => { if (e.target.closest('a,button,select,label')) return; location.hash = `#/leads/${c.dataset.lead}`; });
       c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', c.dataset.lead); c.classList.add('drag'); });
       c.addEventListener('dragend', () => c.classList.remove('drag'));
     });
@@ -1263,7 +1363,7 @@ async function telaLead(id) {
   ${l.pre_atendimento === 'ia' || l.pre_atendimento === 'pronto' ? '<div class="banner info">Pré-atendimento da IA em andamento. A gestão entrega para a roleta em Atendimento WhatsApp. O corretor da vez atende no próprio celular.</div>' : ''}
   ${l.pre_atendimento === 'entregue' ? '<div class="banner" style="background:var(--ok-bg)">Lead entregue à roleta. O acompanhamento é este card e o funil. A conversa do corretor fica no celular dele.</div>' : ''}
   ${'primeiro_contato_em' in l ? (l.primeiro_contato_em ? `<p class="muted small" style="margin:4px 0 0">Primeiro contato: ${esc(dataBR(l.primeiro_contato_em))}</p>` : `<div class="banner warn" style="margin-top:8px">Lead sem primeiro contato registrado. Meta: falar com o cliente em até 5 minutos da chegada.</div>`) : ''}
-  ${l.lembrete ? `<div class="banner warn">Sem atualização de andamento há 3 dias ou mais. Registre o que aconteceu com este cliente.</div>` : ''}
+  ${l.lembrete ? `<div class="banner warn"><p style="margin:0">Sem atualização de andamento há 3 dias ou mais. Registre o que aconteceu com este cliente. Nada é enviado sozinho no WhatsApp.</p>${l.sugestao ? `<p class="small" style="margin:8px 0">${esc(l.sugestao)}</p><button type="button" class="btn sm" data-act="copiar" data-txt="${esc(l.sugestao)}">Copiar sugestão de mensagem</button>` : ''}</div>` : ''}
   ${l.arquivado_em ? `<div class="banner warn">Arquivado em ${esc(dataBR(l.arquivado_em))} por falta de contato. ${veTudo() ? 'Você pode retrabalhar e redistribuir.' : ''}</div>` : ''}
   <p class="lead">${esc(tel(l.telefone))}${l.email ? ' · ' + esc(l.email) : ''} · corretor ${esc(l.corretor_nome || '—')}${l.campanha_nome ? ' · fila ' + esc(l.campanha_nome) : ''} ${l.nao_contatar ? '<span class="pill bad">não contatar</span>' : ''}</p>
   <div class="grid g2"><form class="card grid" data-form="lead" data-id="${l.id}" style="gap:12px;align-content:start"><h3>Dados e perfil de busca</h3>${camposLead(l)}<div><button class="btn pri" type="submit">Salvar</button></div></form>

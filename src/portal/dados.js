@@ -18,7 +18,7 @@ const { where: publicado } = require('./publicado');
 // valor_locacao, no banco local de 06/11) não existe, a consulta repete sem ela.
 const CAMPOS = `i.id, i.codigo, i.tipo, i.bairro, i.cidade, i.uf, i.quartos, i.suites, i.vagas, i.area_util, i.area_total,
   i.valor, i.valor_condominio, i.iptu, i.descricao, i.criado_em, i.atualizado_em,
-  i.finalidade, i.valor_locacao, i.origem,
+  i.finalidade, i.valor_locacao, i.origem, i.aceita_fgts, i.aceita_financiamento, i.aceita_permuta,
   c.nome condominio, c.lazer, u.nome corretor_nome, u.telefone corretor_tel, u.perfil corretor_perfil`;
 
 function colunaAusente(e) {
@@ -39,7 +39,7 @@ function tiraColuna(sql, coluna) {
 
 function ler(fn, sql, params = []) {
   let q = sql;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 12; i++) {
     try { return fn(q, ...params); }
     catch (e) {
       const col = colunaAusente(e);
@@ -53,7 +53,7 @@ function ler(fn, sql, params = []) {
 }
 
 function versaoDe(i, fotos) {
-  const base = JSON.stringify([i.tipo, i.bairro, i.cidade, i.condominio, i.lazer, i.quartos, i.suites, i.vagas, i.area_util, i.area_total, (i.descricao || '').trim(), fotos]);
+  const base = JSON.stringify([i.tipo, i.bairro, i.cidade, i.condominio, i.lazer, i.quartos, i.suites, i.vagas, i.area_util, i.area_total, (i.descricao || '').trim(), fotos, i.aceita_fgts === 'sim', i.aceita_financiamento === 'sim', i.aceita_permuta === 'sim']);
   return crypto.createHash('sha256').update(base).digest('hex').slice(0, 12);
 }
 
@@ -68,6 +68,9 @@ function montar(i, fotos) {
     finalidade: i.finalidade || 'venda',
     valor_locacao: Number(i.valor_locacao) > 0 ? Number(i.valor_locacao) : null,
     origem: i.origem || null,
+    aceita_fgts: i.aceita_fgts === 'sim' ? 'sim' : null,
+    aceita_financiamento: i.aceita_financiamento === 'sim' ? 'sim' : null,
+    aceita_permuta: i.aceita_permuta === 'sim' ? 'sim' : null,
     fotos, criado_em: i.criado_em, atualizado_em: i.atualizado_em,
     // Corretor só aparece com nome se é corretor de verdade e tem telefone; senão, "Equipe <cliente>" (cfg.CLIENTE_NOME).
     corretor: i.corretor_perfil === 'corretor' && i.corretor_tel ? { nome: i.corretor_nome, telefone: i.corretor_tel } : null,
@@ -123,4 +126,13 @@ function ehDemonstracao(im) {
   return !!(im && im.origem === 'radar-demo');
 }
 
-module.exports = { publicadosSemFoto, imoveisAVenda, imovelAVenda, fotoPublica, fichaParaRegua, versaoDe, colunaAusente, tiraColuna, ehDemonstracao };
+function condicoesPublicas(im) {
+  if (!im) return [];
+  const out = [];
+  if (im.aceita_fgts === 'sim') out.push('Aceita FGTS');
+  if (im.aceita_financiamento === 'sim') out.push('Aceita financiamento');
+  if (im.aceita_permuta === 'sim') out.push('Aceita permuta');
+  return out;
+}
+
+module.exports = { publicadosSemFoto, imoveisAVenda, imovelAVenda, fotoPublica, fichaParaRegua, versaoDe, colunaAusente, tiraColuna, ehDemonstracao, condicoesPublicas };

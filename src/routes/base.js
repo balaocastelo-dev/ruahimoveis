@@ -121,7 +121,8 @@ r.get('/painel', (req, res) => {
   const aguardando = all(`SELECT l.id, l.nome, m.texto, m.criado_em FROM leads l JOIN mensagens m ON m.id=(SELECT max(id) FROM mensagens WHERE lead_id=l.id AND direcao!='sugestao')
      WHERE m.direcao='entrada' ${fL} ORDER BY m.id DESC LIMIT 6`);
   const sugestoes = one(`SELECT count(*) n FROM mensagens m JOIN leads l ON l.id=m.lead_id WHERE m.direcao='sugestao' ${fL}`).n;
-  const CARD = `SELECT i.id, i.codigo, i.tipo, i.status, i.exclusivo, i.bairro, i.cidade, i.logradouro, i.numero, i.quartos, i.suites, i.vagas, i.area_util, i.valor,
+  const torre = temColuna('imoveis', 'torre_bloco') ? ', i.torre_bloco' : '';
+  const CARD = `SELECT i.id, i.codigo, i.tipo, i.status, i.exclusivo, i.bairro, i.cidade, i.logradouro, i.numero, i.unidade${torre}, i.quartos, i.suites, i.vagas, i.area_util, i.valor,
      c.nome condominio_nome, c.nome condominio, u.nome corretor_nome FROM imoveis i LEFT JOIN condominios c ON c.id=i.condominio_id LEFT JOIN usuarios u ON u.id=i.corretor_id`;
   const { leadsParaImovel, fotosDe } = require('../services/match');
   const novos = all(`${CARD} WHERE i.criado_em >= datetime('now','localtime','-7 day') ${fI} ORDER BY i.id DESC LIMIT 6`);
@@ -129,7 +130,9 @@ r.get('/painel', (req, res) => {
   const ids = novos.map((n) => n.id);
   const vitrine = all(`${CARD} WHERE i.status IN ('publicado','off_market') ${fI} ${ids.length ? `AND i.id NOT IN (${ids.join(',')})` : ''} ORDER BY i.atualizado_em DESC LIMIT 8`);
   for (const v of vitrine) Object.assign(v, fotosDe(v.id));
-  res.json({ kpis, visitas, aguardando, sugestoes, novos, vitrine });
+  let followup = { ligado: false, prazo_min: 5, dias: 3, envio_automatico: false, sem_andamento: [], parados: [] };
+  try { followup = require('../services/followup').painel(u); } catch { /* o painel abre mesmo sem o aviso */ }
+  res.json({ kpis, visitas, aguardando, sugestoes, novos, vitrine, followup });
 });
 
 r.get('/integracoes', async (req, res) => {
